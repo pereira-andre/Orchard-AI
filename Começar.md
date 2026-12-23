@@ -1,4 +1,4 @@
-# Orchard AI 1.4
+# Orchard AI 1.5
 
 Abre **Orchard AI** no Spotlight ou em `~/Applications/Orchard AI.app`. O primeiro pedido carrega o Qwen. Podes começar por escrever «Ajuda-me a preparar um jantar para seis pessoas. Faz primeiro duas perguntas sobre as preferências do grupo.»
 
@@ -61,6 +61,8 @@ O modelo recebe as mensagens recentes da conversa, instruções pessoais e de pr
 
 ## Programador offline
 
+O Programador já segue desenvolvimento orientado por especificações (SDD). Podes escrever só o pedido. Se faltar uma decisão essencial, o modelo deve perguntar antes de avançar. Para pedir uma explicação, podes escrever «Explica como funciona o Programador, sem editar». Confirma que a janela mostra **Autorizar leitura**. Essa autorização permite apenas procurar e ler código.
+
 Para melhorar a própria app, escolhe **Conversa → Desenvolver o Orchard AI**. O atalho seleciona ou cria um projeto ligado ao código em `~/Documents/ChatGPT/PC/Orchard-AI`. Se já estiveres nessa pasta ou a tiveres mudado de sítio, usa **Conversa → Programador** no projeto correspondente. Para outro projeto, escolhe a pasta desse código. Usa a pasta que contém os ficheiros de código, como `service.py` e `Mac.swift`.
 
 Escolhe **Qwen3.5 9B** para começar. O modelo interpreta o pedido e escreve as alterações. O Orchard procura trechos no projeto, testa o resultado e controla as autorizações. Para acrescentar uma ferramenta nova, descreve o que deve fazer, os dados a que pode aceder e como testar o resultado. O modelo pode enganar-se. Faz pedidos pequenos e revê as diferenças, incluindo alterações aos testes e às permissões.
@@ -68,8 +70,8 @@ Escolhe **Qwen3.5 9B** para começar. O modelo interpreta o pedido e escreve as 
 > Em ui/index.html, acrescenta uma dica ao botão Raciocínio a dizer que o processamento é local. Mantém o texto visível do botão e verifica a compilação.
 
 1. Em **Autorizar esta tarefa**, revê a pasta e as verificações. Os testes e a compilação podem executar código do projeto numa cópia temporária com rede bloqueada. Usa apenas projetos de confiança.
-2. O Programador cria um índice dos ficheiros elegíveis e procura trechos conforme precisa. Se uma verificação falhar, pode tentar corrigir o código duas vezes. **Esc** ou o botão de paragem interrompe o trabalho em curso. Antes da gravação, os originais mantêm-se intactos.
-3. Abre os resultados e as diferenças de cada ficheiro. **Aplicar ao projeto** grava o conjunto e cria cópias de segurança. Uma mudança no projeto durante a revisão invalida a proposta. **Recusar** descarta a cópia.
+2. O Programador cria um índice e lê o código relevante. Antes da primeira edição, regista o objetivo, os critérios de aceitação e como verificar o resultado. O modelo deve rever as diferenças e chamar `finish_changes` com um resumo e a revisão. Se a validação falhar, pode tentar corrigir o código e voltar a validar até duas vezes. **Esc** ou o botão de paragem interrompe o trabalho em curso.
+3. Compara a **Análise do modelo** com as **Verificações automáticas**. Abre as diferenças de cada ficheiro. Os testes existentes que foram modificados aparecem destacados para poderes confirmar que mantêm as verificações originais. **Aplicar ao projeto** grava o conjunto e cria cópias de segurança. Uma mudança no projeto durante a revisão invalida a proposta. **Recusar** descarta a cópia e mantém os originais. Podes voltar a consultar os critérios, a revisão e os resultados no **Relatório do Programador** da conversa.
 4. No próprio Orchard, a compilação exige testes, assinatura local, verificação do arranque do serviço e comparação dos recursos. A segunda decisão **Instalar aplicação** substitui `~/Applications/Orchard AI.app`. A versão instalada corre com o acesso normal da app. Se preferires **Manter a versão atual**, o código já gravado fica no projeto.
 5. Depois de instalar, sai com **⌘Q** e volta a abrir pelo Spotlight nos três minutos seguintes. Se a nova janela não confirmar o arranque nesse prazo, o supervisor repõe a app anterior. A confirmação de arranque não verifica todas as funcionalidades. Evita reiniciar o Mac durante a troca porque isso interrompe o supervisor.
 

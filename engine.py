@@ -83,7 +83,7 @@ def prepare(messages):
     return result
 
 
-def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False, programmer=False):
+def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False, programmer=False, read_only=False):
     """Preserva as instruções, o pedido e os pares de ferramenta e resultado."""
     rows = prepare(messages)
     first = int(bool(rows and rows[0]["role"] == "system"))
@@ -94,7 +94,7 @@ def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False,
     def render(parts):
         return tokenizer.apply_chat_template(
             parts, add_generation_prompt=True, enable_thinking=thinking, tokenize=True,
-            tools=devtools_local.TOOLS if programmer else TOOLS if agent else None,
+            tools=(devtools_local.READ_TOOLS if read_only else devtools_local.TOOLS) if programmer else TOOLS if agent else None,
         )
 
     tokens = render(rows)
@@ -122,7 +122,7 @@ def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False,
     # Um anexo ou o último resultado pode, sozinho, ultrapassar o orçamento.
     # Preserva o início e o fim, onde costuma estar a pergunta da pessoa.
     while len(tokens) > limit:
-        row = max(rows, key=lambda x: len(x["content"]))
+        row = max(rows[first:] if programmer else rows, key=lambda x: len(x["content"]))
         ids = tokenizer.encode(row["content"], add_special_tokens=False)
         if len(ids) < 128:
             raise RequestError("O pedido é demasiado longo. Envia um excerto mais curto.")
@@ -311,7 +311,8 @@ class Engine:
         thinking = request.get("thinking") is True
         continuous = continuous_output(request["messages"])
         programmer = agent and request.get("programmer") is True
-        tokens, trimmed = prompt_for(self.tokenizer, request["messages"], agent, thinking=thinking, programmer=programmer)
+        tokens, trimmed = prompt_for(self.tokenizer, request["messages"], agent, thinking=thinking,
+                                     programmer=programmer, read_only=request.get("readOnly") is True)
         if trimmed:
             emit("notice", text="Usei apenas parte do histórico ou dos documentos para caber na memória.")
         suffix, cache = self.prefill(tokens, emit)

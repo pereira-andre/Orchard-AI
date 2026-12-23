@@ -211,7 +211,8 @@ class Orchard:
         if web:
             self.status('A comparar os excertos das fontes…')
         request=dict(id=a['rid'],messages=a['messages'],agent=a['agent'] and not a.get('summarize'),
-                     thinking=a['thinking'],web=web,programmer=bool(a.get('program')))
+                     thinking=a['thinking'],web=web,programmer=bool(a.get('program')),
+                     readOnly=bool(a.get('program') and a['program'].read_only))
         self.proc.stdin.write(pack(request)+'\n')
         self.proc.stdin.flush()
         self.last=time.monotonic()
@@ -307,8 +308,9 @@ class Orchard:
         prepared=ops.proposal(project['folder'],*direct) if direct else None
         msgs,notes=self.build_context(project,cid,agent,text)
         if programming:
-            program=programmer.Program(self,project['folder'])
-            msgs[0]['content']=msgs[0]['content'].replace(AGENT,devtools_local.INSTRUCTIONS,1)
+            program=programmer.Program(self,project['folder'],text)
+            rules=devtools_local.READ_INSTRUCTIONS if program.read_only else devtools_local.INSTRUCTIONS
+            msgs[0]['content']=msgs[0]['content'].replace(AGENT,rules,1)
         self.db.commit()
         for k in data:
             self.pending.pop(k,None)

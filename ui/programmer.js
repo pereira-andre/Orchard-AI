@@ -52,18 +52,36 @@ function programmerState(){
   $('#hint').innerHTML='<span class="local"></span> Testes sem rede · Revê as alterações antes de as aplicar'
 }
 
+function modelNotes({spec,overview,review}){
+  const fields=[
+    ['Objetivo',spec?.goal],
+    ['Critérios de aceitação',spec?.criteria],
+    ['Como verificar',spec?.verification],
+    ['Resumo',overview],
+    ['Revisão final',review]
+  ]
+  const notes=fields.filter(([,text])=>typeof text==='string'&&text.trim()).map(([label,text])=>
+    `<div class="notice"><strong>${label}</strong></div><div class="value">${esc(text)}</div>`).join('')
+  if(!notes)return ''
+  return `<details class="modelNotes" open style="padding:10px 13px;background:var(--code);border-radius:10px;font-size:13px">
+    <summary>${icon('chat',15)} <strong>Análise do modelo</strong></summary>${notes}</details>`
+}
+
 function checksView(checks){
   if(!checks?.length)return ''
-  return '<div class="checks">'+checks.map(c=>{
+  return `<div class="checks"><div class="reviewLabel" style="padding:9px 13px;border-bottom:1px solid var(--line)">${icon('terminal',15)} Verificações automáticas</div>`+checks.map(c=>{
     const verdict=c.ok?'Passou':'Falhou'
     return `<details><summary><span class="${c.ok?'pass':'red'}">${icon(c.ok?'check':'x',14)} ${verdict}</span> ${esc(c.name)}</summary><pre class="review" dir="ltr">${esc(c.output||'Sem saída.')}</pre></details>`
   }).join('')+'</div>'
 }
 
 function programReport(m){
-  if(!m.programmer||(!m.checks?.length&&!m.changed?.length))return ''
+  if(!m.programmer)return ''
+  const notes=modelNotes(m)
+  if(!notes&&!m.checks?.length&&!m.changed?.length)return ''
   const files=(m.changed||[]).map(name=>`<li>${esc(name)}</li>`).join('')
   return `<details class="programReport"><summary>${icon('code',15)} Relatório do Programador</summary>
+    ${notes?`<div style="margin:3px 13px 10px">${notes}</div>`:''}
     ${files?`<div class="fieldname">${m.written?'Ficheiros alterados':'Ficheiros na cópia'}</div><ul>${files}</ul>`:''}
     ${checksView(m.checks)}</details>`
 }
@@ -72,19 +90,29 @@ function programReview(p){
   let title,label,body,warning,decline='Recusar'
   const folder=(name,path)=>`<span class="fieldname">${name}</span><div class="value projectPath" dir="ltr">${icon('folder',15)} ${esc(path)}</div>`
   const summary=text=>text?`<p class="value">${esc(text)}</p>`:''
-  if(p.kind==='program_start'){
+  if(p.kind==='program_start'&&p.readOnly){
+    title='Ler ficheiros do projeto?'
+    label='Autorizar leitura'
+    body=summary(p.summary)+folder('Pasta de origem',p.root)
+    warning='O Orchard só pode ler os ficheiros desta pasta. Não executa comandos nem testes e não altera ficheiros.'
+  }else if(p.kind==='program_start'){
     title='Trabalhar numa cópia do projeto?'
     label='Autorizar esta tarefa'
     body=summary(p.summary)+folder('Pasta de origem',p.root)
     if(p.commands?.length)body+=`<span class="fieldname">Verificações locais que podem ser repetidas</span><ol class="plan">${p.commands.map(step=>`<li>${esc(step)}</li>`).join('')}</ol>`
     warning='Os testes e as correções decorrem sem rede, numa cópia isolada. Antes de alterar o projeto ou instalar uma aplicação, o Orchard pede nova confirmação.'
   }else if(p.kind==='program_changes'){
-    const count=p.files.length
+    const count=p.files.length, tests=new Set(p.testChanges||[])
     title='Rever '+(count===1?'1 ficheiro':count+' ficheiros')
     label='Aplicar ao projeto'
-    body=summary(p.overview)+folder('Pasta de destino',p.root)+checksView(p.checks)
-    body+='<div class="changes">'+p.files.map((f,i)=>`<details ${i===0?'open':''}><summary><span class="value">${esc(f.path)}</span> <span class="kind">${f.created?'Novo':'Alterado'}</span></summary><pre class="review" dir="ltr">${diffLines(f.diff)}</pre></details>`).join('')+'</div>'
-    warning='Confere todas as diferenças. O Orchard guarda uma cópia dos originais antes de aplicar o conjunto.'+(p.orchard?' A instalação da aplicação é confirmada à parte.':'')
+    body=folder('Pasta de destino',p.root)+modelNotes(p)+checksView(p.checks)
+    body+='<div class="changes">'+p.files.map((f,i)=>{
+      const test=tests.has(f.path)
+      const kind=test?'<strong>Teste alterado</strong>':f.created?'Novo':'Alterado'
+      return `<details ${i===0||test?'open':''}><summary><span class="value">${esc(f.path)}</span> <span class="kind">${kind}</span></summary><pre class="review" dir="ltr">${diffLines(f.diff)}</pre></details>`
+    }).join('')+'</div>'
+    warning=tests.size?'Revê as diferenças e confirma que os testes alterados preservam as verificações originais.':'Confere as verificações e as diferenças abaixo da análise do modelo.'
+    warning+=' O Orchard guarda uma cópia dos originais antes de aplicar o conjunto.'+(p.orchard?' A instalação da aplicação é confirmada à parte.':'')
   }else if(p.kind==='program_install'){
     title='Instalar a nova versão do Orchard AI?'
     label='Instalar aplicação'

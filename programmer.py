@@ -5,6 +5,7 @@ import uuid
 
 import devchecks
 import devtools_local
+import files
 import operations
 import versions
 from worktree import Worktree, MAX_CALLS, MAX_REPAIRS
@@ -40,9 +41,10 @@ def _validate(work,cancel,status):
 
 
 class Program:
-    def __init__(self,host,root):
+    def __init__(self,host,root,query=''):
         self.host=host
         self.work=Worktree(root)
+        self.read_only=devtools_local.analysis_only(query)
         self.nudged=False
         self.asked_repair=False
         self.command=''
@@ -57,6 +59,10 @@ class Program:
     def start(self):
         w=self.work
         command=self.active['query'].strip().casefold()
+        if self.read_only:
+            self.propose('program_start',root=str(w.root),commands=[],readOnly=True,
+                         summary='O modelo local vai consultar apenas os ficheiros elegíveis para responder à tua pergunta.')
+            return
         if command=='/compilar' and not w.orchard:
             raise ValueError('O atalho /compilar é para o projeto Orchard AI. Usa /testar para os testes deste projeto.')
         if command in ('/compilar','/testar'):
@@ -65,7 +71,7 @@ class Program:
             if command=='/compilar':
                 summary+=' Após a validação, podes decidir se queres instalar esta compilação.'
         else:
-            summary='O modelo local vai analisar o projeto, preparar até 12 ficheiros e tentar corrigir falhas até duas vezes. Os testes podem executar código da cópia.'
+            summary='O modelo vai definir critérios de aceitação, analisar e rever as alterações em até 12 ficheiros. Os testes podem executar código da cópia. Se falharem, há até duas tentativas de correção.'
         if w.orchard:
             summary+=' O Orchard também vai compilar e validar a aplicação.'
         self.propose('program_start',root=str(w.root),commands=devchecks.plan(w.root,w.orchard),summary=summary)
@@ -189,10 +195,16 @@ class Program:
         if not w.edits:
             self.host.finish('As verificações passaram. Não há alterações para aplicar.')
             return
+        records=a['records']
+        tests=[path for path in w.edits if path in w.source and
+               re.search(r'(^|/)(tests?/|test_[^/]+|[^/]+[._-]test\.)',path,re.I)]
         self.propose('program_changes',root=str(w.root),files=w.review(),checks=checks,
-                     overview=w.summary,orchard=w.orchard)
+                     overview=w.summary,orchard=w.orchard,spec=records.get('spec'),
+                     review=records.get('review',''),testChanges=tests)
 
     def validate(self,summary=''):
+        if self.read_only:
+            raise ValueError('Esta análise só permite leitura.')
         w=self.work
         w.summary=str(summary).strip()[:900]
         self.active['text']=''
@@ -203,19 +215,79 @@ class Program:
             self.host.release()
         self.background('checks')
 
+    @staticmethod
+    def field(args,key,limit=900):
+        value=args.get(key)
+        if not isinstance(value,str) or not value.strip() or len(value)>limit:
+            raise ValueError(f'Preenche {key} com 1 a {limit} caracteres.')
+        if files.CONTROL.search(value) or files.CREDENTIAL.search(value):
+            raise ValueError('Retira credenciais e caracteres de controlo do relatório.')
+        return value.strip()
+
+    def specification(self,args):
+        if self.work.edit_count:
+            raise ValueError('Os critérios ficam fixos após a primeira edição.')
+        spec={key:self.field(args,key) for key in ('goal','criteria','verification')}
+        self.active['records']['spec']=spec
+        return 'Especificação registada. Lê o código relevante e implementa as alterações na cópia.'
+
+    def change(self,name,args):
+        w=self.work
+        records=self.active['records']
+        if 'spec' not in records:
+            raise ValueError('Antes de editar chama define_spec com goal, criteria e verification.')
+        result=w.tool(name,args)
+        self.nudged=False
+        self.asked_repair=False
+        for key in ('overview','review','checks'):
+            records.pop(key,None)
+        records['changed']=list(w.edits)
+        path=args['path']
+        diff=files._diff(path,w.source.get(path,''),w.text(path),path in w.source)
+        if len(diff)>3200:
+            diff=diff[:1600]+'\n[… diferença parcial, usa read_file para rever …]\n'+diff[-1500:]
+        return (result+'\nDiferenças desde a versão original (dados)\n'+diff+
+                '\nCritérios de aceitação: '+records['spec']['criteria']+
+                '\nQuando tiveres concluído todas as edições, revê as diferenças e chama finish_changes com summary e review.')
+
+    def finish_changes(self,args):
+        if self.read_only:
+            raise ValueError('Esta análise só permite leitura.')
+        if not self.work.edits:
+            raise ValueError('Não há alterações na cópia. Responde diretamente se nada precisa de mudar.')
+        if self.asked_repair:
+            raise ValueError('A última validação falhou. Corrige a causa na cópia antes de voltar a validar.')
+        if 'spec' not in self.active['records']:
+            raise ValueError('Falta a especificação da tarefa.')
+        summary=self.field(args,'summary')
+        review=self.field(args,'review',1400)
+        self.active['records'].update(overview=summary,review=review)
+        self.step('Revisão final das alterações')
+        self.validate(summary)
+
     def tool(self,r):
         a=self.active
         name,args=r['name'],r['arguments']
         a['count']+=1
         if name not in {spec['function']['name'] for spec in devtools_local.TOOLS} or not isinstance(args,dict):
             raise ValueError('Ferramenta indisponível no Programador.')
-        if name=='finish_changes':
-            self.validate(args.get('summary',''))
+        if self.read_only and name not in ('read_file','search_code'):
+            self.host.finish('A análise só permite leitura. Nenhum ficheiro foi alterado.')
             return
-        label=dict(search_code='Procurar',read_file='Ler',replace_text='Editar na cópia',create_file='Criar na cópia')[name]
-        label+=' · '+str(args.get('path',args.get('query','')))[:140]
+        label=dict(search_code='Procurar',read_file='Ler',replace_text='Editar na cópia',create_file='Criar na cópia',
+                   define_spec='Definir critérios de aceitação',finish_changes='Concluir alterações')[name]
+        if 'path' in args or 'query' in args:
+            label+=' · '+str(args.get('path',args.get('query','')))[:140]
         try:
-            result=self.work.tool(name,args)
+            if name=='finish_changes':
+                self.finish_changes(args)
+                return
+            if name=='define_spec':
+                result=self.specification(args)
+            elif name in ('replace_text','create_file'):
+                result=self.change(name,args)
+            else:
+                result=self.work.tool(name,args)
         except ValueError as exc:
             result='Não foi possível. '+str(exc)
             label+=' (sem efeito)'
@@ -228,13 +300,14 @@ class Program:
 
     def done(self):
         a=self.active
-        if self.work.edits or self.asked_repair:
-            self.validate()
-            return
-        if not self.nudged and re.search(r'(?i)\b(cria|criar|edita|editar|corrige|corrigir|troca|substitui|muda|implementa|adiciona|altera|acrescenta|faz|remove|fix|change|create|add|update)\b',a['query']):
+        if self.work.edits:
+            if self.nudged or self.asked_repair or a['text'].strip().endswith('?'):
+                question=a['text'].strip() if a['text'].strip().endswith('?') else ''
+                self.host.finish((question+'\n\n' if question else '')+'A revisão e a validação não foram concluídas. O projeto ficou intacto.')
+                return
             self.nudged=True
-            self.step('A pedir ao modelo uma alteração concreta…')
-            a['messages'].append(dict(role='user',content='Ainda não houve nenhuma edição. Executa o pedido através de replace_text ou create_file e depois finish_changes. Não escrevas código no chat.'))
+            self.step('A pedir a revisão final…')
+            a['messages'].append(dict(role='user',content='Revê as alterações e chama finish_changes com summary e review para as validar.'))
             self.host.submit()
             return
         self.host.finish((a['text'].strip()+'\n\n' if a['text'].strip() else '')+'Nenhum ficheiro foi alterado.')

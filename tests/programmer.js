@@ -48,10 +48,13 @@
     {path:'ui/index.html',created:false,diff:'@@ -1 +1 @@\n-<h1>Olá</h1>\n+<h1>Olá, mundo!</h1>'},
     {path:'tests/exemplo.py',created:true,diff:'@@ -0,0 +1 @@\n+assert 1 + 1 == 2'}
   ]
-  const simulated={kind:'program_changes',token:'abc',root:'ROOT_FOLDER',overview:'Atualizei o texto de boas-vindas e criei um teste.',orchard:true,files,checks}
+  const spec={goal:'Alterar a saudação',criteria:'Mostrar <h1>Olá, mundo!</h1>',verification:'Abrir a página e ler o título.'}
+  const review='Verifiquei a saudação no título e a codificação.'
+  const simulated={kind:'program_changes',token:'abc',root:'ROOT_FOLDER',overview:'Atualizei o texto de boas-vindas e criei um teste.',orchard:true,files,checks,spec,review}
   busy={cid,live:true,text:'',status:'',meta:{model:'9',agent:true,programmer:true,steps:[]}}
   receiveEvent({event:'proposal',cid,proposal:simulated})
   check(shown()&&$$('.changes details').length===2&&$$('.checks details').length===2,'O resumo está incompleto')
+  check([spec.goal,spec.criteria,spec.verification,review].every(t=>modal.textContent.includes(t)),'Faltam os critérios ou a revisão')
   check(!modal.querySelector('h1,script')&&modal.querySelector('.review .add').textContent.includes('<h1>'),'O código deve ser mostrado como texto')
   await shot('programmer-changes')
   click('.changes details:nth-child(2) summary')
@@ -78,6 +81,8 @@
   const sample=document.createElement('div')
   sample.innerHTML=turnHTML({id:'demo',role:'assistant',text:'Ficheiros atualizados.',meta:{programmer:true,model:'9',changed:files.map(f=>f.path),written:true,checks}},0)
   check(sample.querySelectorAll('.programReport li').length===2&&!sample.querySelector('script'),'Relatório incorreto')
+  sample.innerHTML=programReport({programmer:true,checks,spec,review})
+  check(sample.textContent.includes(spec.criteria)&&sample.textContent.includes(review)&&!sample.querySelector('h1'),'Relatório SDD incorreto')
   state.previousCode='Código do projeto · 2 ficheiros'
   state.previousApp='Orchard AI 1.3'
   for(const key of ['restoreCode','restoreApp']){

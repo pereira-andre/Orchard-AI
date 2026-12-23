@@ -63,6 +63,13 @@ def _check(root,item):
         return h==item['result'], stamp
 
 
+def _original(item):
+    original=base64.b64decode(item['data'], validate=True)
+    if checksum(original)!=item['original']:
+        raise ValueError('A cópia do original está danificada.')
+    return original
+
+
 def _undo(root,item):
     changed,stamp=_check(root,item)
     if not changed:
@@ -75,9 +82,7 @@ def _undo(root,item):
         if item['original'] is None:
             os.unlink(name,dir_fd=fd)
             return
-        original=base64.b64decode(item['data'], validate=True)
-        if checksum(original)!=item['original']:
-            raise ValueError('A cópia do original está danificada.')
+        original=_original(item)
         tmp='.orchard-'+secrets.token_hex(16)
         files._create(fd,tmp,original,item['mode'])
         try:
@@ -98,6 +103,8 @@ def restore(base):
     root=record['root']
     for item in record['items']:
         _check(root,item)
+        if item['original'] is not None:
+            _original(item)
     for item in reversed(record['items']):
         _undo(root,item)
     path.unlink()
