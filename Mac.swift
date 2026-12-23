@@ -286,6 +286,15 @@ private final class Recording: @unchecked Sendable {
     private let imaging = DispatchQueue(label: "local.orchardworks.orchard-ai.imaging", qos: .userInitiated)
     private var sourceLinks = Set<String>()
     private var vaultLocked = false
+    // Identifica a sessão de leitura. Uma conclusão de OCR não pode atravessar um bloqueio.
+    private var mediaSession = Progress(totalUnitCount: 0)
+
+    private func invalidateMedia() {
+        mediaSession.cancel()
+        mediaSession = Progress(totalUnitCount: 0)
+        chosenFiles.removeAll()
+        clipboardImages.removeAll()
+    }
 
     private func activity(_ message: Message) {
         let result = message["result"] as? Message
@@ -293,14 +302,14 @@ private final class Recording: @unchecked Sendable {
             vaultLocked = locked
             if locked {
                 stopVoice()
-                chosenFiles.removeAll()
+                invalidateMedia()
                 sourceLinks.removeAll()
                 chosenFolder = nil
                 projectFolders.removeAll()
-                clipboardImages.removeAll()
             }
         }
         let info = message["summary"] as? Message ?? result?["summary"] as? Message ?? result?["routines"] as? Message
+        if message["event"] as? String == "backendError" { invalidateMedia() }
         if vaultLocked || message["event"] as? String == "backendError" {
             NSApp.dockTile.badgeLabel = nil
         } else if let unread = info?["unread"] as? Int {
@@ -489,8 +498,7 @@ private final class Recording: @unchecked Sendable {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         stopVoice()
-        clipboardImages.removeAll()
-        chosenFiles.removeAll()
+        invalidateMedia()
         recording?.stop()
         recording = nil
         web.loadFileURL(indexPage, allowingReadAccessTo: indexPage.deletingLastPathComponent())
@@ -550,6 +558,13 @@ private final class Recording: @unchecked Sendable {
         case "exportChat", "saveImage": export(obj, id: id)
         case "attach":
             attach(obj["path"] as? String ?? "", id: id)
+        case "shelfImport":
+            guard let pid = obj["pid"] as? String, projectFolders[pid] != nil,
+                  let path = obj["path"] as? String else {
+                fail(id,"Escolhe um projeto e um ficheiro.")
+                return
+            }
+            attach(path, id: id, project: pid)
         case "project":
             #if !DEBUG
             if let folder = obj["folder"] as? String, !folder.isEmpty {
@@ -567,6 +582,7 @@ private final class Recording: @unchecked Sendable {
     }
 
     private func choose(folder: Bool, id: Any) {
+        let session = mediaSession
         let panel = NSOpenPanel()
         panel.canChooseDirectories = folder
         panel.canChooseFiles = !folder
@@ -574,15 +590,15 @@ private final class Recording: @unchecked Sendable {
         panel.canCreateDirectories = folder
         panel.prompt = folder ? "Escolher pasta" : "Anexar"
         panel.beginSheetModal(for: window) { [weak self] response in
+            guard !session.isCancelled, self?.vaultLocked == false else {
+                self?.fail(id,"Volta a escolher os ficheiros ou a pasta depois de desbloquear o cofre.")
+                return
+            }
             let paths = response == .OK ? panel.urls.map(\.path) : []
             if folder {
                 if let path = paths.first { self?.chosenFolder = path }
                 self?.ok(id, paths.first ?? "")
             } else {
-                guard self?.vaultLocked == false else {
-                    self?.fail(id,"O cofre foi bloqueado.")
-                    return
-                }
                 self?.chosenFiles.formUnion(paths)
                 self?.ok(id, paths)
             }
@@ -725,7 +741,7 @@ enum Media {
         var errorDescription: String? { message }
     }
 
-    static func read(_ path: String) throws -> Data {
+    static func read(_ path: String, library: Bool = false) throws -> Data {
         guard path.hasPrefix("/"), !path.utf8.contains(0) else { throw Failure("Caminho inválido.") }
         let fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW)
         guard fd >= 0 else { throw Failure("Não foi possível abrir o anexo.") }
@@ -734,6 +750,12 @@ enum Media {
         var before = stat(), after = stat()
         guard fstat(fd, &before) == 0, (before.st_mode & S_IFMT) == S_IFREG else {
             throw Failure("Escolhe um ficheiro regular.")
+        }
+        if library {
+            guard before.st_nlink == 1, (before.st_flags & UInt32(UF_HIDDEN)) == 0,
+                  !(path as NSString).lastPathComponent.hasPrefix(".") else {
+                throw Failure("Escolhe um ficheiro visível sem ligações.")
+            }
         }
         guard before.st_size <= maxBytes else { throw Failure("O anexo ultrapassa 20 MiB.") }
         guard let data = try input.read(upToCount: maxBytes + 1), data.count == before.st_size,
@@ -789,7 +811,7 @@ enum Media {
         return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
 
-    static func picture(_ bytes: Data) throws -> Message {
+    private static func sourceImage(_ bytes: Data) throws -> CGImage {
         // ImageIO aplica a orientação, escolhe a primeira imagem e descarta os
         // metadados. O modelo recebe uma grelha RGB independente do JPEG.
         let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -802,6 +824,11 @@ enum Media {
               w > 0, h > 0, w <= 80_000_000 / h,
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, opts as CFDictionary)
         else { throw Failure("Não consegui abrir esta imagem. Tenta uma versão em PNG ou JPEG até 80 megapíxeis.") }
+        return image
+    }
+
+    static func picture(_ bytes: Data) throws -> Message {
+        let image = try sourceImage(bytes)
         let ctx = try scaled(image, edge: 640, align: 32)
         guard let src = ctx.data?.assumingMemoryBound(to: UInt8.self) else {
             throw Failure("Não foi possível obter os píxeis da imagem.")
@@ -842,13 +869,17 @@ enum Media {
         return try recognize(image, level: .fast)
     }
 
-    static func pdf(_ bytes: Data) throws -> Message? {
-        // Sem resultado nativo, conserva-se a extração de PDF do serviço.
-        guard let doc = PDFDocument(data: bytes), !doc.isLocked, doc.allowsCopying,
-              doc.pageCount <= 600 else { return nil }
+    // A página vem do índice no PDFKit. Um rótulo dentro do texto tem apenas valor literal.
+    private static func readPages(_ bytes: Data, library: Bool,
+                                  cancelled: () -> Bool) throws -> Message? {
+        guard bytes.count <= maxBytes, let doc = PDFDocument(data: bytes), !doc.isLocked,
+              doc.allowsCopying, doc.pageCount <= 600 else { return nil }
         var sections: [String] = []
+        var pages: [Message] = []
         var scanned = 0, length = 0
         for index in 0..<doc.pageCount {
+            guard !cancelled() else { throw Failure("Leitura interrompida.") }
+            let previous = scanned
             let item = try autoreleasepool { () throws -> String in
                 guard let page = doc.page(at: index) else { throw Failure("Página ilegível.") }
                 let text = page.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -860,38 +891,85 @@ enum Media {
                 return try scan(page)
             }
             guard !item.isEmpty else { continue }
-            let section = "[Página \(index+1)]\n" + item
-            length += section.utf16.count + 2
+            if library {
+                length += item.utf16.count
+                pages.append(["page": index + 1, "text": item, "ocr": scanned != previous])
+            } else {
+                let section = "[Página \(index+1)]\n" + item
+                length += section.utf16.count + 2
+                sections.append(section)
+            }
             guard length <= 600_000 else { throw Failure("O PDF ultrapassa 600 000 caracteres.") }
-            sections.append(section)
+        }
+        if library {
+            return pages.isEmpty ? nil : ["nativePages": pages]
         }
         guard !sections.isEmpty else { return nil }
         return ["nativeText": sections.joined(separator: "\n\n"), "ocr": scanned > 0]
     }
+
+    static func pdf(_ bytes: Data) throws -> Message? {
+        // Sem resultado nativo, conserva-se a extração de PDF do serviço para os anexos.
+        try readPages(bytes, library: false, cancelled: { false })
+    }
+
+    static func shelf(_ bytes: Data, pdf: Bool, cancelled: () -> Bool = { false }) throws -> Message {
+        guard !cancelled() else { throw Failure("Leitura interrompida.") }
+        if pdf {
+            guard let result = try readPages(bytes, library: true, cancelled: cancelled) else {
+                throw Failure("Escolhe um PDF legível, com cópia permitida e até 600 páginas.")
+            }
+            return result
+        }
+        let image = try sourceImage(bytes)
+        let text = try recognize(image, level: .fast).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw Failure("Não encontrei texto na imagem para a biblioteca.") }
+        guard text.utf16.count <= 600_000 else { throw Failure("A imagem ultrapassa 600 000 caracteres.") }
+        return ["nativePages": [["page": 0, "text": text, "ocr": true]]]
+    }
 }
 
 private extension OrchardApp {
-    func attach(_ path: String, id: Any) {
-        let pasted = clipboardImages.removeValue(forKey: path)
-        let chosen = chosenFiles.remove(path) != nil
-        #if !DEBUG
-        guard pasted != nil || chosen else {
-            fail(id, path.hasPrefix("Colagem-") ? "Volta a colar a imagem. Cada anexo admite até 20 MiB."
-                 : "Escolhe o anexo no Finder ou arrasta-o para esta janela.")
-            return
+    func attach(_ requested: String, id: Any, project: String? = nil) {
+        let pasted = project == nil ? clipboardImages.removeValue(forKey: requested) : nil
+        var chosen = chosenFiles.remove(requested)
+        #if DEBUG
+        if project == nil {
+            chosen = requested
+        } else if let base = ProcessInfo.processInfo.environment["ORCHARD_TEST_DATA"],
+                  ProcessInfo.processInfo.environment["ORCHARD_TEST_JS"] != nil {
+            let folder = URL(fileURLWithPath: base).deletingLastPathComponent().appendingPathComponent("project")
+            if folder.appendingPathComponent((requested as NSString).lastPathComponent).path == requested {
+                chosen = requested
+            }
         }
         #endif
-        let request: Message = ["action": "attach", "path": path, "id": id]
+        guard let path = chosen ?? (pasted == nil ? nil : requested) else {
+            fail(id, requested.hasPrefix("Colagem-") ? "Volta a colar a imagem. Cada anexo admite até 20 MiB."
+                 : "Escolhe o ficheiro no Finder ou arrasta-o para esta janela.")
+            return
+        }
+        // Reconstruir sempre o pedido. Não aceitar texto ou páginas enviados pelo JavaScript.
+        let request: Message
+        if let project {
+            request = ["action": "shelfImport", "path": path, "id": id, "pid": project]
+        } else {
+            request = ["action": "attach", "path": path, "id": id]
+        }
         let ext = (path as NSString).pathExtension.lowercased()
         guard pasted != nil || ext == "pdf" || Media.images.contains(ext) else {
             service.send(request)
             return
         }
+        let session = mediaSession
         imaging.async { [weak self] in
             do {
-                let bytes = try pasted ?? Media.read(path)
+                guard !session.isCancelled else { throw Media.Failure("Leitura interrompida.") }
+                let bytes = try pasted ?? Media.read(path, library: project != nil)
                 let fields: Message
-                if ext == "pdf" {
+                if project != nil {
+                    fields = try Media.shelf(bytes, pdf: ext == "pdf", cancelled: { session.isCancelled })
+                } else if ext == "pdf" {
                     do { fields = try Media.pdf(bytes) ?? [:] }
                     catch let error as Media.Failure { throw error }
                     catch { fields = [:] }
@@ -899,7 +977,14 @@ private extension OrchardApp {
                     fields = try Media.picture(bytes)
                 }
                 let obj = request.merging(fields) { first, _ in first }
-                DispatchQueue.main.async { [weak self] in self?.service.send(obj) }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    guard !session.isCancelled, !vaultLocked else {
+                        fail(id,"A sessão mudou. Volta a escolher o documento.")
+                        return
+                    }
+                    service.send(obj)
+                }
             } catch {
                 DispatchQueue.main.async { [weak self] in self?.fail(id, error.localizedDescription) }
             }

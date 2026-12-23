@@ -73,6 +73,41 @@ function fit(){
   box.style.height=box.scrollHeight+'px'
   $('main').classList.toggle('tall',box.scrollHeight>132||!!draft()?.docs.length)
 }
+function booksChanged(scope,rows){
+  if(!state||!project(scope))return
+  const enabled=rows.filter(b=>b.enabled)
+  state.bookCounts[scope]=enabled.length
+  for(const [id,d] of drafts){
+    if(d.book&&(id==='new'+scope||chat(id)?.pid===scope)&&!enabled.some(b=>b.id===d.book.id)){
+      delete d.book
+      d.skipBooks=true
+    }
+  }
+  if(scope===pid)composer()
+}
+function askBook(row){
+  if(busy||sending||mic)throw Error('Termina primeiro a tarefa em curso.')
+  const d=draft()
+  agent=programmer=false
+  d.entry=''
+  d.skipBooks=false
+  d.book={id:row.id,name:row.name}
+  composer()
+  box.focus()
+}
+function bookComposer(d){
+  const n=state.bookCounts?.[pid]||0, control=$('#useBooks')
+  const normal=!agent&&!programmer&&!d.entry
+  control.hidden=!normal||!n||!!d.book
+  control.disabled=!!busy||sending
+  control.setAttribute('aria-pressed',String(!d.skipBooks))
+  control.title=(d.skipBooks?'Incluir':'Ignorar')+' a biblioteca na próxima mensagem · '+n+(n===1?' documento ativo':' documentos ativos')
+  control.setAttribute('aria-label',control.title)
+  if(d.book&&normal){
+    $('#attachments').insertAdjacentHTML('afterbegin',`<span id="bookFocus" class="file" title="Perguntar sobre ${esc(d.book.name)}">${icon('book',15)}<span class="ell">${esc(d.book.name)}</span><button data-a="clearBook" class="icon" title="Retirar documento desta pergunta" aria-label="Retirar documento desta pergunta">${icon('x',15)}</button></span>`)
+    box.placeholder='O que queres saber sobre este documento?'
+  }
+}
 function composer(){
   const d=draft()
   $('#attachments').innerHTML=d.docs.map((f,i)=>`<span class="file" title="${esc(f.name)}">${f.thumb?thumbnail(f.thumb):f.id?icon('doc',15):'<i class="spinner"></i>'}<span class="ell">${esc(f.name)}</span><button class="icon" title="Remover" data-a="remove" data-id="${i}">${icon('x',15)}</button></span>`).join('')
@@ -81,6 +116,7 @@ function composer(){
   $('#hint').innerHTML=`<span class="local"></span>`+(agent?'Agente · Confirma cada alteração antes de gravar':'A correr neste Mac')
   toolState(d)
   programmerState()
+  bookComposer(d)
   if(!d.entry&&d.docs.some(f=>f.thumb)){
     const vision=['4','9'].includes(state.prefs.model)
     $('#toolsNote').textContent=vision?'Imagens e texto · Análise local':'Este modelo usa apenas o texto reconhecido. Escolhe o 4B ou 9B original para ver as imagens.'
@@ -103,6 +139,42 @@ function composer(){
 function renderMarkdown(text){
   return md.render(text).replace(/<pre><code( class="language-([^"]+)")?>/g,(_,cl,lang)=>`<div class="codehead">${lang||'Código'}<button data-a="copyCode" class="icon" title="Copiar código">${icon('copy',15)}</button></div><pre><code>`)
 }
+function answerHTML(t){
+  const html=renderMarkdown(t.text)
+  const refs=t.meta?.references
+  if(!refs?.length||!html.includes('[D'))return html
+  // Só texto corrente. Código, URLs e nomes não são controlos da aplicação.
+  const template=document.createElement('template')
+  template.innerHTML=html
+  const walker=document.createTreeWalker(template.content,NodeFilter.SHOW_TEXT)
+  const nodes=[]
+  while(walker.nextNode()){
+    const n=walker.currentNode
+    if(!n.parentElement?.closest('pre,code,button,a')&&n.data.includes('[D'))nodes.push(n)
+  }
+  for(const n of nodes){
+    const fragment=document.createDocumentFragment()
+    let last=0
+    for(const m of n.data.matchAll(/https?:\/\/\S+|\[D([1-4])\]/g)){
+      if(!m[1])continue
+      const index=Number(m[1])-1, ref=refs[index]
+      if(!ref)continue
+      fragment.append(n.data.slice(last,m.index))
+      const button=document.createElement('button')
+      button.className='citationLink'
+      button.dataset.a='bookSource'
+      button.dataset.id=t.id
+      button.dataset.index=String(index)
+      button.textContent='D'+m[1]
+      button.title=ref.name+' · '+bookLocator(ref)
+      button.setAttribute('aria-label','Abrir referência '+button.textContent+' · '+button.title)
+      fragment.append(button)
+      last=m.index+m[0].length
+    }
+    if(last){fragment.append(n.data.slice(last));n.replaceWith(fragment)}
+  }
+  return template.innerHTML
+}
 function turnHTML(t,index){
   const m=t.meta||{}
   if(t.role==='user'){
@@ -122,7 +194,7 @@ function turnHTML(t,index){
     const thought=m.thoughtSeconds==null?'':' · Raciocinou '+(m.thoughtSeconds<1?'menos de 1':Math.round(m.thoughtSeconds))+' s'
     actions+=`<span class="metrics" title="${Number(m.tokens||0)} tokens">${m.art?esc(m.art.style)+' · '+m.art.width+' × '+m.art.height:m.artDeleted?'Galeria':esc(modelLabel(m.model))}${thought}${m.tps?' · '+Number(m.tps).toLocaleString('pt-PT')+' tokens/s':''}</span>`
   }
-  return `<article class="assistant" data-turn="${esc(t.id)}" ${live?'id="live"':''}><img class="avatar" alt="Orchard AI" src="mark.svg"><div>${steps}${commandView(m.terminal,live)}<div class="markdown">${m.art?artView(m.art):renderMarkdown(t.text)}</div>${live&&!t.text?`<div class="progress">${esc(t.status)}</div>`:''}${live&&busy.proposal?'<button data-a="review" class="secondary">Rever pedido</button>':''}${m.stopped?'<div class="notice">Resposta interrompida.</div>':''}${m.error?`<div class="error">${esc(m.error)}</div>`:''}${(m.notes||[]).map(n=>`<div class="notice">${esc(n)}</div>`).join('')}${programReport(m)}${sourcesView(m)}<div class="actions">${actions}</div></div></article>`
+  return `<article class="assistant" data-turn="${esc(t.id)}" ${live?'id="live"':''}><img class="avatar" alt="Orchard AI" src="mark.svg"><div>${steps}${commandView(m.terminal,live)}<div class="markdown">${m.art?artView(m.art):answerHTML(t)}</div>${live&&!t.text?`<div class="progress">${esc(t.status)}</div>`:''}${live&&busy.proposal?'<button data-a="review" class="secondary">Rever pedido</button>':''}${m.stopped?'<div class="notice">Resposta interrompida.</div>':''}${m.error?`<div class="error">${esc(m.error)}</div>`:''}${(m.notes||[]).map(n=>`<div class="notice">${esc(n)}</div>`).join('')}${programReport(m)}${sourcesView(m)}${bookSources(m,t.id)}<div class="actions">${actions}</div></div></article>`
 }
 function goEnd(){
   scrolling=true
@@ -213,7 +285,8 @@ async function send(retry=false,operation=''){
   sending=true
   box.disabled=true
   try{
-    const res=await rpc('send',{model,cid,pid,text:operation||d.text,entry:operation||programming?'':(d.entry||''),docs:retry||operation?[]:d.docs.map(f=>f.id),agent:agent||programming,programmer:programming,retry})
+    const book=!retry&&!operation&&!agent&&!d.entry?d.book?.id:null
+    const res=await rpc('send',{model,cid,pid,book:book||null,useLibrary:!d.skipBooks,text:operation||d.text,entry:operation||programming?'':(d.entry||''),docs:retry||operation?[]:d.docs.map(f=>f.id),agent:agent||programming,programmer:programming,retry})
     if(!retry){
       drafts.delete(old)
       if(operation)drafts.set(res.cid,d)
@@ -408,12 +481,15 @@ async function action(a,id,el){
     case 'close':modal.close();box.focus();break
     case 'submit':return button(submitDialog)
     case 'new':
-      if(!cid&&(draft().text.trim()||draft().docs.length)&&!mic){
+      if(!cid&&(draft().text.trim()||draft().docs.length||draft().book)&&!mic){
         confirmAction('Novo rascunho','Descartar a mensagem que ainda não enviaste?','Descartar',()=>{dropDraft('new'+pid);return openChat()})
       }else await openChat()
       break
     case 'settings':settings();break
     case 'search':return showSearch()
+    case 'searchBooks':return openBookshelf($('#query').value)
+    case 'clearBook':delete draft().book;draft().skipBooks=true;composer();box.focus();break
+    case 'useBooks':draft().skipBooks=!draft().skipBooks;composer();box.focus();break
     case 'archives':return showSearch(true)
     case 'remember':return memoryDialog(findTurn().text)
     case 'memories':return memoryDialog()
@@ -437,7 +513,7 @@ async function action(a,id,el){
       }
       break
     case 'deleteProject':
-      confirmAction('Eliminar projeto?',`O projeto «${project(id).name}» e as respetivas conversas, imagens, anexos, agentes e memórias de projeto serão apagados. Os ficheiros da pasta ficam no Mac.`, 'Eliminar',async()=>{
+      confirmAction('Eliminar projeto?',`O projeto «${project(id).name}» e as respetivas conversas, imagens, anexos, agentes, biblioteca e memórias de projeto serão apagados. Os ficheiros da pasta ficam no Mac.`, 'Eliminar',async()=>{
         const chats=state.chats.filter(c=>c.pid===id)
         state=await rpc('deleteProject',{pid:id})
         chats.forEach(c=>dropDraft(c.id));dropDraft('new'+id)
@@ -526,6 +602,7 @@ async function action(a,id,el){
       break
     }
     default:
+      if(a.startsWith('book'))return bookAction(a,id,el)
       if(a.startsWith('routine'))return routineAction(a,id,el)
       if(a.startsWith('lib'))return libraryAction(a,id,el)
       return studioAction(a,id,el)
@@ -583,7 +660,7 @@ document.onmousedown=e=>{
 document.onclick=e=>{
   const el=e.target.closest('button[data-a]')
   if(!el||el.disabled)return
-  if((['approve','visit','recover'].includes(el.dataset.a)||/^(routine|vault)/.test(el.dataset.a))&&!e.isTrusted&&!window.webkit.messageHandlers.test)return
+  if((['approve','visit','recover','bookImport','bookDelete','bookToggle','bookAsk'].includes(el.dataset.a)||/^(routine|vault)/.test(el.dataset.a))&&!e.isTrusted&&!window.webkit.messageHandlers.test)return
   if(popup.contains(el))hidePopup()
   perform(()=>action(el.dataset.a,el.dataset.id,el))
 }

@@ -59,7 +59,25 @@ import UniformTypeIdentifiers
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: url)
         precondition((try? Media.read(link.path)) == nil)
         precondition((try? Media.read(dir.path)) == nil)
+        let shelfBytes = try Media.read(url.path, library: true)
+        precondition(shelfBytes == bytes)
+        let hidden = dir.appendingPathComponent(".oculta.png")
+        try bytes.write(to: hidden)
+        precondition((try? Media.read(hidden.path, library: true)) == nil)
+        precondition((try? Media.read(link.path, library: true)) == nil)
+        let duplicate = dir.appendingPathComponent("ligacao.png")
+        try FileManager.default.linkItem(at: url, to: duplicate)
+        precondition((try? Media.read(duplicate.path, library: true)) == nil)
         print("PASS · Seleção de ficheiros regulares")
+
+        let shelfImage = try Media.shelf(bytes, pdf: false)
+        let ocr = shelfImage["nativePages"] as! [Message]
+        precondition(shelfImage.count == 1 && ocr.count == 1 && ocr[0].count == 3)
+        precondition(ocr[0]["page"] as? Int == 0 && ocr[0]["ocr"] as? Bool == true)
+        precondition((ocr[0]["text"] as! String).contains("ORCHARD"))
+        precondition((try? Media.shelf(bytes, pdf: false, cancelled: { true })) == nil)
+        precondition((try? Media.shelf(Data("inválida".utf8), pdf: false)) == nil)
+        print("PASS · Biblioteca com OCR sem guardar os píxeis")
 
         let scan = NSMutableData()
         var page = CGRect(x: 0, y: 0, width: w, height: h)
@@ -86,5 +104,39 @@ import UniformTypeIdentifiers
         precondition(original.contains("FIM_ORCHARD."))
         precondition(original.components(separatedBy: "português").count == 191)
         print("PASS · Markdown e PDF de \(document.pageCount) páginas")
+
+        let ordered = try Media.shelf(pdf, pdf: true)["nativePages"] as! [Message]
+        precondition(ordered.count == document.pageCount)
+        for (i, section) in ordered.enumerated() {
+            precondition(section["page"] as? Int == i+1 && section["ocr"] as? Bool == false)
+            precondition(section["text"] as? String == document.page(at: i)?.string?
+                .trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        var checks = 0
+        let cancelled = try? Media.shelf(pdf, pdf: true, cancelled: { checks += 1; return checks > 2 })
+        precondition(cancelled == nil && checks == 3)
+        precondition((try? Media.shelf(Data("inválido".utf8), pdf: true)) == nil)
+
+        // Página 1 com um rótulo falso no texto. Página 2 vazia e página 3 digitalizada.
+        let mixed = NSMutableData()
+        let writer = CGContext(consumer: CGDataConsumer(data: mixed as CFMutableData)!, mediaBox: &page, nil)!
+        writer.beginPDFPage(nil)
+        writer.textPosition = CGPoint(x: 80, y: 180)
+        let marker = NSAttributedString(string: "[Página 57]", attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+        CTLineDraw(CTLineCreateWithAttributedString(marker), writer)
+        writer.endPDFPage()
+        writer.beginPDFPage(nil)
+        writer.endPDFPage()
+        writer.beginPDFPage(nil)
+        writer.draw(pic, in: page)
+        writer.endPDFPage()
+        writer.closePDF()
+        let scanned = try Media.shelf(mixed as Data, pdf: true)["nativePages"] as! [Message]
+        precondition(scanned.count == 2 && scanned[0]["page"] as? Int == 1)
+        precondition((scanned[0]["text"] as! String).contains("[Página 57]"))
+        precondition(scanned[0]["ocr"] as? Bool == false)
+        precondition(scanned[1]["page"] as? Int == 3 && scanned[1]["ocr"] as? Bool == true)
+        precondition((scanned[1]["text"] as! String).contains("ORCHARD"))
+        print("PASS · Página física, rótulo no texto, página em branco e digitalização")
     }
 }

@@ -1,4 +1,5 @@
 const symbols={
+book:'<path d="M12 6C9 4 5 4 2.5 5v14c3-1 6-1 9.5.8 3.5-1.8 6.5-1.8 9.5-.8V5C19 4 15 4 12 6Zm0 0v13.8"/>',
 clock:'<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l4 2.5"/>',
 lock:'<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/>',
 pin:'<path d="m15 3 6 6-4 1-4 5-1 5-8-8 5-1 5-4zM8 16l-5 5"/>',

@@ -3,6 +3,7 @@
 function toolsMenu(el){
   const tools=[
     ['attach','doc','Anexar ficheiros','','Documentos, dados e código · ⌘O'],
+    ['bookshelf','book','Biblioteca','','Fontes deste projeto'],
     ['pickImage','image','Analisar imagem','','Também podes colar com ⌘V']
   ]
   if(!programmer)tools.push(
@@ -50,7 +51,7 @@ function settings(){
     </div>
     <div data-pane="privacy" hidden>
       ${vaultSettings()}
-      <label>Dados neste Mac</label><small>As conversas, as imagens e o conteúdo dos anexos ficam em ~/Library/Application Support/Orchard AI. Apagar uma conversa remove os respetivos anexos e imagens da galeria.</small>
+      <label>Dados neste Mac</label><small>As conversas, as imagens e o conteúdo dos anexos ficam em ~/Library/Application Support/Orchard AI. Apagar uma conversa remove os respetivos anexos e imagens da galeria. A biblioteca pertence ao projeto. Retirar um documento mantém os excertos já guardados em conversas.</small>
       <label>Acesso à Internet</label><small>Os modelos, a leitura de texto e a criação de imagens funcionam localmente. Podes rever os termos antes de pesquisar. Um agente autorizado pode visitar a página aprovada enquanto estiver ativo.</small>
       <label>Projetos</label><small>O Agente lê a pasta associada. O Programador trabalha numa cópia. A app pede confirmação antes de aplicar alterações.</small>
     </div>
@@ -60,7 +61,7 @@ function settings(){
       <small>Apenas o caminho do fluxo na porta 5678. Cada envio requer confirmação. Deixa vazio para desativar.</small>
       ${recoverySettings()}
     </div>
-    ${bar('submit','Guardar',false,'<small>Orchard AI 2.1</small><div class="fill"></div>')}`,
+    ${bar('submit','Guardar',false,'<small>Orchard AI 2.2</small><div class="fill"></div>')}`,
     async()=>{
       const fields={theme:$('#theme').value,fontSize:$('#fontSize').value,webhook:$('#hook').value,instructions:$('#instructions').value}
       if(!$('#pmodel').disabled)fields.model=$('#pmodel').value

@@ -28,6 +28,8 @@ import programmer
 import versions
 import vault
 import routines
+import bookshelf
+import citations
 import worktree
 
 HOME = Path.home() / 'Library/Application Support/Orchard AI'
@@ -140,7 +142,7 @@ class Orchard:
         CREATE INDEX IF NOT EXISTS docs_turns ON docs(mid);
         CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY, value TEXT);
         """)
-        db.executescript(library_local.SCHEMA + generation.SCHEMA + media_local.SCHEMA + routines.SCHEMA)
+        db.executescript(library_local.SCHEMA + generation.SCHEMA + media_local.SCHEMA + routines.SCHEMA + bookshelf.SCHEMA)
 
     def _vault_state(self):
         if self.db is None:
@@ -221,7 +223,7 @@ class Orchard:
         models=catalog.available()
         if self.prefs['model'] not in models:
             self.prefs['model']=models[0] if models else DEFAULT['model']
-        return dict(vault=self._vault_state(),
+        return dict(vault=self._vault_state(),bookCounts=bookshelf.counts(self.db),
                     routines=self.scheduler.summary() if self.scheduler else None,
                     projects=self.rows('SELECT * FROM projects ORDER BY rowid'),
                     chats=library_local.conversations(self.db),
@@ -312,6 +314,10 @@ class Orchard:
                      pictures=[] if web else a.get('pictures',[]),
                      thinking=a['thinking'],web=web,programmer=bool(a.get('program')),
                      readOnly=bool(a.get('program') and a['program'].read_only))
+        if a.get('candidates') and not a['agent'] and not web:
+            request['library']=a['candidates']
+            request['focused']=a['focused']
+            self.status('A consultar a biblioteca…')
         self.proc.stdin.write(pack(request)+'\n')
         self.proc.stdin.flush()
         self.last=time.monotonic()
@@ -330,6 +336,9 @@ class Orchard:
         for t in history[-22:]:
             if t['text'] and not t['meta'].get('error'):
                 content=t['text']
+                # Cada resposta tem o seu próprio conjunto de marcadores D1, D2…
+                if t['role']=='assistant' and t['meta'].get('references'):
+                    content=citations.without_markers(content)
                 if agent and len(history)>1 and t is history[-2] and t['meta'].get('programmer'):
                     failures=[c for c in t['meta'].get('checks',[]) if not c['ok']]
                     if failures:
@@ -377,6 +386,9 @@ class Orchard:
         if cid:
             require(self.get('chats',cid)['pid']==pid,'Conversa de outro projeto.')
         entry=d.get('entry','')
+        focus=d.get('book')
+        use_library=d.get('useLibrary',True)
+        require(type(use_library) is bool,'Escolhe se queres consultar a biblioteca.')
         if d.get('retry'):
             turns=self.turns(cid)
             if turns and turns[-1]['role']=='assistant':
@@ -386,6 +398,8 @@ class Orchard:
             require(turns and turns[-1]['role']=='user','Sem mensagem para repetir.')
             text=turns[-1]['text']
             entry=turns[-1]['meta'].get('entry','')
+            focus=turns[-1]['meta'].get('book')
+            use_library=turns[-1]['meta'].get('useLibrary',True)
             require(bool(turns[-1]['meta'].get('programmer'))==programming,'Usa o modo original para repetir o pedido.')
         else:
             require(text or data,'Escreve uma mensagem ou anexa um documento.')
@@ -398,6 +412,10 @@ class Orchard:
             mid=uid()
             docs=[self.pending[k] for k in data]
             meta=dict(agent=agent,programmer=programming,entry=entry,docs=[media_local.public(f) for f in docs])
+            if focus:
+                meta['book']=focus
+            if not use_library:
+                meta['useLibrary']=False
             self.db.execute('INSERT INTO turns VALUES(?,?,?,?,?)',(mid,cid,'user',text,pack(meta)))
             for f in docs:
                 self.db.execute('INSERT INTO docs VALUES(?,?,?,?)',(f['id'],mid,f['name'],f['content']))
@@ -406,11 +424,19 @@ class Orchard:
         self.db.execute('UPDATE chats SET updated=? WHERE id=?',(now(),cid))
         if programming:
             require(not entry,'Desativa as outras ferramentas antes de usar o Programador.')
-        direct=None if programming else ops.explicit(text,entry,agent)
+        direct=None if programming else ops.explicit(text,entry,agent,focused=bool(focus))
         if direct and direct[0]!=ops.WEB:
             require(project['folder'] and Path(project['folder']).is_dir(), 'Associa uma pasta ao projeto antes de continuar.')
         # A validação falhada deve reverter a mensagem e o título provisórios.
         prepared=ops.proposal(project['folder'],*direct) if direct else None
+        candidates=[]
+        if focus is not None:
+            require(isinstance(focus,str) and focus and use_library and not agent and not direct,
+                    'Usa a opção Conversa sem ferramentas para perguntar sobre este documento.')
+        if use_library and not agent and not direct:
+            candidates=bookshelf.retrieve(self.db,pid,text,book=focus)
+            if focus:
+                require(candidates,'A página indicada não está disponível ou não tem texto legível.')
         msgs,notes=self.build_context(project,cid,agent,text)
         pictures=[] if direct else media_local.for_turn(self.db,cid)
         if pictures and model not in ('4','9'):
@@ -428,6 +454,8 @@ class Orchard:
             self.pending.pop(k,None)
         self.active=dict(cid=cid,pid=pid,model=model,agent=agent,messages=msgs,pictures=pictures,text='',steps=[],notes=notes,
                          root=project['folder'],rid=None,count=0,direct=direct,records={},thinking=self.prefs['thinking'])
+        if candidates:
+            self.active.update(candidates=candidates,focused=bool(focus))
         if programming:
             self.active.update(program=program,query=text,records={'programmer':True})
             self.inbox.put(('program',cid))
@@ -448,6 +476,9 @@ class Orchard:
         text=(text if text is not None else a['text']).strip()
         if a['records'].get('sources') and meta.get('error'):
             text=''
+        refs=a['records'].get('references')
+        if refs and text and not meta.get('error'):
+            text=citations.review(text,refs,a['notes'])
         meta.update(model=a['model'],agent=a['agent'],steps=a['steps'],notes=a['notes'],**a['records'])
         mid=uid()
         try:
@@ -632,6 +663,14 @@ class Orchard:
             self.submit()
         elif r.get('id') and r['id']!=a['rid']:
             return
+        elif typ=='library':
+            available=a.get('candidates',[])
+            count=r.get('count')
+            require(type(count) is int and 0<=count<=len(available),'Referências inválidas.')
+            if count:
+                # O motor confirma quais as passagens que couberam integralmente.
+                # O texto original é o da BD, nunca o texto devolvido pelo modelo.
+                a['records']['references']=available[:count]
         elif typ=='thinking':
             seconds=r['seconds']
             self.status(f'A raciocinar… {seconds} s' if seconds else 'A raciocinar…')
@@ -671,6 +710,8 @@ class Orchard:
         if self.db is None:
             require(op=='init','Desbloqueia o cofre para continuar.')
             return dict(vault=self._vault_state())
+        if op.startswith('shelf'):
+            return bookshelf.action(self.db,d)
         if op.startswith('routine'):
             require(self.scheduler is not None,'Reabre a app para retomar os agentes.')
             return self.scheduler.action(d)
@@ -821,6 +862,11 @@ class Orchard:
             if self.db is None or d['action'].startswith('vault'):
                 emit(id=d['id'],result=self.action(d))
                 return
+            if d['action']=='shelfImport':
+                pid=d['pid']
+                self.get('projects',pid)
+                self.background(d['id'],citations.extract,pid,d['path'],d.get('nativePages'))
+                return
             if d['action']=='attach':
                 self.background(d['id'],self.attach,d['path'],d)
                 return
@@ -891,6 +937,14 @@ class Orchard:
                         if self.art_job[1].is_set():
                             err='Criação cancelada.'
                         self.art_job=None
+                    if isinstance(res,citations.Import):
+                        try:
+                            require(self.db is not None,'Desbloqueia o cofre para continuar.')
+                            with self.db:
+                                self.get('projects',res.pid)
+                                res=bookshelf.add(self.db,res.pid,res.name,res.pages)
+                        except Exception as e:
+                            err=clean_error(e)
                     if err:
                         emit(id=req,error=err)
                     else:

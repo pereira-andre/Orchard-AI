@@ -1,6 +1,24 @@
-# Orchard AI 2.1
+# Orchard AI 2.2
 
 Abre **Orchard AI** no Spotlight ou em `~/Applications/Orchard AI.app`. O primeiro pedido carrega o Qwen. Podes começar por escrever «Ajuda-me a preparar um jantar para seis pessoas. Faz primeiro duas perguntas sobre as preferências do grupo.»
+
+## Biblioteca e fontes
+
+**Experimenta com uma garantia.** Escolhe o projeto, abre **Biblioteca → Adicionar documentos** e seleciona o PDF do contrato. Abre uma conversa nesse projeto e pergunta «Quando termina a garantia da chaleira? Indica a data e cita a fonte.» Clica em **D1** na resposta para conferir a passagem e a página. O número corresponde à posição da página no PDF, que pode diferir da numeração impressa.
+
+- **Pesquisar.** Escreve um termo na Biblioteca ou usa **⌘K → Documentos do projeto**. A pesquisa considera nomes e texto, ignora maiúsculas e acentos e apresenta até 30 resultados. Abre um resultado para percorrer os excertos. Os documentos sem paginação têm excertos numerados.
+- **Perguntar.** Abre um documento e escolhe **Perguntar** para limitar a próxima consulta da biblioteca a esse ficheiro. Podes pedir «O que diz a página 8?». O histórico e os anexos da conversa continuam disponíveis. Para um pedido independente, começa uma conversa nova.
+- **Comparar.** Com duas faturas ativas, experimenta «Compara o consumo de eletricidade nas faturas de junho e julho. Cita cada valor.» Em **Conversa** sem ferramentas o Orchard procura automaticamente passagens nos documentos ativos do projeto. Desliga **Biblioteca** junto da mensagem para saltar a consulta nessa pergunta. Os modos Agente e Programador, as pesquisas na Internet e os comandos ficam fora desta consulta.
+- **Conferir.** A lista **Excertos consultados** contém as passagens enviadas ao modelo, mesmo que a resposta não cite todas. Cada resposta começa de novo em D1. Se o modelo omitir uma citação ou indicar um número inexistente, surge um aviso. Uma referência permite conferir o texto. O modelo pode interpretar mal uma passagem e o reconhecimento de texto pode falhar.
+- **Gerir.** Desativa um documento para o excluir das próximas respostas e continuar a pesquisá-lo manualmente. Para o remover, abre-o, usa o caixote e confirma. O original fica intacto. Os excertos já consultados ficam guardados nas respetivas conversas e acompanham a exportação em Markdown ou PDF. Se quiseres eliminar essas cópias, apaga também as conversas e exportações correspondentes.
+
+### O que fica no Mac
+
+A biblioteca guarda o texto e um índice comprimido na base local de cada instalação. O cofre opcional abrange ambos. A importação é uma cópia do texto naquele momento. Se o original mudar, retira o documento e adiciona-o novamente. Os anexos de uma conversa continuam separados. A biblioteca não vigia pastas e funciona sem Internet nem modelos adicionais.
+
+A pesquisa dá peso a termos distintivos e palavras próximas. Usa palavras do documento para obter melhores resultados. O modelo recebe até quatro excertos completos por pergunta, conforme o espaço disponível. Para documentos longos, pede uma página ou secção de cada vez. Um resumo pode deixar de fora pormenores.
+
+Cada projeto admite até 128 documentos e oito milhões de caracteres. Aplicam-se os [formatos e limites por ficheiro](#trabalhar-com-documentos), incluindo 20 MiB e 600 000 caracteres. Um PDF deve permitir cópia e ter até 600 páginas, com até 32 páginas a precisar de reconhecimento de texto. Nas imagens, a biblioteca guarda só o texto reconhecido. Para analisar os píxeis, anexa a imagem à conversa.
 
 ## Agentes e agendamentos
 
@@ -35,12 +53,12 @@ Os agentes guardam a configuração, o estado de comparação e registos breves.
 
 A encriptação é opcional. A atualização não escolhe uma palavra-passe nem altera a proteção por iniciativa própria.
 
-1. Confirma que o Orchard 2.1 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
+1. Confirma que o Orchard 2.2 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
 2. Em **Definições → Privacidade → Ativar encriptação**, escolhe uma palavra-passe única de pelo menos 12 caracteres. Guarda-a num local seguro. **Não existe recuperação da palavra-passe.**
 3. Usa **⇧⌘L** ou o cadeado para bloquear. Guarda primeiro os rascunhos. O bloqueio descarta mensagens ainda não enviadas e anexos pendentes. Os agentes só retomam ao desbloquear. Minimizar ou fechar a janela não equivale a bloquear o cofre.
 4. Para mudar a palavra-passe ou desativar a encriptação, confirma a palavra-passe atual em **Definições → Privacidade**. Desativa o cofre antes de voltares a uma versão anterior sem suporte para o formato.
 
-O cofre protege o conteúdo da base de dados local, incluindo conversas, texto dos anexos, imagens guardadas, preferências, memórias, agentes e respetivos registos. Não cobre ficheiros originais, cópias de segurança anteriores, exportações, conteúdo do terminal fora da base ou dados em memória enquanto está aberto. A ativação não garante a eliminação de cópias antigas do disco. Se tiveres feito uma cópia sem encriptação, guarda-a de forma adequada.
+O cofre protege o conteúdo da base de dados local, incluindo conversas, biblioteca, referências, texto dos anexos, imagens guardadas, preferências, memórias, agentes e respetivos registos. Não cobre ficheiros originais, cópias de segurança anteriores, exportações, conteúdo do terminal fora da base ou dados em memória enquanto está aberto. A ativação não garante a eliminação de cópias antigas do disco. Se tiveres feito uma cópia sem encriptação, guarda-a de forma adequada.
 
 O formato usa [Argon2id](https://doc.libsodium.org/password_hashing/default_phf) e [XChaCha20-Poly1305](https://doc.libsodium.org/secret-key_cryptography/aead/chacha20-poly1305/xchacha20-poly1305_construction) da libsodium. A instalação precisa de Python com serialização SQLite e de `/opt/homebrew/opt/libsodium/lib/libsodium.dylib`. Mantém esta biblioteca instalada enquanto usares o cofre. O Orchard verifica a integridade antes da troca. O cofre abre a base em memória e volta a encriptá-la quando grava alterações. Por esse motivo, a ativação admite bases até 128 MiB, com crescimento até 160 MiB. Ao aproximar-te do limite, desativa a encriptação antes de guardar mais dados. A utilização normal sem cofre mantém a base SQLite em disco.
 

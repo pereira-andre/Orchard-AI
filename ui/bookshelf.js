@@ -1,0 +1,300 @@
+'use strict'
+
+const bookLocator=r=>r.page?'Pág. '+Number(r.page):'Excerto '+Number(r.part)
+const bookFormat=value=>Number(value).toLocaleString('pt-PT')
+const bookCount=(n,one,many)=>bookFormat(n)+' '+(n===1?one:many)
+
+function bookSources(meta,turnId){
+  if(!Array.isArray(meta?.references)||!meta.references.length)return ''
+  const buttons=meta.references.map((r,i)=>{
+    const label=bookLocator(r)
+    return `<button data-a="bookSource" data-id="${esc(turnId)}" data-index="${i}" title="${esc(r.name)} · ${label} · Abrir excerto">
+      <span class="bookIndex">D${i+1}</span><span class="ell">${esc(r.name)}</span><span class="locator">${label}</span>
+    </button>`
+  }).join('')
+  return `<div class="bookSources"><div class="sourceTitle">${icon('book',15)} Excertos consultados</div><div class="bookSourceList">${buttons}</div></div>`
+}
+function openBookSource(turnId,index){
+  const item=turns.find(t=>t.id===turnId)?.meta?.references?.[index]
+  if(!item||!Number.isInteger(index)||index<0)throw Error('Esta referência já não está disponível.')
+  return openBookshelf('',{item,number:index+1})
+}
+function bookAction(a,id,el){
+  if(a==='bookshelf')return openBookshelf()
+  if(a==='bookSource')return openBookSource(id,Number(el.dataset.index))
+  return el?.closest('#bookPanel')?.dispatchBook(a,id,el)
+}
+
+// Guardar os limites no texto de origem para preservar acentos decompostos e
+// caracteres fora do plano básico. Nunca interpretar nomes ou passagens como HTML.
+function bookHighlight(text,query,preview=false){
+  if(!query)return esc(text)
+  const fold=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'')
+  const terms=[...new Set(fold(query).match(/[\p{L}\p{N}]+/gu)||[])].sort((a,b)=>b.length-a.length)
+  if(!terms.length)return esc(preview&&text.length>180?text.slice(0,180)+'…':text)
+  const bounds=[]
+  let plain='',at=0
+  for(const ch of text){
+    const value=fold(ch)
+    for(let i=0;i<value.length;i++)bounds.push(at)
+    plain+=value
+    at+=ch.length
+  }
+  bounds.push(text.length)
+  const matches=[...plain.matchAll(new RegExp(terms.join('|'),'gu'))]
+  let start=0,end=text.length
+  if(preview&&text.length>185){
+    const index=Math.max(0,(matches[0]?.index||0)-55)
+    start=bounds[Math.min(index,plain.length)]
+    end=bounds[Math.min(index+185,plain.length)]
+  }
+  let html=start?'…':'',cursor=start
+  for(const match of matches){
+    const from=bounds[match.index],to=bounds[match.index+match[0].length]
+    if(from>=end)break
+    if(from<cursor)continue
+    html+=esc(text.slice(cursor,from))+'<mark>'+esc(text.slice(from,to))+'</mark>'
+    cursor=to
+  }
+  return html+esc(text.slice(cursor,end))+(end<text.length?'…':'')
+}
+
+function openBookshelf(initial='',source=null){
+  const scope=pid
+  dialog('Biblioteca','<div id="bookPanel"><div class="progress">A abrir a biblioteca…</div></div>','bookshelf',true)
+  const panel=$('#bookPanel')
+  const active=()=>panel.isConnected&&modal.open&&state&&pid===scope
+  const get=id=>catalog.items.find(r=>r.id===id)
+  const iconMark=(name='doc',size=18)=>`<span class="shelfMark">${icon(name,size)}</span>`
+  const add=()=>`<button class="primary" data-a="bookImport">${icon('plus',16)} Adicionar documentos</button>`
+  const back=()=>`<button data-a="bookBack" class="shelfBack">${icon('arrow',15)} Biblioteca</button>`
+  const toggle=(r,label=false)=>`<button class="shelfToggle" role="switch" aria-checked="${r.enabled}" aria-label="Usar ${esc(r.name)} nas conversas" data-a="bookToggle" data-id="${esc(r.id)}" title="${r.enabled?'Suspender nas conversas':'Usar nas conversas'}">
+    ${label?'<span>Usar nas conversas</span>':''}<span aria-hidden="true"></span></button>`
+  const details=r=>[
+    r.pages?bookCount(r.pages,'página com texto','páginas com texto'):bookCount(r.parts,'excerto','excertos'),
+    bookCount(r.chars,'carácter','caracteres'),r.ocr?'OCR':''
+  ].filter(Boolean).join(' · ')
+  const notice=`<div class="consentNote">${icon('safety',16)}<span>O texto fica neste Mac. Os documentos novos ficam ativos. O Orchard consulta os documentos relevantes no modo Conversa sem ferramentas. Desativar ou retirar um documento preserva os excertos nas conversas.</span></div>`
+  let catalog,query=initial.slice(0,250),reader=null,revision=0,waiting=false,stop=false,offset=0
+  const update=data=>{
+    // O pedido pode terminar depois de fechar o painel. O compositor deve
+    // refletir também esses documentos, sem voltar a abrir uma vista antiga.
+    if(!state||!project(scope))return
+    booksChanged(scope,data.items)
+    if(active())catalog=data
+  }
+  const setView=html=>{
+    ++revision
+    panel.innerHTML=html
+    $('#err').textContent=''
+    modal.scrollTop=0
+  }
+  function list(report=''){
+    reader=null
+    const n=catalog.items.length
+    const count=n?bookCount(n,'documento','documentos')+' · '+bookCount(catalog.chars,'carácter','caracteres'):''
+    const header=`<div class="shelfHeader"><span class="shelfIdentity">${icon('folder',16)}<span class="ell">${esc(project(scope).name)}</span></span><span class="shelfCounter">${count}</span></div>`
+    if(!n){
+      setView(`${header}${report}<div class="shelfEmpty">
+        ${iconMark('book',27)}<strong>Documentos deste projeto</strong>
+        <p>Adiciona documentos para os pesquisares e consultares em qualquer conversa deste projeto.</p>
+        ${add()}<small>PDF, documentos de texto, folhas de cálculo e outros formatos</small>
+      </div>${notice}`)
+      return
+    }
+    setView(`${header}<div class="shelfToolbar">${icon('search',17)}
+      <input id="bookQuery" type="search" aria-label="Pesquisar títulos e conteúdo" maxlength="250" placeholder="Pesquisar títulos e conteúdo…" value="${esc(query)}">
+      ${add()}</div>${report}
+      <div class="shelfGroup"><span id="bookMatches" role="status"></span><span>Usar nas conversas</span></div>
+      <div id="bookResults"></div>${notice}`)
+    const field=$('#bookQuery'),results=$('#bookResults')
+    let scanning=false,jump=false
+    async function find(){
+      query=field.value
+      ++revision
+      jump=false
+      results.replaceChildren()
+      if(scanning)return
+      scanning=true
+      try{
+        while(active()&&field.isConnected){
+          const q=query.trim(),token=revision
+          const label=$('#bookMatches')
+          label.textContent=q?'A pesquisar…':'Documentos'
+          const rows=q?await rpc('shelfSearch',{pid:scope,query:q}):catalog.items
+          if(!active()||!field.isConnected)return
+          if(token!==revision)continue
+          if(q)label.textContent=rows.length===30?'Primeiros 30 excertos':bookCount(rows.length,'excerto encontrado','excertos encontrados')
+          results.innerHTML=rows.map(hit=>{
+            const r=q?get(hit.book):hit
+            if(!r)return ''
+            const label=q?bookLocator(hit)+(hit.ocr?' · OCR':''):details(r)
+            return `<div class="shelfRow" data-enabled="${r.enabled}">
+              <button data-a="bookRead" data-id="${esc(r.id)}" data-part="${q?Number(hit.part):1}" title="${esc(r.name)}">
+                ${iconMark()}<span class="shelfItem">
+                  <strong class="ell">${bookHighlight(r.name,q)}</strong>
+                  <small>${label}</small>
+                  ${q?`<span class="shelfPreview">${bookHighlight(hit.text,q,true)}</span>`:''}
+                </span></button>${toggle(r)}
+            </div>`
+          }).join('')||'<div class="placeholder">Não encontrei correspondências neste projeto.</div>'
+          results.scrollTop=offset
+          if(jump)results.querySelector('[data-a=bookRead]')?.click()
+          return
+        }
+      }finally{scanning=false}
+    }
+    field.oninput=()=>{offset=0;perform(find)}
+    field.onkeydown=e=>{
+      if(e.isComposing)return
+      if(e.key==='ArrowDown'){e.preventDefault();results.querySelector('button')?.focus()}
+      if(e.key==='Enter'){
+        e.preventDefault();e.stopPropagation()
+        if(scanning)jump=true
+        else results.querySelector('[data-a=bookRead]')?.click()
+      }
+    }
+    results.onkeydown=e=>{
+      if(!['ArrowDown','ArrowUp'].includes(e.key))return
+      e.preventDefault()
+      const rows=[...results.querySelectorAll('[data-a=bookRead]')]
+      const index=rows.indexOf(e.target.closest('.shelfRow')?.firstElementChild)
+      if(index===0&&e.key==='ArrowUp')field.focus()
+      else rows[index+(e.key==='ArrowDown'?1:-1)]?.focus()
+    }
+    field.focus({preventScroll:true})
+    field.setSelectionRange(field.value.length,field.value.length)
+    return find()
+  }
+  async function passage(id,part){
+    const value=await rpc('shelfRead',{pid:scope,book:id,part})
+    if(active())showPassage(value)
+  }
+  function showPassage(value){
+    reader=value
+    const saved=source&&source.item.book===value.book&&source.item.part===value.part
+    if(saved)value=reader=source.item
+    const r=get(value.book),n=Number(value.part),total=Number(value.parts)
+    const pager=r&&total>1?`<div class="shelfPager">
+      <button class="icon" data-a="bookPrev" aria-label="Excerto anterior" title="Excerto anterior" ${n===1?'disabled':''}>${icon('arrow',15)}</button>
+      <input id="bookPart" aria-label="Número do excerto" type="number" min="1" max="${total}" value="${n}"> de ${total}
+      <button class="icon" data-a="bookNext" aria-label="Excerto seguinte" title="Excerto seguinte" ${n===total?'disabled':''}>${icon('arrow',15)}</button></div>`:''
+    const note=saved?`<div class="shelfNotice">D${source.number} · Excerto guardado na conversa.${r?'':' O documento já não está na biblioteca.'}</div>`:''
+    setView(`<div class="shelfActions">${back()}${pager}</div>
+      <div class="shelfReaderHead">${iconMark()}<div>
+        <strong>${esc(value.name)}</strong><small id="bookLocation">${bookLocator(value)}${value.ocr?' · OCR':''} · ${esc(project(scope).name)}</small>
+      </div></div>
+      ${note}
+      <div id="bookText" class="value" tabindex="0">${bookHighlight(value.text,query.trim())}</div>
+      ${r?`<div class="bar">${toggle(r,true)}<div class="fill"></div>
+        <button data-a="bookRemove" class="icon red" title="Retirar da biblioteca" aria-label="Retirar da biblioteca">${icon('trash',16)}</button>
+        <button data-a="bookAsk" class="primary" ${r.enabled?'':'disabled title="Ativa o documento para perguntar"'}>${icon('chat',16)} Perguntar</button>
+      </div>`:''}`)
+    const part=$('#bookPart')
+    if(part){
+      part.onkeydown=e=>{
+        if(e.key==='Enter'){
+          e.stopPropagation()
+          e.preventDefault()
+          part.blur()
+        }
+      }
+      part.onchange=()=>{
+        if(part.checkValidity()&&part.value)perform(()=>panel.dispatchBook('bookJump',Number(part.value)))
+        else part.value=n
+      }
+    }
+    const area=$('#bookText')
+    const mark=area.querySelector('mark')
+    if(mark)area.scrollTop=mark.getBoundingClientRect().top-area.getBoundingClientRect().top-area.clientHeight/3
+    area.focus({preventScroll:true})
+  }
+  function confirmRemoval(){
+    const r=get(reader.book)
+    setView(`<p>Queres retirar «<b>${esc(r.name)}</b>» da biblioteca deste projeto?</p>
+      <p>O Orchard vai remover o texto guardado na biblioteca. O ficheiro original e os excertos já incluídos nas conversas ficam intactos.</p>
+      <div class="bar"><button data-a="bookCancel" class="secondary">Cancelar</button>
+      <button data-a="bookDelete" class="danger">Retirar da biblioteca</button></div>`)
+    panel.querySelector('[data-a=bookCancel]').focus()
+  }
+  async function importDocs(){
+    const paths=await rpc('pickFiles')
+    if(!paths?.length||!active())return
+    const errors=[]
+    let added=0
+    stop=false
+    for(const [index,path] of paths.entries()){
+      if(!active()||stop)break
+      const name=path.split('/').pop()
+      setView(`<div class="shelfStatus" role="status"><div class="progress">A adicionar ${index+1} de ${paths.length}</div>
+        <strong>${esc(name)}</strong><progress value="${index}" max="${paths.length}"></progress>
+        <small>Se fechares a janela, a importação termina após este documento.</small></div>
+        ${index+1<paths.length?'<div class="bar"><button class="secondary" data-a="bookStop">Parar depois deste documento</button></div>':''}`)
+      try{
+        await rpc('shelfImport',{pid:scope,path})
+        added++
+      }catch(e){errors.push(name+' — '+e.message)}
+    }
+    if(!state||!project(scope))return
+    update(await rpc('shelfList',{pid:scope}))
+    if(!active())return
+    query=''
+    offset=0
+    const failed=errors.length?`<details open><summary>${bookCount(errors.length,'documento por adicionar','documentos por adicionar')}</summary><ul>${errors.map(s=>'<li>'+esc(s)+'</li>').join('')}</ul></details>`:''
+    return list(`<div class="shelfNotice" role="status">${stop?'Importação interrompida. ':''}${bookCount(added,'documento adicionado.','documentos adicionados.')}${failed}</div>`)
+  }
+  async function handle(a,id,el){
+    switch(a){
+      case 'bookImport':return importDocs()
+      case 'bookRead':
+        offset=$('#bookResults').scrollTop
+        return passage(id,Number(el.dataset.part))
+      case 'bookBack':source=null;return list()
+      case 'bookPrev':return passage(reader.book,reader.part-1)
+      case 'bookNext':return passage(reader.book,reader.part+1)
+      case 'bookJump':return passage(reader.book,id)
+      case 'bookToggle':{
+        const r=get(id)
+        if(!reader)offset=$('#bookResults').scrollTop
+        const data=await rpc('shelfToggle',{pid:scope,book:id,enabled:!r.enabled})
+        update(data)
+        if(!active())return
+        if(reader)return showPassage(reader)
+        return list()
+      }
+      case 'bookAsk':{
+        const r=get(reader.book)
+        if(!r?.enabled)return
+        if(busy||sending||mic)throw Error('Termina primeiro a tarefa em curso.')
+        modal.close()
+        return askBook(r)
+      }
+      case 'bookDelete':{
+        const data=await rpc('shelfDelete',{pid:scope,book:reader.book})
+        update(data)
+        if(!active())return
+        source=null
+        return list('<div class="shelfNotice" role="status">Documento retirado da biblioteca.</div>')
+      }
+    }
+  }
+  panel.dispatchBook=async(a,id,el)=>{
+    if(!active())return
+    if(a==='bookStop'){stop=true;el.disabled=true;return}
+    if(waiting)return
+    // As transições de confirmação são locais. Só bloquear controlos durante pedidos assíncronos.
+    if(a==='bookRemove')return confirmRemoval()
+    if(a==='bookCancel')return showPassage(reader)
+    waiting=true
+    $('#err').textContent=''
+    try{await handle(a,id,el)}
+    catch(e){if(active())throw e}
+    finally{waiting=false}
+  }
+  return rpc('shelfList',{pid:scope}).then(data=>{
+    if(!active())return
+    update(data)
+    if(source)return showPassage(source.item)
+    return list()
+  })
+}

@@ -27,6 +27,7 @@ function showSearch(archives=false){
     <input autofocus id="query" type="search" aria-label="Pesquisar títulos e mensagens" placeholder="Pesquisar títulos e mensagens…" maxlength="250">
     <div class="libraryFilters">
       <button data-a="libCurrent" aria-pressed="false" title="${esc(project().name)}">${icon('folder',15)} Só neste projeto</button>
+      ${archives?'':'<button data-a="searchBooks" title="Procurar este texto na biblioteca do projeto atual">'+icon('book',15)+' Documentos do projeto</button>'}
       <button data-a="libArchived" aria-pressed="${!!archives}">${icon('archive',15)} Só arquivadas</button>
     </div>
     <div id="results" aria-live="polite"></div>`,'search',true)
@@ -110,6 +111,15 @@ function libraryTranscript(title,rows){
       if(m.checks?.length)lines.push(m.checks.map(c=>(c.ok?'Passou · ':'Falhou · ')+c.name).join('\n'))
     }
     if(m.sources?.length)lines.push(m.sources.map((s,i)=>`[${i+1}] ${s.title} · ${s.url}`).join('\n'))
+    if(m.references?.length){
+      lines.push('Excertos consultados · Biblioteca')
+      for(const [i,r] of m.references.entries()){
+        const location=(r.page?'pág. '+r.page+' · ':'')+'excerto '+r.part+(r.ocr?' · OCR':'')
+        lines.push('[D'+(i+1)+'] '+r.name+' · '+location)
+        // O texto externo é apresentado como bloco literal na exportação Markdown.
+        lines.push(String(r.text).split(/\r?\n/).map(line=>'    '+line).join('\n'))
+      }
+    }
     if(m.error)lines.push(m.error)
     if(m.stopped)lines.push('Resposta interrompida.')
   }

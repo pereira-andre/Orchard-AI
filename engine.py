@@ -10,6 +10,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import devtools_local
+import citations
 import vision_local
 from model_catalog import BASE, PATHS, installed
 INPUT_LIMIT = 8192
@@ -133,6 +134,18 @@ def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False,
                           + tokenizer.decode(ids[split - keep:]))
         tokens = render(rows)
     return tokens, True
+
+
+def reference_budget(tokenizer, messages, refs, limit, thinking):
+    """Reservar a pergunta e as instruções antes de admitir excertos completos."""
+    for count in range(len(refs), 0, -1):
+        rows = citations.enrich(messages, refs[:count])
+        minimum = prepare([rows[0],rows[-1]])
+        tokens = tokenizer.apply_chat_template(minimum, add_generation_prompt=True,
+                    enable_thinking=thinking, tokenize=True, tools=None)
+        if len(tokens) <= limit:
+            return rows, count
+    return messages, 0
 
 
 def parse_call(raw, programmer=False):
@@ -315,9 +328,18 @@ class Engine:
         pictures=request.get('pictures',[])
         if len(pictures)>6:
             raise RequestError("Demasiadas imagens.")
+        limit=INPUT_LIMIT-vision_local.cost(pictures)
+        refs=request.get('library')
+        if refs and not agent and not request.get('web'):
+            rows, count=reference_budget(self.tokenizer,request['messages'],refs,limit,thinking)
+            if not count and request.get('focused'):
+                raise RequestError('Não há espaço para este excerto. Encurta o pedido ou abre uma conversa nova.')
+            if count < len(refs):
+                emit("notice",text="Alguns excertos da biblioteca ficaram de fora por falta de espaço no contexto.")
+            request=dict(request,messages=rows)
+            emit("library",count=count)
         tokens, trimmed = prompt_for(self.tokenizer, request["messages"], agent, thinking=thinking,
-                                     limit=INPUT_LIMIT-vision_local.cost(pictures),
-                                     programmer=programmer, read_only=request.get("readOnly") is True)
+                                     limit=limit, programmer=programmer, read_only=request.get("readOnly") is True)
         if trimmed:
             emit("notice", text="Usei apenas parte do histórico ou dos documentos para caber na memória.")
         if pictures:
@@ -334,7 +356,7 @@ def _stream_answer(engine,request,emit,suffix,cache):
     thinking = request.get("thinking") is True
     continuous = continuous_output(request["messages"])
     output = Output(thinking)
-    sample = make_sampler(temp=0 if agent or request.get("web") else 0.55, top_p=0.9, top_k=20)
+    sample = make_sampler(temp=0 if agent or request.get("web") or request.get("library") else 0.55, top_p=0.9, top_k=20)
     sampler = sample
     if thinking:
         import mlx.core as mx

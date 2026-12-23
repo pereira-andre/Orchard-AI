@@ -41,3 +41,11 @@ dialog .translate input{width:auto;margin:0}
 .artCard{display:block;width:min(420px,100%);overflow:hidden;border-radius:14px;cursor:zoom-in}
 .artCard img{display:block;width:100%;height:auto}
 @media(max-width:610px){.galleryGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Biblioteca disponível só no chat local e com fontes ativas no projeto. */
+#bookFocus{background:var(--tint);border-color:transparent;color:var(--focus)}
+.markdown .citationLink{display:inline-flex;vertical-align:1px;line-height:1.5;margin:0 .12em;padding:0 .48em;border-radius:6px;color:var(--focus);background:var(--tint);font-size:.77em;font-weight:600;font-variant-numeric:tabular-nums}
+.markdown .citationLink:hover{text-decoration:underline;background:var(--hover)}
+#modal[data-kind=search] .libraryFilters{flex-wrap:wrap}
+@container(max-width:630px){#tools #useBooks span{display:none}}
+@media(max-height:635px){.brand{margin-bottom:13px}.nav{height:34px}.lists section{margin-top:11px}}
