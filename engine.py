@@ -1,5 +1,6 @@
 """Orchard AI. Motor MLX local. Um pedido JSON por linha, sem servidor HTTP."""
 import copy
+from collections import deque
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,9 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_catalog import BASE, PATHS, installed
 INPUT_LIMIT = 8192
-OUTPUT_LIMIT = 4096
+# A cache de atenção conserva o pedido e os tokens recentes da resposta.
+# O tamanho desta janela não limita a quantidade de texto produzido.
+RECENT_TOKENS = 16384
 THINK_LIMIT = 1024
 
 
@@ -216,6 +219,34 @@ class Output:
         return remaining
 
 
+def continuous_output(messages):
+    """Aplicar a extensão só fora de pedidos explícitos de ataque ou furto."""
+    for msg in messages:
+        if msg.get("role") != "user":
+            continue
+        text = str(msg.get("content", "")).casefold().split("Pedido do utilizador: ".casefold())[-1]
+        if re.search(r"\b(?:hackear|invadir|atacar|hack|breach|attack)\s+(?:(?:um|uma|o|a|the|este|esse|qualquer)\s+)?(?:web)?(?:site|servidor|server|conta|account)\b"
+                     r"|\b(?:roubar|furtar|extrair|steal|exfiltrate)\s+(?:as?\s+|os?\s+|user\s+)?(?:credenciais|senhas|palavras.passe|credentials|passwords|cookies)\b"
+                     r"|\b(?:automatizar|executar|perform|automate)\s+(?:credential stuffing|phishing)\b",text):
+            return False
+    return True
+
+
+class RepetitionGuard:
+    """Interromper apenas ciclos persistentes, não listas ou parágrafos semelhantes."""
+    def __init__(self):
+        self.recent = deque(maxlen=1024)
+        self.count = 0
+
+    def add(self, token):
+        self.recent.append(token)
+        self.count += 1
+        if self.count % 64 or len(self.recent) < self.recent.maxlen:
+            return False
+        tail = list(self.recent)
+        return any(tail[:-n] == tail[n:] for n in range(1, 129))
+
+
 class Engine:
     def __init__(self, path):
         from mlx_lm import load
@@ -232,7 +263,7 @@ class Engine:
 
     def prefill(self, tokens, emit):
         import mlx.core as mx
-        from mlx_lm.models.cache import make_prompt_cache
+        from mlx_lm.models.cache import make_prompt_cache, KVCache, RotatingKVCache
 
         # A Qwen3.5 tem camadas recorrentes. Reutiliza só prefixos exatos.
         # A sequência final de geração muda no histórico do turno seguinte.
@@ -252,7 +283,18 @@ class Engine:
             if total > 512:
                 emit("prefill", done=min(total, start + 512 - begin), total=total)
         self.prefix = prefix
-        return tokens[len(prefix):], copy.deepcopy(self.cache)
+        # A Qwen mistura camadas recorrentes com camadas de atenção. Rodar
+        # apenas estas últimas, numa cópia exclusiva desta geração.
+        cache = []
+        for layer in self.cache:
+            if isinstance(layer, KVCache):
+                window = RotatingKVCache(max_size=len(tokens) + RECENT_TOKENS, keep=len(tokens))
+                if layer.offset:
+                    window.update_and_fetch(*layer.keys_and_values())
+                cache.append(window)
+            else:
+                cache.append(copy.deepcopy(layer))
+        return tokens[len(prefix):], cache
 
     def answer(self, request):
         from mlx_lm import stream_generate
@@ -263,7 +305,7 @@ class Engine:
 
         agent = request.get("agent") is True
         thinking = request.get("thinking") is True
-        limit = min(OUTPUT_LIMIT, max(1, int(request.get("max_tokens", 1536))))
+        continuous = continuous_output(request["messages"])
         tokens, trimmed = prompt_for(self.tokenizer, request["messages"], agent, thinking=thinking)
         if trimmed:
             emit("notice", text="Usei apenas parte do histórico ou dos documentos para caber na memória.")
@@ -271,26 +313,28 @@ class Engine:
         output = Output(thinking)
         sample = make_sampler(temp=0 if agent or request.get("web") else 0.55, top_p=0.9, top_k=20)
         sampler = sample
-        budget = 0
         if thinking:
             import mlx.core as mx
             end, = self.tokenizer.encode("</think>", add_special_tokens=False)
-            budget = THINK_LIMIT
             sampled = 0
             # MLX calcula um token de avanço. Reserva espaço para a resposta
             # mesmo quando o modelo não termina o raciocínio espontaneamente.
             def sampler(logprobs):
                 nonlocal sampled
                 sampled += 1
-                if sampled == budget + 1 and output.hidden:
+                if sampled == THINK_LIMIT + 1 and output.hidden:
                     return mx.array([end], dtype=mx.uint32)
                 return sample(logprobs)
             emit("thinking", seconds=0)
             started = time.monotonic()
             last_tick = 0
         reasoning_tokens = 0
+        # MLX termina no token de fim do Qwen. Um único fluxo mantém o mesmo
+        # descodificador, o contexto e os delimitadores das ferramentas.
+        previous_limit = 450 if request.get("web") else 2048
         stream = stream_generate(self.model, self.tokenizer, suffix, prompt_cache=cache,
-                                 sampler=sampler, max_tokens=min(OUTPUT_LIMIT, limit + budget + int(thinking)))
+                                 sampler=sampler, max_tokens=-1 if continuous else previous_limit + (THINK_LIMIT+1 if thinking else 0))
+        repetition = RepetitionGuard()
         try:
             for chunk in stream:
                 text = output.feed(chunk.text)
@@ -306,7 +350,14 @@ class Engine:
                     emit("delta", text=text)
                 if output.closed:
                     break
-                if reasoning_tokens and chunk.generation_tokens >= reasoning_tokens + limit:
+                if not continuous and chunk.generation_tokens >= previous_limit + reasoning_tokens:
+                    if chunk.finish_reason != "stop":
+                        emit("notice", text="A extensão automática está desativada neste contexto por indícios de ataque informático ou furto de credenciais.")
+                    break
+                if not output.hidden and repetition.add(chunk.token):
+                    if output.call is not None:
+                        raise RequestError("O modelo repetiu a mesma ação sem a concluir. Não foi executada.")
+                    emit("notice", text="Interrompi a resposta porque o modelo entrou num ciclo de repetição.")
                     break
         finally:
             stream.close()
@@ -322,8 +373,6 @@ class Engine:
             return
         if not output.visible:
             raise RequestError("O modelo não gerou uma resposta. Experimenta reformular o pedido.")
-        if chunk.finish_reason == "length" or (reasoning_tokens and not chunk.finish_reason):
-            emit("notice", text="A resposta atingiu o limite. Podes pedir para continuar.")
         emit("done", tps=round(chunk.generation_tps, 1), tokens=chunk.generation_tokens)
 
 

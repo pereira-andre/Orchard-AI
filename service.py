@@ -201,7 +201,7 @@ class Orchard:
         if web:
             self.status('A comparar os excertos das fontes…')
         request=dict(id=a['rid'],messages=a['messages'],agent=a['agent'] and not a.get('summarize'),
-                     thinking=a['thinking'],web=web,max_tokens=450 if web else 2048)
+                     thinking=a['thinking'],web=web)
         self.proc.stdin.write(pack(request)+'\n')
         self.proc.stdin.flush()
         self.last=time.monotonic()

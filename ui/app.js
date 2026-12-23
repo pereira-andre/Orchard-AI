@@ -122,7 +122,27 @@ thread.onscroll=()=>{
   scrolling=thread.scrollHeight-thread.scrollTop-thread.clientHeight<70
   $('#down').hidden=scrolling
 }
+let paintTimer=null
+function appendDelta(turn,text){
+  turn.text+=text
+  if(!current()||paintTimer!==null)return
+  const paint=()=>{
+    if(busy!==turn||!current())return
+    paintTimer=null
+    const el=$('#live .markdown')
+    if(!el)return
+    $('#live .progress')?.remove()
+    el.innerHTML=renderMarkdown(turn.text)
+    if(scrolling)goEnd()
+    turn.nextPaint=performance.now()+(turn.text.length>16000?180:turn.text.length>4000?100:40)
+  }
+  const delay=(turn.nextPaint||0)-performance.now()
+  if(delay>0)paintTimer=setTimeout(paint,delay)
+  else paint()
+}
 function messages(bottom=false){
+  clearTimeout(paintTimer)
+  paintTimer=null
   document.body.classList.toggle('empty',!cid)
   $('#messages').innerHTML=turns.map(turnHTML).join('')+(current()?turnHTML(busy):'')
   if(bottom||scrolling)goEnd()
@@ -204,15 +224,12 @@ function receiveEvent(e){
   if(e.event==='speechEnded'){speaking=null;messages();return}
   if(!busy||busy.cid!==e.cid)return
   switch(e.event){
-    case 'status':busy.status=e.text;break
-    case 'step':busy.meta.steps.push(e.text);busy.text='';break
-    case 'delta':
-      busy.text+=e.text
-      if(current()){
-        const el=$('#live .markdown')
-        if(el){$('#live .progress')?.remove();el.innerHTML=renderMarkdown(busy.text);if(scrolling)goEnd()}
-      }
+    case 'status':
+      busy.status=e.text
+      if(current()&&$('#live .progress'))$('#live .progress').textContent=e.text
       return
+    case 'step':busy.meta.steps.push(e.text);busy.text='';break
+    case 'delta':return appendDelta(busy,e.text)
     case 'working':
     case 'evidence':
       busy.proposal=null

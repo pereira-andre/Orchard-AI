@@ -1,6 +1,6 @@
-# Orchard AI 1.2
+# Orchard AI 1.3
 
-Catálogo com as variantes 4B Heretic e 9B Abliterated, deteção dos modelos instalados e indicação do modelo usado em cada resposta.
+Geração contínua, janela de atenção com os 16 384 tokens mais recentes e deteção de repetições prolongadas.
 
 Mac com Apple Silicon e macOS 26 ou posterior. É necessária a instalação local de Python, MLX e modelos Qwen. Os pacotes não incluem os pesos dos modelos, as conversas ou os dados pessoais.
 
@@ -8,6 +8,7 @@ Mac com Apple Silicon e macOS 26 ou posterior. É necessária a instalação loc
 
 | Release | Destaque | Pacote para Mac |
 |---|---|---|
+| [1.3](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.3) | Respostas longas | [Orchard-AI-1.3.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.3/Orchard-AI-1.3.zip) |
 | [1.2](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.2) | Quatro modelos locais | [Orchard-AI-1.2.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.2/Orchard-AI-1.2.zip) |
 | [1.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.1) | Raciocínio e ferramentas | [Orchard-AI-1.1.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.1/Orchard-AI-1.1.zip) |
 | [1.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.0) | Primeira versão local | [Orchard-AI-1.0.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.0/Orchard-AI-1.0.zip) |
@@ -23,6 +24,6 @@ As aplicações têm assinatura local. Se o macOS impedir a abertura de um pacot
 
 ## Código desta versão
 
-Recuperei Python, interface e recursos da aplicação original e usei Mac.swift e build.sh da versão 1.3. A recompilação reproduziu todos os ficheiros da app original, byte a byte. A bateria de testes da época não estava no arquivo.
+Inclui o código e os testes arquivados antes da atualização. O pacote foi recuperado da versão 1.3 instalada neste Mac. A recompilação produziu os mesmos ficheiros.
 
 Com as ferramentas de compilação do Xcode instaladas, executa `./build.sh` na raiz do projeto. A aplicação compilada fica em `build/Orchard AI.app`.

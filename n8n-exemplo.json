@@ -1,0 +1,71 @@
+{
+  "name": "Orchard AI · Contar palavras",
+  "active": false,
+  "nodes": [
+    {
+      "id": "aea22e88-b649-46ed-8324-f37bd78570ea",
+      "name": "Receber texto",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "aea22e88-b649-46ed-8324-f37bd78570ea",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "orchard",
+        "authentication": "none",
+        "responseMode": "lastNode",
+        "responseData": "firstEntryJson",
+        "options": {
+          "ipWhitelist": "127.0.0.1, ::1"
+        }
+      }
+    },
+    {
+      "id": "ee3e6fec-da41-4bb9-9031-26662ff4e3ed",
+      "name": "Contar palavras",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dee4e38b-2409-43b0-8d77-2b64fd130705",
+              "name": "palavras",
+              "value": "={{ $json.body.text.trim().split(/\\s+/).filter(Boolean).length }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Receber texto": {
+      "main": [
+        [
+          {
+            "node": "Contar palavras",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Lisbon",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}
