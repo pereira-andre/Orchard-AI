@@ -1,0 +1,19 @@
+build/
+build-test/
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.env.*
+*.key
+*.pem
+*.sqlite*
+*.log
+*.zip
+*.app/
+Backups/
+Models/
+Resultados/*
+!Resultados/Prompt-SDD-Orchard.txt
+!Resultados/Instalar Orchard AI 1.4.command
+/Orchard AI.png

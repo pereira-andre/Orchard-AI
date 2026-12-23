@@ -1,0 +1,577 @@
+"""Orchard AI. Leitura de documentos e ferramentas limitadas à pasta autorizada."""
+import codecs
+import difflib
+import hashlib
+import io
+import math
+import os
+from pathlib import Path
+import re
+import secrets
+import selectors
+import stat
+import subprocess
+import tempfile
+import time
+import unicodedata
+import xml.etree.ElementTree as ET
+import zipfile
+from collections import Counter
+from contextlib import contextmanager
+
+MAX_INPUT = 20 * 1024**2
+MAX_XML = 32 * 1024**2
+MAX_TEXT = 600_000
+MAX_WRITE = 256 * 1024
+MAX_READ = 8_000
+BACKUPS = Path.home() / "Library/Application Support/Orchard AI/Backups"
+TEXT = set("""
+txt text md markdown mdx rst csv tsv log org tex latex srt vtt
+json jsonl ndjson yaml yml toml ini xml svg html htm css scss less
+js ts jsx tsx mjs cjs vue svelte py pyi rb php go rs java kt kts c cc cpp h hpp m mm
+swift sh bash zsh fish sql r lua pl scala dart cs fs f90 graphql conf cfg gradle
+""".split())
+DOCS = {"pdf", "docx", "xlsx"}
+PLAIN = {"readme", "license", "licence", "changelog", "authors", "makefile", "dockerfile"}
+SENSITIVE = re.compile(
+    r"(?:^|[^a-z0-9])(?:env|secrets?|segredos?|privad[oa]s?|privates?|confidential|confidencial|"
+    r"passwords?|senhas?|passwds?|palavra[-_ ]?passe|credentials?|credencia(?:is|l)|"
+    r"tokens?|chaves?|keys?|api[-_ ]?key[s]?|auth|oauth|keychains?|id_rsa|id_ed25519|"
+    r"cookies|sessions?|wallets?|certificates?|certificados?|keyrings?)(?:[^a-z0-9]|$)"
+)
+CREDENTIAL = re.compile(
+    r"-----BEGIN [^\n-]*PRIVATE KEY-----|"
+    r"(?<!\w)(?:gh[pousr]_[\w-]{25,}|github_pat_[\w-]{30,}|sk-[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16})|"
+    r"(?i:\b(?:api[_-]?key|client[_-]?secret|access[_-]?token|password|private[_-]?key)"
+    r"""["']?\s*[:=]\s*["']?[A-Za-z0-9+/_.-]{10,})"""
+)
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]")
+HIDDEN = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
+UNSAFE_CONTENT = re.compile(r"[\u202a-\u202e\u2066-\u2069]")
+SKIP = {"node_modules", "__pycache__", "venv", "site-packages", "vendor", "keychains",
+        "backups", "orchard ai"}
+TOO_LONG = "O documento ultrapassa o limite de 600 000 caracteres. Escolhe um excerto mais curto."
+CHANGED = "A pasta ou o ficheiro mudou desde a pré-visualização. Volta a pedir a alteração."
+
+
+def _fold(text):
+    return "".join(c for c in unicodedata.normalize("NFKD", text.casefold())
+                   if not unicodedata.combining(c))
+
+
+def _permitted(name):
+    norm = _fold(name)
+    return (norm not in SKIP and not norm.startswith(".") and not norm.endswith((".", " "))
+            and name.isprintable()
+            and not any(c in norm for c in ("/", "\\", ":")) and not HIDDEN.search(norm)
+            and not SENSITIVE.search(norm) and not norm.endswith((".app", ".bundle", ".framework")))
+
+
+def _kind(name):
+    lower = name.casefold()
+    return "txt" if lower in PLAIN else Path(lower).suffix[1:]
+
+
+def _decode(data):
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return data.decode("utf-16")
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252")
+
+
+def _pdf(data):
+    binary = next((p for p in ("/opt/homebrew/bin/pdftotext", "/usr/local/bin/pdftotext")
+                   if os.access(p, os.X_OK)), None)
+    if not binary:
+        raise ValueError("Não encontrei o pdftotext neste Mac. Podes colar o texto do PDF.")
+    # Sem abrir URLs ou passar nomes fornecidos pelo modelo ao conversor.
+    with tempfile.TemporaryFile() as temp:
+        temp.write(data)
+        temp.seek(0)
+        with subprocess.Popen([binary, "-enc", "UTF-8", "-nopgbrk", "-", "-"],
+                              stdin=temp, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+            try:
+                end = time.monotonic() + 20
+                result = bytearray()
+                with selectors.DefaultSelector() as selector:
+                    selector.register(proc.stdout, selectors.EVENT_READ)
+                    while True:
+                        if not selector.select(max(0, end - time.monotonic())):
+                            raise subprocess.TimeoutExpired(binary, 20)
+                        chunk = os.read(proc.stdout.fileno(), 65536)
+                        if not chunk:
+                            break
+                        result.extend(chunk)
+                        if len(result) > MAX_TEXT * 4:
+                            raise ValueError(TOO_LONG)
+                if proc.wait(timeout=max(0, end - time.monotonic())):
+                    raise ValueError("Não consegui ler este PDF. Verifica se está protegido ou danificado.")
+                return result.decode("utf-8")
+            except subprocess.TimeoutExpired:
+                raise ValueError("A leitura do PDF demorou demasiado. Experimenta um excerto.") from None
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+
+
+def _office(data, kind):
+    """Extrai texto sem descompactar no disco, seguir relações externas ou executar fórmulas."""
+    output = io.StringIO()
+
+    def add(text):
+        if output.tell() + len(text) > MAX_TEXT:
+            raise ValueError(TOO_LONG)
+        output.write(text)
+
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        names = archive.namelist()
+        if len(names) > 4096 or len(names) != len(set(names)):
+            raise ValueError("A estrutura deste documento é demasiado complexa ou ambígua.")
+        remaining = MAX_XML
+
+        def elements(path, tag):
+            nonlocal remaining
+            info = archive.getinfo(path)
+            remaining -= info.file_size
+            if remaining < 0:
+                raise ValueError("O conteúdo descomprimido do documento ultrapassa 32 MiB.")
+            xml = archive.read(info)
+            if b"\x00" in xml or b"<!DOCTYPE" in xml or b"<!ENTITY" in xml:
+                raise ValueError("O documento contém XML não suportado.")
+            for _, item in ET.iterparse(io.BytesIO(xml), events=("end",)):
+                if item.tag.split("}")[-1] == tag:
+                    yield item
+                    item.clear()
+
+        def strings(item):
+            return "".join(el.text or "" for el in item.iter() if el.tag.split("}")[-1] == "t")
+
+        if kind == "docx":
+            for p in elements("word/document.xml", "p"):
+                for el in p.iter():
+                    tag = el.tag.split("}")[-1]
+                    if tag == "t":
+                        add(el.text or "")
+                    elif tag in ("br", "cr", "tab"):
+                        add("\t" if tag == "tab" else "\n")
+                add("\n")
+        else:
+            shared = []
+            if "xl/sharedStrings.xml" in names:
+                for item in elements("xl/sharedStrings.xml", "si"):
+                    if len(shared) >= 300_000:
+                        raise ValueError(TOO_LONG)
+                    shared.append(strings(item))
+            titles = {}
+            if "xl/workbook.xml" in names and "xl/_rels/workbook.xml.rels" in names:
+                targets = {rel.get("Id"): rel.get("Target", "").lstrip("/").removeprefix("xl/")
+                           for rel in elements("xl/_rels/workbook.xml.rels", "Relationship")}
+                for sheet in elements("xl/workbook.xml", "sheet"):
+                    relid = next((v for k, v in sheet.attrib.items() if k.endswith("}id")), "")
+                    titles["xl/" + targets.get(relid, "")] = sheet.get("name", "")
+            sheets = sorted(n for n in names if re.fullmatch(r"xl/worksheets/[^/]+\.xml", n))
+            for sheet in sheets:
+                if output.tell():
+                    add("\n")
+                label = titles.get(sheet) or Path(sheet).stem
+                start = output.tell()
+                for row in elements(sheet, "row"):
+                    has_value = False
+                    for cell in row:
+                        if cell.tag.split("}")[-1] != "c":
+                            continue
+                        value = next((el.text or "" for el in cell if el.tag.split("}")[-1] == "v"), "")
+                        kind_cell = cell.get("t")
+                        if kind_cell == "s" and value.isdigit() and int(value) < len(shared):
+                            value = shared[int(value)]
+                        elif kind_cell == "inlineStr":
+                            value = strings(cell)
+                        elif kind_cell == "b":
+                            value = "VERDADEIRO" if value == "1" else "FALSO"
+                        if not value:
+                            formula = next((el.text for el in cell if el.tag.split("}")[-1] == "f"), "")
+                            if formula:
+                                value = "=" + formula
+                        if value:
+                            if start == output.tell():
+                                add(f"[Folha {label}]\n")
+                            add(("\t" if has_value else "") + cell.get("r", "?") + "=")
+                            add(value)
+                            has_value = True
+                    if has_value:
+                        add("\n")
+    return output.getvalue()
+
+
+def _read(fd, cap):
+    before = os.fstat(fd)
+    if not stat.S_ISREG(before.st_mode):
+        raise ValueError("Só posso abrir ficheiros regulares.")
+    if before.st_size > cap:
+        raise ValueError(f"O ficheiro ultrapassa {cap // 1024**2} MiB." if cap == MAX_INPUT
+                         else "Só posso substituir ficheiros até 256 KiB.")
+    with os.fdopen(os.dup(fd), "rb") as stream:
+        raw = stream.read(cap + 1)
+    after = os.fstat(fd)
+    if len(raw) != before.st_size or _stamp(before) != _stamp(after):
+        raise ValueError(CHANGED)
+    return raw
+
+
+def _extract(raw, kind):
+    try:
+        if kind in TEXT:
+            text = _decode(raw)
+        elif kind == "pdf":
+            text = _pdf(raw)
+        elif kind in ("docx", "xlsx"):
+            text = _office(raw, kind)
+        else:
+            raise ValueError("Formato não suportado. Escolhe texto, código, CSV, PDF, DOCX ou XLSX.")
+    except (UnicodeError, ET.ParseError, KeyError, zipfile.BadZipFile, RuntimeError,
+            LookupError, OverflowError, NotImplementedError):
+        raise ValueError("Não consegui ler o documento. Verifica o formato e se está protegido.") from None
+    if len(text) > MAX_TEXT:
+        raise ValueError(TOO_LONG)
+    if CONTROL.search(text):
+        raise ValueError("O conteúdo parece ser binário. Escolhe um documento de texto.")
+    if CREDENTIAL.search(text):
+        raise ValueError("Este documento parece conter credenciais. Remove-as antes de o partilhares.")
+    if not text.strip():
+        if kind == "pdf":
+            raise ValueError("O PDF não tem texto selecionável. Podes usar OCR antes de o anexar.")
+        raise ValueError("O documento está vazio ou não contém texto legível.")
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def extract(path: str) -> str:
+    """Anexo selecionado manualmente, livre da pasta autorizada para o agente."""
+    try:
+        name = os.path.basename(path)
+        if not _permitted(name):
+            raise ValueError("Escolhe um documento visível sem credenciais nem dados secretos.")
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        try:
+            return _extract(_read(fd, MAX_INPUT), _kind(name))
+        finally:
+            os.close(fd)
+    except OSError:
+        raise ValueError("Não consegui abrir o anexo. Verifica se existe e se tens acesso.") from None
+
+
+STOP = set("""de do da as os um uma em para no na nos nas por que com dos das
+ao aos se ha esta este esse essa mais como qual quais onde quem sobre me meu minha
+uns umas quero gostaria fazer faz diz tem documento ficheiro texto analisa
+resume resumo explica please for the and of to an this in is what how file document""".split())
+
+
+def select_context(text: str, query: str, budget: int) -> str:
+    """Seleciona excertos por frequência inversa dos termos, preservando a ordem original."""
+    if budget <= 0:
+        return ""
+    if len(text) <= budget:
+        return text
+    if budget < 32:
+        return text[:budget]
+    terms = {w for w in re.findall(r"\w+", _fold(query[:4000])) if w not in STOP and (len(w) > 1 or w.isdigit())}
+    size = min(1450, max(180, budget // 4), budget - 6)
+    parts, freq = [], Counter()
+    start = 0
+    while start < len(text):
+        end = min(start + size, len(text))
+        if end < len(text):
+            split = text.rfind("\n", start + size // 2, end)
+            if split == -1:
+                split = text.rfind(" ", start + size // 2, end)
+            if split != -1:
+                end = split + 1
+        counts = Counter(w for w in re.findall(r"\w+", _fold(text[start:end])) if w in terms) if terms else {}
+        freq.update(counts.keys())
+        parts.append((start, end, counts))
+        start = end
+
+    def score(i):
+        counts = parts[i][2]
+        return sum((1 + math.log(count)) * math.log(1 + len(parts) / freq[w]) for w, count in counts.items())
+
+    ranked = sorted((i for i in range(len(parts)) if parts[i][2]), key=score, reverse=True)
+    # Sem termos específicos, distribuir a amostra pelo início, meio e fim.
+    n = max(1, budget // (size + 5))
+    ranked.extend(round(k * (len(parts) - 1) / max(1, n - 1)) for k in range(n))
+    selected, free = set(), budget
+    for i in ranked:
+        if i in selected:
+            continue
+        length = parts[i][1] - parts[i][0] + (5 if selected else 0)
+        if length <= free:
+            selected.add(i)
+            free -= length
+        if free <= 5:
+            break
+    return "\n[…]\n".join(text[parts[i][0]:parts[i][1]] for i in sorted(selected))[:budget]
+
+
+def _parts(path, folder=False):
+    if not isinstance(path, str) or not path or len(path) > 1024:
+        raise ValueError("Indica um caminho relativo à pasta do projeto.")
+    if folder and path in (".", "./"):
+        return []
+    path = path.removeprefix("./")
+    if folder:
+        path = path.removesuffix("/")
+    parts = path.split("/")
+    if len(parts) > 32 or any(not p or p != p.strip() or not _permitted(p) for p in parts):
+        raise ValueError("Caminho inválido, privado ou fora da pasta do projeto.")
+    return parts
+
+
+def _identity(fd):
+    info = os.fstat(fd)
+    return [info.st_dev, info.st_ino]
+
+
+def _stamp(info):
+    return [info.st_dev, info.st_ino, info.st_mode, info.st_size,
+            info.st_ctime_ns, info.st_mtime_ns, info.st_nlink]
+
+
+def _hidden(info):
+    return bool(getattr(info, "st_flags", 0) & getattr(stat, "UF_HIDDEN", 0))
+
+
+def _open_dir(root):
+    if not isinstance(root, (str, Path)) or not os.path.isabs(root):
+        raise ValueError("Escolhe primeiro a pasta do projeto.")
+    # No Mac, /tmp e /var são aliases do sistema, inclusive para pastas temporárias.
+    root = os.fspath(root)
+    if os.uname().sysname == "Darwin" and root.startswith(("/var/", "/tmp/")):
+        root = "/private" + root
+    if ".." in Path(root).parts or Path(root) == Path("/") or Path(root).is_relative_to(BACKUPS.parent):
+        raise ValueError("Escolhe uma pasta de trabalho para o projeto.")
+    return os.open(root, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW_ANY", os.O_NOFOLLOW))
+
+
+@contextmanager
+def _directory(root, folders):
+    """Mantém descritores abertos durante cada operação. Nunca segue atalhos."""
+    try:
+        fd = _open_dir(root)
+        try:
+            chain = [_identity(fd)]
+            for folder in folders:
+                new = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                os.close(fd)
+                fd = new
+                if _hidden(os.fstat(fd)):
+                    raise ValueError("Não posso abrir pastas ocultas.")
+                chain.append(_identity(fd))
+            yield fd, chain
+        finally:
+            os.close(fd)
+    except FileNotFoundError:
+        raise ValueError("O ficheiro ou a pasta não existe. Escolhe uma pasta já existente.") from None
+    except PermissionError:
+        raise ValueError("O Orchard AI não tem acesso a este ficheiro ou pasta.") from None
+    except OSError:
+        raise ValueError("Não foi possível aceder ao caminho em segurança. Verifica a pasta e os atalhos.") from None
+
+
+def _file(fd, name, limit):
+    try:
+        f = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=fd)
+    except FileNotFoundError:
+        return None, None
+    try:
+        info = os.fstat(f)
+        if _hidden(info):
+            raise ValueError("Não posso abrir ficheiros ocultos.")
+        if info.st_nlink != 1 or info.st_dev != os.fstat(fd).st_dev:
+            raise ValueError("Não posso abrir um ficheiro com ligações adicionais.")
+        return _read(f, limit), _stamp(info)
+    finally:
+        os.close(f)
+
+
+def _listing(fd):
+    entries = []
+    with os.scandir(fd) as directory:
+        for index, item in enumerate(directory):
+            if index >= 5000 or len(entries) >= 300:
+                entries.append("… (listagem parcial)")
+                break
+            name = item.name
+            if not _permitted(name) or name.strip() != name:
+                continue
+            try:
+                info = item.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if _hidden(info):
+                continue
+            if stat.S_ISDIR(info.st_mode):
+                entries.append(name + "/")
+            elif (stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and
+                  _kind(name) in TEXT | DOCS and info.st_size <= MAX_INPUT):
+                entries.append(name)
+    if not entries:
+        return "Não encontrei ficheiros ou subpastas legíveis nesta pasta."
+    result = "\n".join(sorted(entries, key=str.casefold))
+    if len(result) > MAX_READ:
+        result = result[:MAX_READ - 30].rsplit("\n", 1)[0] + "\n… (listagem parcial)"
+    return result
+
+
+def run_tool(root: str, name: str, arguments: dict) -> str:
+    if not isinstance(arguments, dict):
+        raise ValueError("Faltam os dados do pedido.")
+    if name == "list_files":
+        parts = _parts(arguments.get("path", "."), folder=True)
+        with _directory(root, parts) as (fd, _):
+            return _listing(fd)
+    if name != "read_file":
+        raise ValueError("Essa ferramenta não está disponível para leitura.")
+    parts = _parts(arguments.get("path"))
+    start = arguments.get("start_line", 1)
+    if type(start) is not int or start < 1:
+        raise ValueError("O número da primeira linha deve ser um inteiro positivo.")
+    with _directory(root, parts[:-1]) as (fd, _):
+        data, _ = _file(fd, parts[-1], MAX_INPUT)
+    if data is None:
+        raise ValueError("Não encontrei o ficheiro na pasta do projeto.")
+    text = _extract(data, _kind(parts[-1]))
+    lines = text.splitlines(keepends=True)
+    if start > len(lines):
+        raise ValueError(f"O ficheiro contém apenas {len(lines)} linhas.")
+    end = start - 1
+    used = 0
+    while end < len(lines) and used + len(lines[end]) <= MAX_READ - 140:
+        used += len(lines[end])
+        end += 1
+    if end == start - 1:
+        return f"[A linha {start} é demasiado longa. Mostro só o início.]\n" + lines[end][:MAX_READ-140]
+    if start == 1 and end == len(lines):
+        return text
+    note = f" Continua com start_line={end + 1}." if end < len(lines) else ""
+    return f"[Linhas {start} a {end} de {len(lines)}.{note}]\n" + "".join(lines[start-1:end])
+
+
+def _change(raw, content):
+    if not isinstance(content, str) or CONTROL.search(content) or UNSAFE_CONTENT.search(content):
+        raise ValueError("Só posso escrever texto sem caracteres de controlo.")
+    if not content.strip():
+        raise ValueError("Não posso apagar o conteúdo do ficheiro. Indica o texto a escrever.")
+    if CREDENTIAL.search(content):
+        raise ValueError("O texto parece conter credenciais. Remove-as antes de guardar.")
+    try:
+        old = (raw or b"").decode("utf-8-sig")
+    except UnicodeError:
+        raise ValueError("Só posso alterar ficheiros de texto em UTF-8.") from None
+    if CONTROL.search(old) or CREDENTIAL.search(old):
+        raise ValueError("O original contém dados binários ou credenciais.")
+    new = content.replace("\r\n", "\n").replace("\r", "\n")
+    if old and "\r\n" in old and old.count("\r\n") == old.count("\n"):
+        new = new.replace("\n", "\r\n")
+    data = new.encode("utf-8-sig" if raw and raw.startswith(codecs.BOM_UTF8) else "utf-8")
+    if len(data) > MAX_WRITE:
+        raise ValueError("A alteração ultrapassa 256 KiB. Divide o texto em ficheiros mais pequenos.")
+    if data == raw:
+        raise ValueError("O ficheiro já tem este conteúdo. Não há alterações a guardar.")
+    return old, new, data
+
+
+def _diff(path, old, new, exists):
+    left, right = old.splitlines(keepends=True), new.splitlines(keepends=True)
+    before, after = ("a/" + path if exists else "/dev/null"), "b/" + path
+    if len(left) + len(right) > 7000:
+        # Para ficheiros com muitas linhas repetidas, evitar comparações quadráticas.
+        changes = [f"--- {before}\n", f"+++ {after}\n", f"@@ -{int(bool(left))},{len(left)} +1,{len(right)} @@\n"]
+        changes.extend("-" + line for line in left)
+        changes.extend("+" + line for line in right)
+    else:
+        changes = difflib.unified_diff(left, right, before, after)
+    return "".join(line if line.endswith("\n") else line + "\n\\ Sem quebra de linha final\n" for line in changes)
+
+
+def prepare_write(root: str, arguments: dict) -> dict:
+    """Prepara dados para a pré-visualização. Não faz alterações."""
+    if not isinstance(arguments, dict):
+        raise ValueError("Faltam os dados da alteração.")
+    parts = _parts(arguments.get("path"))
+    if _kind(parts[-1]) not in TEXT:
+        raise ValueError("Só posso criar ou editar texto e código. Escolhe, por exemplo, um ficheiro .md ou .txt.")
+    with _directory(root, parts[:-1]) as (fd, chain):
+        raw, stamp = _file(fd, parts[-1], MAX_WRITE)
+    if stamp and not (stamp[2] & 0o200):
+        raise ValueError("O ficheiro é só de leitura.")
+    old, new, data = _change(raw, arguments.get("content"))
+    path = "/".join(parts)
+    return {"path": path, "content": new, "exists": raw is not None, "diff": _diff(path, old, new, raw is not None),
+            "chain": chain, "stamp": stamp, "original": hashlib.sha256(raw).hexdigest() if raw is not None else None,
+            "result": hashlib.sha256(data).hexdigest()}
+
+
+def _create(fd, name, data, mode=0o600):
+    out = os.open(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+    try:
+        with os.fdopen(out, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fchmod(out, mode)
+            os.fsync(out)
+    except BaseException:
+        os.unlink(name, dir_fd=fd)
+        raise
+
+
+def _backup(name, original):
+    BACKUPS.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(BACKUPS, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW_ANY", os.O_NOFOLLOW))
+    try:
+        timestamp = time.strftime("%Y%m%d-%H%M%S")
+        saved = f"{timestamp}-{secrets.token_hex(5)}-{name[-50:]}"
+        _create(fd, saved, original)
+        return saved
+    finally:
+        os.close(fd)
+
+
+def apply_write(root: str, proposal: dict) -> str:
+    """Usar exclusivamente a proposta guardada pelo processo local e aprovada na interface."""
+    if not isinstance(proposal, dict) or prepare_write(root, proposal) != proposal:
+        raise ValueError(CHANGED)
+    parts = _parts(proposal["path"])
+    name = parts[-1]
+    with _directory(root, parts[:-1]) as (fd, chain):
+        if chain != proposal["chain"]:
+            raise ValueError(CHANGED)
+        original, stamp = _file(fd, name, MAX_WRITE)
+        if stamp != proposal["stamp"] or (original is not None and hashlib.sha256(original).hexdigest() != proposal["original"]):
+            raise ValueError(CHANGED)
+        _, _, data = _change(original, proposal["content"])
+        if hashlib.sha256(data).hexdigest() != proposal["result"]:
+            raise ValueError(CHANGED)
+        tmp = ".orchard-" + secrets.token_hex(16)
+        _create(fd, tmp, data, (stamp[2] & 0o777) if stamp else 0o600)
+        try:
+            saved = _backup(name, original) if original is not None else None
+            # Reabrir o caminho evita alterações se uma pasta tiver sido trocada durante a gravação.
+            with _directory(root, parts[:-1]) as (_, current):
+                if current != chain:
+                    raise ValueError(CHANGED)
+                if stamp:
+                    if _stamp(os.stat(name, dir_fd=fd, follow_symlinks=False)) != stamp:
+                        raise ValueError(CHANGED)
+                    os.replace(tmp, name, src_dir_fd=fd, dst_dir_fd=fd)
+                else:
+                    # A criação falha se entretanto tiver aparecido um ficheiro neste caminho.
+                    os.link(tmp, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+        finally:
+            try:
+                os.unlink(tmp, dir_fd=fd)
+            except FileNotFoundError:
+                pass
+    if saved:
+        return f"Alterei {proposal['path']}. Guardei o original em Backups/{saved}."
+    return f"Criei {proposal['path']}."

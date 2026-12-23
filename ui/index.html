@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Orchard AI</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="markdown-it.min.js"></script>
+  <script defer src="icons.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <aside id="side">
+    <div class="rail dragbar"><button class="icon" data-a="sidebar" title="Ocultar barra lateral" data-i="sidebar"></button></div>
+    <div class="brand"><img src="mark.svg" alt="">Orchard AI</div>
+    <nav>
+      <button data-a="new" id="new" class="nav"><i data-i="new"></i>Nova conversa<kbd>⌘N</kbd></button>
+      <button data-a="search" class="nav"><i data-i="search"></i>Pesquisar<kbd>⌘K</kbd></button>
+    </nav>
+    <div class="lists">
+      <section><div class="label">Projetos<button class="icon" title="Criar projeto" data-a="addProject" data-i="plus"></button></div><div id="projects"></div></section>
+      <section id="recent"><div class="label">Conversas</div><div id="chats"></div></section>
+    </div>
+    <div id="footer"><button data-a="settings" class="nav"><i data-i="settings"></i>Definições<kbd>⌘,</kbd></button></div>
+  </aside>
+  <main>
+    <header class="dragbar">
+      <button class="icon" id="showSide" data-a="sidebar" data-i="sidebar" title="Mostrar barra lateral"></button>
+      <button id="crumb" data-a="editProject" title="Definições do projeto"></button>
+      <span class="slash">/</span><strong id="chatTitle">Nova conversa</strong>
+      <button id="chatMenu" class="icon" data-a="chatMenu" title="Opções da conversa" data-i="more" hidden></button>
+      <div class="fill"></div>
+      <button data-a="model" id="model" class="control"></button>
+    </header>
+    <div id="thread"><div id="messages" class="column"></div></div>
+    <div id="welcome">
+      <img src="pomar.svg" alt="" class="landscape" draggable="false">
+      <h1>Como te posso ajudar?</h1>
+    </div>
+    <div id="dock" class="column">
+      <button id="down" data-a="down" class="icon" title="Fim da conversa" data-i="down" hidden></button>
+      <div id="compose">
+        <div id="attachments"></div>
+        <textarea id="prompt" rows="1" maxlength="12000" spellcheck="true" aria-label="Mensagem" placeholder="Escreve uma mensagem ou arrasta um ficheiro…"></textarea>
+        <div id="tools">
+          <button data-a="attach" class="icon" title="Anexar documentos ou código (⌘O)" data-i="plus"></button>
+          <button data-a="mode" id="mode" class="control"></button>
+          <div class="fill"></div>
+          <span id="recordTime"></span>
+          <button data-a="mic" class="icon" id="mic" title="Ditar em português" data-i="mic"></button>
+          <button data-a="send" class="icon" id="send" title="Enviar (↵)" data-i="send" disabled></button>
+        </div>
+      </div>
+      <div id="starters">
+        <button data-a="summary"><i data-i="doc"></i>Resumir documento</button>
+        <button data-a="write"><i data-i="pen"></i>Escrever email</button>
+        <button data-a="code"><i data-i="code"></i>Explorar código</button>
+      </div>
+      <div id="hint"></div>
+    </div>
+    <footer><span class="local"></span> A correr neste Mac</footer>
+  </main>
+  <div id="popup" hidden></div>
+  <dialog id="modal"></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

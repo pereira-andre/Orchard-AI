@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key>
+    <string>OrchardAI</string>
+    <key>CFBundleName</key>
+    <string>Orchard AI</string>
+    <key>CFBundleDisplayName</key>
+    <string>Orchard AI</string>
+    <key>CFBundleIdentifier</key>
+    <string>local.orchardworks.orchard-ai</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleIconFile</key>
+    <string>Orchard.icns</string>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>pt-PT</string>
+    <key>CFBundleLocalizations</key>
+    <array><string>pt-PT</string></array>
+    <key>CFBundleShortVersionString</key>
+    <string>1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>26.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>O Orchard AI usa o microfone quando pedes para ditar. O áudio é transcrito neste Mac e descartado.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>O Orchard AI converte o que dizes em texto neste Mac para reveres antes de enviar.</string>
+</dict>
+</plist>
