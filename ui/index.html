@@ -8,22 +8,37 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="workspace.css">
   <link rel="stylesheet" href="library.css">
+  <link rel="stylesheet" href="routines.css">
+  <link rel="stylesheet" href="vault.css">
   <script defer src="markdown-it.min.js"></script>
   <script defer src="icons.js"></script>
   <script defer src="tools.js"></script>
   <script defer src="programmer.js"></script>
   <script defer src="library.js"></script>
   <script defer src="studio.js"></script>
+  <script defer src="routines.js"></script>
+  <script defer src="vault.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
+  <section id="vaultScreen" class="dragbar" hidden aria-labelledby="lockedTitle">
+    <div class="vaultCard">
+      <img src="mark.svg" alt="" width="44" height="44">
+      <h1 id="lockedTitle">Orchard AI</h1>
+      <p id="lockedHint"></p>
+      <input type="password" id="vaultPass" placeholder="Palavra-passe" aria-label="Palavra-passe do cofre" maxlength="1024" autocomplete="off" spellcheck="false">
+      <button class="primary" data-a="vaultUnlock">Desbloquear</button>
+      <div id="vaultError" role="alert"></div>
+    </div>
+  </section>
   <aside id="side">
-    <div class="rail dragbar"><button class="icon" data-a="sidebar" title="Ocultar barra lateral" data-i="sidebar"></button></div>
+    <div class="rail dragbar"><button class="icon" data-a="vaultLock" data-i="lock" id="lockNow" title="Bloquear o cofre (⇧⌘L)" aria-label="Bloquear o cofre" hidden></button><button class="icon" data-a="sidebar" title="Ocultar barra lateral" data-i="sidebar"></button></div>
     <div class="brand"><img src="mark.svg" alt="">Orchard AI</div>
     <nav>
       <button data-a="new" id="new" class="nav"><i data-i="new"></i>Nova conversa<kbd>⌘N</kbd></button>
       <button data-a="search" class="nav" title="Pesquisar conversas (⌘K)"><i data-i="search"></i>Pesquisar<kbd>⌘K</kbd></button>
       <button data-a="gallery" class="nav"><i data-i="image"></i>Imagens</button>
+      <button data-a="routines" class="nav"><i data-i="clock"></i>Agentes<span id="routineBadge" hidden></span></button>
     </nav>
     <div class="lists">
       <section><div class="label">Projetos<button class="icon" title="Criar projeto" data-a="addProject" data-i="plus"></button></div><div id="projects"></div></section>

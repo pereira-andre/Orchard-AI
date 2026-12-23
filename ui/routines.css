@@ -1,0 +1,44 @@
+/* Agentes e respetivas autorizações. */
+#routineBadge{margin-left:auto;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums}
+#routineBadge.hasAlerts,.routineUnread{background:var(--tint);color:var(--focus);border-radius:16px;padding:2px 8px;font-size:11.5px;font-weight:550}
+#routinePanel strong{font-weight:550}
+#routinePanel small{font-size:12.5px;overflow-wrap:anywhere}
+#routinePanel .dialogTitle,#routinePanel .bar{flex-wrap:wrap}
+#routinePanel .bar{margin-top:16px}
+#routinePanel .routineLink{padding:7px 8px;font-size:13px;font-weight:510}
+#routinePanel .routineFields{margin-top:-6px}
+#routinePanel .consentNote{font-size:12.5px}
+#routinePanel .libraryFilters{margin:0;gap:6px}
+#routinePanel .libraryFilters button{font-variant-numeric:tabular-nums}
+#routinePanel :is(input,select){min-height:38px;min-width:0;padding:8px 10px}
+#routinePanel :is(select,input[type=time],input[type=date]){display:block;text-overflow:ellipsis}
+#routinePanel input[type=time],#routinePanel input[type=date]{max-width:100%}
+.routineTools,.routineColumns,.routineTemplate,.routineRow,.routineLog{display:flex;align-items:center;gap:11px}
+.routineTools{flex-wrap:wrap;margin:15px 0 10px}
+.routineTools:first-child{margin-top:0}
+.routineColumns{align-items:flex-end;flex-wrap:wrap}
+.routineColumns>div{flex:1 1 152px;min-width:0}
+.routineFields small{margin-top:5px}
+.routineFields>div:first-child>div:first-child{flex-grow:1.75}
+.routineTemplate,.routineRow{border-top:1px solid var(--line);border-radius:0;padding:11px 0}
+.routineTemplate{width:100%;padding:14px 10px;white-space:normal;gap:14px}
+.routineTemplate>span:nth-child(2){flex:1}
+.routineTemplate>svg{color:var(--sub)}
+.routineMark{display:inline-flex;flex:none;width:36px;height:36px;align-items:center;justify-content:center;background:var(--tint);color:var(--focus);border-radius:11px}
+#routineScroll{max-height:42vh;overflow-y:auto;overscroll-behavior:contain}
+#routineScroll .placeholder{margin:16px 0;font-size:13px}
+.routineRow{gap:7px;padding:3px 4px 3px 0}
+.routineRow>button:first-child{flex:1;min-width:0;gap:11px;padding:9px}
+.routineRow .routineIntro{flex:1;min-width:0}
+.routineRow .secondary{font-size:12.5px;padding:5px 9px}
+.routineState{display:flex;align-items:center;gap:6px;color:var(--sub);font-size:12px;font-weight:500}
+.routineState[data-active=true]{color:var(--focus)}
+.routineInfo{display:grid;grid-template-columns:94px minmax(0,1fr);align-items:baseline;gap:7px;background:var(--code);padding:14px 16px;border-radius:12px;margin:12px 0}
+.routineInfo dt{color:var(--sub);font-size:12.5px}
+.routineInfo dd{margin:0;font-size:13.5px}
+.routinePermission{overflow-wrap:anywhere;margin:14px 0;font-size:13.5px}
+.routinePermission .value{color:var(--sub);margin-top:5px}
+.routineLog{align-items:baseline;border-top:1px solid var(--line);font-size:13px;gap:18px;padding:9px 5px}
+.routineLog small{flex:none}
+#routinePanel:has(.routineLog) #routineScroll{max-height:24vh}
+@media(max-width:650px){.routineState,.routineRow .routineMark{display:none}.routineLog{display:block}}

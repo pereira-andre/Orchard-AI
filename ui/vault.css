@@ -1,0 +1,20 @@
+.vaultLocked>aside,.vaultLocked>main,.vaultLocked>#toast,.vaultLocked>#popup{display:none}
+#vaultScreen{height:100%;width:100%;display:grid;place-items:center}
+.vaultCard{display:grid;justify-items:center;gap:14px;width:min(342px,85vw);text-align:center}
+.vaultCard h1{font-size:35px;letter-spacing:-1px;margin:0}
+.vaultCard p{margin:0 0 7px;color:var(--sub);line-height:1.55}
+.vaultCard input{background:var(--bg);border:1px solid var(--rim);border-radius:11px;padding:12px;width:100%;text-align:center}
+.vaultCard input:focus{border-color:var(--focus)}
+.vaultCard button{width:100%;padding:11px;justify-content:center}
+#vaultError{min-height:44px;color:var(--red);font-size:13px}
+#lockNow{margin-right:3px}
+#lockNow svg{width:16px;height:16px}
+.vaultStatus{background:var(--side);padding:15px 16px;border:1px solid var(--line);border-radius:13px}
+.vaultHeading,.vaultButtons{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vaultHeading{font-weight:550}
+.vaultHeading svg{color:var(--focus)}
+.vaultHeading span{margin-left:auto;font-weight:450;color:var(--sub);font-variant-numeric:tabular-nums}
+.vaultButtons{margin-top:12px}
+.vaultButtons .secondary{font-size:13px}
+.vaultStatus small{margin-top:7px}
+.vaultNotice{padding:10px 12px;border-radius:9px;font-size:13px;line-height:1.5;color:var(--sub);background:var(--side)}

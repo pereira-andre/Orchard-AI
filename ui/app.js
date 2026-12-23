@@ -52,6 +52,8 @@ async function prefs(fields){
   navigation()
 }
 function navigation(){
+  routineBadge(state.routines)
+  $('#lockNow').hidden=!state.vault?.encrypted
   const p=project(), c=chat()
   document.body.classList.toggle('collapsed',!state.prefs.sidebar)
   $('#projects').innerHTML=state.projects.map(row=>`<div class="row ${row.id===pid?'active':''}"><button data-a="project" data-id="${row.id}" title="${esc(row.folder||row.name)}">${icon('folder',17)}<span class="ell">${esc(row.name)}</span></button><button data-a="editProject" data-id="${row.id}" title="Editar projeto" class="icon">${icon('more',16)}</button></div>`).join('')
@@ -226,6 +228,9 @@ async function stop(){
   await rpc('stop',{cid:busy.cid})
 }
 function receiveEvent(e){
+  if(e.event==='backendError'&&state?.vault?.encrypted){showLock({available:true});return}
+  if(e.event==='routineError'&&state){state.routines=null;routineBadge(null);showToast(e.error);return}
+  if(e.event==='routine'){if(state)routineEvent(e);return}
   if(e.event==='backendError'){busy=null;sending=false;if(state)render();showToast(e.error);return}
   if(!state)return
   if(e.event==='idle'){state.loaded=null;return}
@@ -390,6 +395,7 @@ function suggest(text){
   composer();box.focus();box.setSelectionRange(box.value.length,box.value.length)
 }
 async function action(a,id,el){
+  if(a.startsWith('vault'))return vaultAction(a,el)
   if(!state)return
   if(mic&&['new','settings','search','addProject','editProject','chatMenu','project','orchardProject','programMode'].includes(a))throw Error('Termina primeiro o ditado.')
   const findTurn=()=>turns.find(t=>t.id===id)
@@ -431,7 +437,7 @@ async function action(a,id,el){
       }
       break
     case 'deleteProject':
-      confirmAction('Eliminar projeto?',`O projeto «${project(id).name}» e as respetivas conversas, imagens, anexos e memórias de projeto serão apagados. Os ficheiros da pasta ficam no Mac.`, 'Eliminar',async()=>{
+      confirmAction('Eliminar projeto?',`O projeto «${project(id).name}» e as respetivas conversas, imagens, anexos, agentes e memórias de projeto serão apagados. Os ficheiros da pasta ficam no Mac.`, 'Eliminar',async()=>{
         const chats=state.chats.filter(c=>c.pid===id)
         state=await rpc('deleteProject',{pid:id})
         chats.forEach(c=>dropDraft(c.id));dropDraft('new'+id)
@@ -520,6 +526,7 @@ async function action(a,id,el){
       break
     }
     default:
+      if(a.startsWith('routine'))return routineAction(a,id,el)
       if(a.startsWith('lib'))return libraryAction(a,id,el)
       return studioAction(a,id,el)
   }
@@ -534,6 +541,20 @@ box.onkeydown=e=>{
   }
 }
 document.onkeydown=e=>{
+  if(!state){
+    if(e.key==='Enter'&&e.target.id==='vaultPass'&&(e.isTrusted||window.webkit.messageHandlers.test))
+      perform(()=>vaultAction('vaultUnlock'))
+    return
+  }
+  if(modal.open&&modal.dataset.kind==='vault'){
+    if(vaultBusy){e.preventDefault();return}
+    if(e.key==='Enter'){e.preventDefault();return}
+  }
+  if(!modal.open&&state.vault?.encrypted&&e.metaKey&&e.shiftKey&&e.key.toLowerCase()==='l'){
+    e.preventDefault()
+    if(e.isTrusted||window.webkit.messageHandlers.test)perform(()=>vaultAction('vaultLock'))
+    return
+  }
   if(e.key==='Escape'){
     if(!popup.hidden){hidePopup();return}
     if(modal.open){
@@ -562,7 +583,7 @@ document.onmousedown=e=>{
 document.onclick=e=>{
   const el=e.target.closest('button[data-a]')
   if(!el||el.disabled)return
-  if(['approve','visit','recover'].includes(el.dataset.a)&&!e.isTrusted&&!window.webkit.messageHandlers.test)return
+  if((['approve','visit','recover'].includes(el.dataset.a)||/^(routine|vault)/.test(el.dataset.a))&&!e.isTrusted&&!window.webkit.messageHandlers.test)return
   if(popup.contains(el))hidePopup()
   perform(()=>action(el.dataset.a,el.dataset.id,el))
 }
@@ -570,11 +591,8 @@ window.onresize=()=>{hidePopup();if(state)fit()}
 window.onblur=hidePopup
 $$('[data-i]').forEach(i=>i.innerHTML=icon(i.dataset.i))
 perform(async()=>{
-  state=await rpc('init',{newWindow:true})
-  pid=state.prefs.project
-  applyTheme()
-  render(true);box.focus()
-  await rpc('healthy')
-  if(!state.models.length)showToast('Não encontrei os modelos locais. Verifica a pasta dos modelos Qwen.')
+  const initial=await rpc('init',{newWindow:true})
+  if(initial.vault?.locked)showLock(initial.vault)
+  else await enterOrchard(initial)
 })
 

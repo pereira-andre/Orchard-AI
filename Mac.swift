@@ -285,6 +285,34 @@ private final class Recording: @unchecked Sendable {
     private var clipboardImages = [String: Data]()
     private let imaging = DispatchQueue(label: "local.orchardworks.orchard-ai.imaging", qos: .userInitiated)
     private var sourceLinks = Set<String>()
+    private var vaultLocked = false
+
+    private func activity(_ message: Message) {
+        let result = message["result"] as? Message
+        if let protection = result?["vault"] as? Message, let locked = protection["locked"] as? Bool {
+            vaultLocked = locked
+            if locked {
+                stopVoice()
+                chosenFiles.removeAll()
+                sourceLinks.removeAll()
+                chosenFolder = nil
+                projectFolders.removeAll()
+                clipboardImages.removeAll()
+            }
+        }
+        let info = message["summary"] as? Message ?? result?["summary"] as? Message ?? result?["routines"] as? Message
+        if vaultLocked || message["event"] as? String == "backendError" {
+            NSApp.dockTile.badgeLabel = nil
+        } else if let unread = info?["unread"] as? Int {
+            NSApp.dockTile.badgeLabel = unread > 0 ? String(unread) : nil
+            #if !DEBUG
+            if !NSApp.isActive, message["alert"] != nil {
+                NSApp.requestUserAttention(.informationalRequest)
+            }
+            #endif
+        }
+    }
+
     private func registerSources(_ message: Message) {
         if let rows = message["sources"] as? [Message] {
             for row in rows {
@@ -386,11 +414,12 @@ private final class Recording: @unchecked Sendable {
         web.navigationDelegate = self
         web.registerForDraggedTypes([.fileURL] + OrchardView.imageTypes)
         web.onDrop = { [weak self] paths in
+            guard self?.vaultLocked == false else { return }
             self?.chosenFiles.formUnion(paths)
             self?.emit(["event": "drop", "paths": paths])
         }
         web.onImage = { [weak self] bytes in
-            guard let self else { return }
+            guard let self, !vaultLocked else { return }
             // A colagem mantém-se em memória até a interface aceitar o anexo.
             let name = "Colagem-" + UUID().uuidString.prefix(8) + ".png"
             if clipboardImages.count < 6 && bytes.count <= Media.maxBytes {
@@ -409,6 +438,7 @@ private final class Recording: @unchecked Sendable {
                 }
                 self?.projectFolders = existing
             }
+            self?.activity(message)
             self?.registerSources(message)
             self?.emit(message)
         }
@@ -483,7 +513,20 @@ private final class Recording: @unchecked Sendable {
         guard let obj = message.body as? Message, let action = obj["action"] as? String else { return }
         let id = obj["id"] ?? NSNull()
         let text = obj["text"] as? String ?? ""
+        if vaultLocked && !["drag", "init", "vaultUnlock"].contains(action) {
+            fail(id,"Desbloqueia o cofre para continuar.")
+            return
+        }
         switch action {
+        case "vaultEnable", "vaultDisable", "vaultChange":
+            #if !DEBUG
+            let copies = NSRunningApplication.runningApplications(withBundleIdentifier: "local.orchardworks.orchard-ai")
+            guard !copies.contains(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) else {
+                fail(id,"Fecha as outras versões do Orchard antes de alterar o cofre.")
+                return
+            }
+            #endif
+            service.send(obj)
         case "drag": window.startDrag()
         case "pickFiles", "pickFolder": choose(folder: action == "pickFolder", id: id)
         case "copy":
@@ -536,6 +579,10 @@ private final class Recording: @unchecked Sendable {
                 if let path = paths.first { self?.chosenFolder = path }
                 self?.ok(id, paths.first ?? "")
             } else {
+                guard self?.vaultLocked == false else {
+                    self?.fail(id,"O cofre foi bloqueado.")
+                    return
+                }
                 self?.chosenFiles.formUnion(paths)
                 self?.ok(id, paths)
             }

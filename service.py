@@ -26,6 +26,8 @@ import library_local
 import media_local
 import programmer
 import versions
+import vault
+import routines
 import worktree
 
 HOME = Path.home() / 'Library/Application Support/Orchard AI'
@@ -91,9 +93,39 @@ class Orchard:
     def __init__(self, base=HOME):
         base.mkdir(mode=0o700,parents=True,exist_ok=True)
         self.base=base
-        self.db = sqlite3.connect(base/'Orchard.sqlite')
-        self.db.row_factory = sqlite3.Row
-        self.db.executescript("""
+        self.db=None
+        self.scheduler=None
+        self.art_job=None
+        self.prefs={}
+        self.inbox=queue.Queue()
+        self.pending={}
+        self.workers=set()
+        self.proc=None
+        self.active=None
+        self.model=None
+        self.ready=False
+        self.last=0
+        if not vault.is_locked(base):
+            self._open()
+
+    def _open(self,password=None):
+        db=vault.connect(self.base,password)
+        try:
+            self._schema(db)
+            db.commit()
+            self.prefs={**DEFAULT, **{k:json.loads(v) for k,v in db.execute('SELECT * FROM prefs')}}
+            self.db=db
+            self.scheduler=routines.Scheduler(self)
+        except Exception:
+            self.db=None
+            self.prefs={}
+            db.close()
+            raise
+
+    @staticmethod
+    def _schema(db):
+        db.row_factory = sqlite3.Row
+        db.executescript("""
         PRAGMA foreign_keys=ON;
         PRAGMA secure_delete=ON;
         CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, name TEXT, folder TEXT, notes TEXT);
@@ -108,16 +140,69 @@ class Orchard:
         CREATE INDEX IF NOT EXISTS docs_turns ON docs(mid);
         CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY, value TEXT);
         """)
-        self.db.executescript(library_local.SCHEMA + generation.SCHEMA + media_local.SCHEMA)
-        self.art_job=None
-        self.prefs = {**DEFAULT, **{k:json.loads(v) for k,v in self.db.execute('SELECT * FROM prefs')}}
-        self.inbox=queue.Queue()
-        self.pending={}
-        self.proc=None
-        self.active=None
-        self.model=None
-        self.ready=False
-        self.last=0
+        db.executescript(library_local.SCHEMA + generation.SCHEMA + media_local.SCHEMA + routines.SCHEMA)
+
+    def _vault_state(self):
+        if self.db is None:
+            return dict(locked=True,available=vault.available())
+        return dict(locked=False,available=vault.available(),encrypted=vault.is_encrypted(self.db),
+                    size=vault.size(self.db),limit=vault.LIMIT,enableLimit=vault.ENABLE_LIMIT)
+
+    def _private_action(self,d):
+        op=d['action']
+        password=d.pop('password',None)
+        new=d.pop('newPassword',None)
+        if op=='vaultUnlock':
+            require(self.db is None and isinstance(password,str),'O cofre não está bloqueado.')
+            self._open(password)
+            return self.snapshot()
+        require(self.db is not None,'Desbloqueia o cofre para continuar.')
+        if op=='vaultStatus':
+            return self._vault_state()
+        require(not self.active and not self.art_job and not self.workers,'Aguarda o fim da tarefa atual.')
+        if op=='vaultLock':
+            require(vault.is_encrypted(self.db),'O cofre não está ativo.')
+            self.scheduler.close()
+            self.scheduler=None
+            self.release()
+            self.pending.clear()
+            self.prefs.clear()
+            self.db.close()
+            self.db=None
+            return dict(vault=self._vault_state())
+        require(d.get('confirmed') is True,'Confirma primeiro a alteração ao cofre.')
+        require(self.scheduler is not None,'Reabre a app antes de alterar o cofre.')
+        require(not self.scheduler.summary()['running'],'Aguarda o fim da verificação do agente.')
+        self.scheduler.reset_preview()
+        if op=='vaultEnable':
+            require(not vault.is_encrypted(self.db),'O cofre já está ativo.')
+            self.db=vault.enable(self.db,self.base,new)
+        elif op=='vaultChange':
+            require(vault.is_encrypted(self.db),'O cofre não está ativo.')
+            self.db=vault.change(self.db,self.base,password,new)
+        elif op=='vaultDisable':
+            require(vault.is_encrypted(self.db),'O cofre não está ativo.')
+            self.db=vault.disable(self.db,self.base,password)
+        else:
+            raise ValueError('Pedido desconhecido.')
+        return self.snapshot()
+
+    def routine_event(self,payload):
+        emit(event='routine',**payload)
+
+    def _schedule(self,*args):
+        if self.scheduler is None:
+            return
+        try:
+            if args:
+                self.scheduler.complete(*args)
+            else:
+                self.scheduler.tick()
+        except Exception:
+            # Nunca confundir um erro num agente com uma resposta do modelo.
+            self.scheduler.close()
+            self.scheduler=None
+            emit(event='routineError',error='Os agentes pararam. Verifica o armazenamento e reabre a app.')
 
     def rows(self, sql, *params):
         return [dict(row) for row in self.db.execute(sql,params)]
@@ -136,7 +221,9 @@ class Orchard:
         models=catalog.available()
         if self.prefs['model'] not in models:
             self.prefs['model']=models[0] if models else DEFAULT['model']
-        return dict(projects=self.rows('SELECT * FROM projects ORDER BY rowid'),
+        return dict(vault=self._vault_state(),
+                    routines=self.scheduler.summary() if self.scheduler else None,
+                    projects=self.rows('SELECT * FROM projects ORDER BY rowid'),
                     chats=library_local.conversations(self.db),
                     prefs=self.prefs, loaded=self.model if self.ready else None,
                     models=models,catalog=catalog.CATALOG,orchardSource=worktree.orchard_source(),
@@ -156,6 +243,7 @@ class Orchard:
                 self.inbox.put(('result',req,None,clean_error(e)))
         thread=threading.Thread(target=task,daemon=True)
         thread.start()
+        self.workers.add(req)
         return thread
 
     def attach(self, path, native=None):
@@ -362,9 +450,14 @@ class Orchard:
             text=''
         meta.update(model=a['model'],agent=a['agent'],steps=a['steps'],notes=a['notes'],**a['records'])
         mid=uid()
-        with self.db:
-            self.db.execute('INSERT INTO turns VALUES (?,?,?,?,?)',(mid,a['cid'],'assistant',text,pack(meta)))
-            self.db.execute('UPDATE chats SET updated=? WHERE id=?',(now(),a['cid']))
+        try:
+            with self.db:
+                self.db.execute('INSERT INTO turns VALUES (?,?,?,?,?)',(mid,a['cid'],'assistant',text,pack(meta)))
+                self.db.execute('UPDATE chats SET updated=? WHERE id=?',(now(),a['cid']))
+        except (sqlite3.Error, ValueError, OSError):
+            # Mostrar o resultado ainda em memória. Não repetir a operação nem tentar
+            # registar o erro no mesmo volume que acabou de recusar a gravação.
+            meta['error']='Esta resposta não ficou guardada. Copia o texto e verifica o espaço disponível e o limite do cofre.'
         self.active=None
         self.last=time.monotonic()
         emit(event='end',cid=a['cid'],turn=dict(id=mid,cid=a['cid'],role='assistant',text=text,meta=meta))
@@ -573,7 +666,17 @@ class Orchard:
 
     def action(self,d):
         op=d['action']
+        if op.startswith('vault'):
+            return self._private_action(d)
+        if self.db is None:
+            require(op=='init','Desbloqueia o cofre para continuar.')
+            return dict(vault=self._vault_state())
+        if op.startswith('routine'):
+            require(self.scheduler is not None,'Reabre a app para retomar os agentes.')
+            return self.scheduler.action(d)
         if op=='init':
+            if d.get('newWindow') and self.scheduler:
+                self.scheduler.reset_preview()
             # Uma janela recarregada já não possui o token de autorização anterior.
             if d.get('newWindow') and self.active:
                 self.stop()
@@ -582,6 +685,8 @@ class Orchard:
             versions.healthy(self.base)
             return True
         if op in ('restoreApp','restoreCode'):
+            if op=='restoreApp':
+                require(not vault.is_encrypted(self.db),'A versão anterior pode não suportar o cofre. Desativa-o antes de repor a aplicação.')
             require(not self.active,'Termina primeiro a tarefa em curso.')
             message=versions.restore(self.base) if op=='restoreApp' else code_history.restore(self.base)
             return dict(message=message,state=self.snapshot())
@@ -668,6 +773,8 @@ class Orchard:
                     require(not self.db.execute('SELECT 1 FROM chats WHERE pid=? LIMIT 1',(pid,)).fetchone(),
                             'Este projeto já tem histórico. Cria outro projeto para usar uma pasta diferente.')
                 self.db.execute('UPDATE projects SET name=?,folder=?,notes=? WHERE id=?',(name,folder,notes,pid))
+                if self.scheduler and previous['folder']!=folder:
+                    self.scheduler.project_changed(pid)
             else:
                 self.db.execute('INSERT INTO projects VALUES(?,?,?,?)',(pid,name,folder,notes))
             self.preferences(project=pid)
@@ -677,6 +784,8 @@ class Orchard:
             require(pid!='personal','O projeto pessoal é permanente.')
             require(not self.active or self.active['pid']!=pid,'Termina primeiro a resposta.')
             self.db.execute('DELETE FROM projects WHERE id=?',(pid,))
+            if self.scheduler:
+                self.scheduler.project_changed(pid)
             if self.prefs['project']==pid:
                 self.preferences(project='personal')
             return self.snapshot()
@@ -709,6 +818,9 @@ class Orchard:
 
     def handle(self,d):
         try:
+            if self.db is None or d['action'].startswith('vault'):
+                emit(id=d['id'],result=self.action(d))
+                return
             if d['action']=='attach':
                 self.background(d['id'],self.attach,d['path'],d)
                 return
@@ -725,11 +837,19 @@ class Orchard:
                 require(hook==d['hook'],'Revê o destino nas definições.')
                 self.background(d['id'],post_local,hook,dict(text=turn['text']))
                 return
-            with self.db:
-                result=self.action(d)
+            previous_prefs=self.prefs.copy()
+            try:
+                with self.db:
+                    result=self.action(d)
+            except Exception:
+                self.prefs=previous_prefs
+                raise
             emit(id=d['id'],result=result)
         except Exception as e:
-            emit(id=d.get('id'),error=clean_error(e))
+            message=clean_error(e)
+            if str(d.get('action','')).startswith('vault') and not isinstance(e, ValueError):
+                message='Não foi possível concluir a operação. Confirma o espaço disponível e o acesso à pasta.'
+            emit(id=d.get('id'),error=message)
 
     def run(self):
         def reader():
@@ -737,6 +857,7 @@ class Orchard:
                 for line in sys.stdin:
                     try:
                         self.inbox.put(('request',json.loads(line)))
+                        del line
                     except ValueError:
                         continue
             finally:
@@ -744,9 +865,13 @@ class Orchard:
         signal.signal(signal.SIGTERM,lambda *_: self.inbox.put(('quit',)))
         threading.Thread(target=reader,daemon=True).start()
         try:
+            next_check=time.monotonic()+1
             while True:
+                if self.scheduler and time.monotonic()>=next_check:
+                    self._schedule()
+                    next_check=time.monotonic()+2
                 try:
-                    task=self.inbox.get(timeout=5)
+                    task=self.inbox.get(timeout=2 if self.scheduler else 5)
                 except queue.Empty:
                     if self.proc and not self.active and time.monotonic()-self.last>300:
                         self.release()
@@ -757,8 +882,11 @@ class Orchard:
                     break
                 if op=='request':
                     self.handle(*args)
+                elif op=='routine':
+                    self._schedule(*args)
                 elif op=='result':
                     req,res,err=args
+                    self.workers.discard(req)
                     if self.art_job and self.art_job[0]==req:
                         if self.art_job[1].is_set():
                             err='Criação cancelada.'
@@ -791,6 +919,8 @@ class Orchard:
                         self.release()
                         self.finish(error=clean_error(e))
         finally:
+            if self.scheduler:
+                self.scheduler.close()
             if self.art_job:
                 self.art_job[1].set()
                 self.art_job[2].join(3)
@@ -801,7 +931,8 @@ class Orchard:
             if self.active and self.active.get('program'):
                 self.active['program'].work.close()
             self.release()
-            self.db.close()
+            if self.db is not None:
+                self.db.close()
 
 if __name__=='__main__':
     os.umask(0o077)

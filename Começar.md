@@ -1,8 +1,50 @@
-# Orchard AI 2.0
+# Orchard AI 2.1
 
 Abre **Orchard AI** no Spotlight ou em `~/Applications/Orchard AI.app`. O primeiro pedido carrega o Qwen. Podes começar por escrever «Ajuda-me a preparar um jantar para seis pessoas. Faz primeiro duas perguntas sobre as preferências do grupo.»
 
-## O que mudou na versão 2.0
+## Agentes e agendamentos
+
+Abre **Agentes** na barra lateral. Na primeira utilização escolhe uma das três opções. A seguir, usa **Novo agente**. Cada agente pertence a um projeto, tem uma tarefa específica e só começa depois de **Rever autorização → Autorizar e ativar**. A proposta expira em três minutos e só pode ser usada uma vez.
+
+| Tarefa | Exemplo | Resultado |
+| --- | --- | --- |
+| Vigiar um site | Avisar quando aparecer «Inscrições abertas» | A expressão é procurada no Mac. Recebes um aviso se já existir na primeira leitura, se aparecer mais tarde ou se desaparecer. |
+| Vigiar um ficheiro | Acompanhar `Notas/agenda.md` na pasta do projeto | Compara o conteúdo de um ficheiro de texto ou código com a última leitura concluída. |
+| Criar lembrete | Rever as despesas às sextas-feiras às 18h | Mostra um aviso local com a mensagem escolhida. |
+
+**Experimentar sem rede.** Cria um lembrete para amanhã. Confirma o horário, abre a atividade do agente e escolhe **Executar agora**. Uma execução manual substitui o disparo de uma tarefa pontual. Verifica o aviso e escolhe **Revogar e apagar** para remover o teste.
+
+### Horários e atividade
+
+- Podes escolher uma data e hora, um horário diário ou semanal, ou um intervalo de 15 a 10 080 minutos. Os intervalos começam logo após a autorização. Os horários usam a hora local do Mac.
+- O Mac precisa de estar acordado e o Orchard em execução, com o cofre desbloqueado. A janela pode estar minimizada. Sair com ⌘Q suspende todas as tarefas. Ao reabrir, uma tarefa vencida é executada uma vez, mesmo que já tenham passado vários intervalos. Não há serviço a arrancar com o Mac.
+- Há um indicador na barra lateral e uma contagem de avisos na Dock. O conteúdo fica na app. Consulta **Agentes → Por ler**. Não uses estes lembretes como alarme crítico.
+- Podes ter até 32 agentes. O Orchard mantém as últimas 20 entradas por agente e faz uma verificação de cada vez. Os lembretes podem surgir durante uma consulta. Em caso de erro, aumenta a espera entre verificações por intervalo. Após três falhas seguidas numa tarefa recorrente, o agente fica em pausa.
+- Escolhe **Pausar** ou **Pausar todos** para impedir novas verificações e interromper as que estão em curso. Um pedido já enviado pode chegar ao site. O Orchard descarta o resultado de uma tarefa cancelada. **Retomar** pede confirmação.
+- **Editar** pede uma nova autorização e reinicia a referência e o histórico. **Revogar e apagar** remove a tarefa e os registos. Apagar o projeto apaga também os seus agentes. Mudar ou retirar a pasta suspende as respetivas verificações de ficheiros.
+
+### O que pode ser consultado
+
+Uma autorização para sites permite pedidos de leitura ao endereço HTTPS público apresentado, incluindo o caminho e os parâmetros. O site recebe o pedido e o endereço IP da ligação. Não incluas dados pessoais, chaves ou ligações privadas. O Orchard não envia a expressão a procurar, conversas, cookies, memórias ou ficheiros. Verifica o destino antes de ligar e não segue redirecionamentos. Se o site mudar de endereço, revê e autoriza a página final.
+
+A leitura aceita texto ou HTML simples até 1 MiB e tem um prazo de cerca de 20 segundos. Páginas que exigem JavaScript, autenticação ou respostas comprimidas podem falhar. A pesquisa ignora diferenças de maiúsculas e espaços repetidos. Sem expressão, a primeira leitura estabelece uma referência. Uma alteração na data, num anúncio ou no rodapé pode gerar um aviso. Para detetar mudanças num único evento, escolhe uma expressão estável.
+
+Os agentes guardam a configuração, o estado de comparação e registos breves. Não arquivam a página nem o conteúdo do ficheiro monitorizado. Nenhum destes agendamentos usa o Qwen, executa comandos, grava nos ficheiros do projeto ou envia dados ao n8n. O modo **Agente** da conversa continua a pedir aprovação para cada operação.
+
+## Cofre local
+
+A encriptação é opcional. A atualização não escolhe uma palavra-passe nem altera a proteção por iniciativa própria.
+
+1. Confirma que o Orchard 2.1 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
+2. Em **Definições → Privacidade → Ativar encriptação**, escolhe uma palavra-passe única de pelo menos 12 caracteres. Guarda-a num local seguro. **Não existe recuperação da palavra-passe.**
+3. Usa **⇧⌘L** ou o cadeado para bloquear. Guarda primeiro os rascunhos. O bloqueio descarta mensagens ainda não enviadas e anexos pendentes. Os agentes só retomam ao desbloquear. Minimizar ou fechar a janela não equivale a bloquear o cofre.
+4. Para mudar a palavra-passe ou desativar a encriptação, confirma a palavra-passe atual em **Definições → Privacidade**. Desativa o cofre antes de voltares a uma versão anterior sem suporte para o formato.
+
+O cofre protege o conteúdo da base de dados local, incluindo conversas, texto dos anexos, imagens guardadas, preferências, memórias, agentes e respetivos registos. Não cobre ficheiros originais, cópias de segurança anteriores, exportações, conteúdo do terminal fora da base ou dados em memória enquanto está aberto. A ativação não garante a eliminação de cópias antigas do disco. Se tiveres feito uma cópia sem encriptação, guarda-a de forma adequada.
+
+O formato usa [Argon2id](https://doc.libsodium.org/password_hashing/default_phf) e [XChaCha20-Poly1305](https://doc.libsodium.org/secret-key_cryptography/aead/chacha20-poly1305/xchacha20-poly1305_construction) da libsodium. A instalação precisa de Python com serialização SQLite e de `/opt/homebrew/opt/libsodium/lib/libsodium.dylib`. Mantém esta biblioteca instalada enquanto usares o cofre. O Orchard verifica a integridade antes da troca. O cofre abre a base em memória e volta a encriptá-la quando grava alterações. Por esse motivo, a ativação admite bases até 128 MiB, com crescimento até 160 MiB. Ao aproximar-te do limite, desativa a encriptação antes de guardar mais dados. A utilização normal sem cofre mantém a base SQLite em disco.
+
+## Outras funcionalidades da versão 2.0
 
 A barra mantém **Conversa**, **Agente** e **Programador** no seletor de modo. O menu **+** reúne os anexos e as ferramentas disponíveis. Em modo Programador, as operações na pasta original ficam fora deste menu. A indicação de cópia isolada aplica-se à edição do código.
 
@@ -169,7 +211,7 @@ As opções Internet e Terminal aplicam-se à mensagem seguinte. Para desativar 
 
 ## Privacidade e dados locais
 
-O histórico, as pesquisas, os excertos, os comandos e saídas, as preferências, as memórias, as imagens geradas, as versões reduzidas das imagens anexadas e o texto extraído dos anexos ficam em `~/Library/Application Support/Orchard AI/Orchard.sqlite` na tua conta, sem encriptação adicional da aplicação. Apagar uma conversa também remove o texto dos anexos do respetivo histórico. Os ficheiros originais ficam na pasta onde estavam.
+O histórico, as pesquisas, os excertos, os comandos e saídas, as preferências, as memórias, as imagens geradas, as versões reduzidas das imagens anexadas e o texto extraído dos anexos ficam em `~/Library/Application Support/Orchard AI/Orchard.sqlite` na tua conta. A base não tem encriptação adicional da aplicação até ativares o [cofre local](#cofre-local). Apagar uma conversa também remove o texto dos anexos do respetivo histórico. Os ficheiros originais ficam na pasta onde estavam.
 
 A interface comunica com o serviço Python por canais locais. A conversa local não requer chave de API, servidor web ou Internet. A pesquisa pública precisa de ligação. A aplicação reutiliza o Python MLX e as pastas `qwen4` e `qwen9` em `~/Library/Application Support/Orchard Works/Pilotagem/v4`. Mantém essa instalação. As duas variantes ficam separadas em `~/Library/Application Support/Orchard AI/Models`. Cada pasta inclui um ficheiro `origin.json` com a origem, a revisão e a soma de verificação dos pesos. A leitura de PDF pelo Agente e o método alternativo de extração usam o pdftotext local. A app está compilada para Apple Silicon com macOS 26 ou mais recente.
 
@@ -180,6 +222,8 @@ A integração começa desligada. O [exemplo de contagem de palavras](n8n-exempl
 Para outros fluxos locais usa o caminho de um webhook POST em `127.0.0.1:5678`. A app envia só o texto da resposta selecionada no campo JSON `text`. Um fluxo pode contactar serviços externos, por isso confirma as ações configuradas no n8n. Apaga o caminho e guarda para desligar a integração.
 
 ## Código e testes
+
+Os cenários `bash tests/window.sh routines` e `bash tests/window.sh vault` cobrem a revisão de uma página sem a contactar, o agendamento de um lembrete, a verificação de um ficheiro local e a mudança da proteção de uma base descartável. Exigem uma compilação com `ORCHARD_DEBUG=1 ./build.sh`. A bateria Python simula o relógio, o DNS e o transporte das páginas, incluindo falhas e cancelamentos.
 
 `./build.sh` compila e assina localmente `build/Orchard AI.app`. A instalação na pasta Aplicações é uma cópia independente. O modo de testes é criado com `ORCHARD_DEBUG=1 ./build.sh`. Corre `bash tests/window.sh flow` e `bash tests/window.sh reject` nessa compilação para validar a interface com dados temporários.
 

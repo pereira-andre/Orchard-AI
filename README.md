@@ -1,7 +1,9 @@
-# Orchard AI 2.0
+# Orchard AI 2.1
 
 Assistente pessoal para Mac com texto, visão e geração de imagens local. Conversas por projeto, memória explícita, pesquisa por mensagem e edição de código numa cópia isolada.
 
+- Em **Agentes**, acompanha uma página HTTPS pública ou um ficheiro de texto, ou cria um lembrete. Revê o destino e o horário, pausa ou revoga cada autorização. As tarefas correm no Mac com o Orchard aberto e desbloqueado.
+- Em **Definições → Privacidade**, podes ativar o [cofre local](Começar.md#cofre-local). A encriptação da base é opcional e exige libsodium. Não inclui cópias anteriores nem ficheiros externos.
 - **+** reúne anexos, análise e criação de imagens, pesquisa, terminal e operações em ficheiros.
 - Cola uma captura com **⌘V** ou arrasta um documento. Os modelos Qwen3.5 4B e 9B originais interpretam imagens. O Apple Vision extrai texto localmente.
 - Usa **Imagens** para criar, consultar e guardar PNG. O motor opcional Draw Things CLI e os pesos DreamShaper v8 ocupam cerca de 1,53 GB juntos.
@@ -23,13 +25,21 @@ Escolhe **+ → Desenvolver o Orchard AI**. Se a pasta do código estiver noutro
 
 | Release | Destaque | Pacote para Mac |
 |---|---|---|
-| [2.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.0) | Visão, imagens, documentos, memória e SDD | [Orchard-AI-2.0.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.0/Orchard-AI-2.0.zip) |\n| [1.4](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.4) | Modo Programador | [Orchard-AI-1.4.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.4/Orchard-AI-1.4.zip) |
+| [2.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.1) | Agentes, agendamentos e cofre local | [Orchard-AI-2.1.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.1/Orchard-AI-2.1.zip) |
+| [2.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.0) | Visão, imagens, documentos, memória e SDD | [Orchard-AI-2.0.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.0/Orchard-AI-2.0.zip) |
+| [1.4](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.4) | Modo Programador | [Orchard-AI-1.4.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.4/Orchard-AI-1.4.zip) |
 | [1.3](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.3) | Respostas longas | [Orchard-AI-1.3.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.3/Orchard-AI-1.3.zip) |
 | [1.2](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.2) | Quatro modelos locais | [Orchard-AI-1.2.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.2/Orchard-AI-1.2.zip) |
 | [1.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.1) | Raciocínio e ferramentas | [Orchard-AI-1.1.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.1/Orchard-AI-1.1.zip) |
 | [1.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.0) | Primeira versão local | [Orchard-AI-1.0.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.0/Orchard-AI-1.0.zip) |
 
+## Atualizar para a versão 2.1
+
+Se tens uma atualização pendente da 2.0, fecha o Orchard e reabre-o de imediato para concluir esse arranque. Depois fecha-o novamente. Guarda uma cópia segura dos teus dados. Na [release 2.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.1), descarrega o ZIP, o instalador e o ficheiro de somas para a mesma pasta. Verifica as somas e usa `Instalar-Orchard-AI-2.1.command` para atualizar compilações compatíveis. O instalador guarda a aplicação anterior. Os agentes só começam após autorização e a encriptação fica ao teu critério.
+
 ## Recuperar uma versão
+
+**Antes de abrir uma versão sem suporte para o cofre, desativa a encriptação na 2.1.** Pausa também os agentes para não retomares tarefas antigas ao regressar à 2.1.
 
 1. Fecha o Orchard AI com **⌘Q**. Guarda uma cópia da app atual e da pasta `~/Library/Application Support/Orchard AI` antes de abrir uma versão antiga. As versões partilham a base de dados local.
 2. Escolhe uma versão em [Releases](https://github.com/pereira-andre/Orchard-AI/releases) e descarrega **Orchard-AI-2.0.zip** e **SHA256SUMS.txt**. Os ficheiros “Source code” contêm o código do projeto. Para usar a aplicação, escolhe o ZIP com o nome Orchard-AI.
@@ -40,7 +50,7 @@ As aplicações têm assinatura local. Se o macOS impedir a abertura de um pacot
 
 ## Código desta versão
 
-A versão 2.0 inclui as alterações da versão local 1.5 e os novos testes de integração. A instalação sobre a versão 1.5 mantém o histórico e os quatro modelos existentes. As novas tabelas são criadas ao abrir o serviço. O gerador opcional é instalado em separado, conforme o [guia de imagens](Começar.md#imagens).
+A versão 2.1 preserva o histórico e os quatro modelos da versão 2.0. As novas tabelas são criadas ao abrir o serviço. O gerador opcional é instalado em separado, conforme o [guia de imagens](Começar.md#imagens).
 
 Com as ferramentas de compilação do Xcode instaladas, executa `./build.sh` na raiz do projeto. A aplicação compilada fica em `build/Orchard AI.app`.
 
