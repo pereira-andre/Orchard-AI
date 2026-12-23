@@ -32,7 +32,7 @@ class Actions(unittest.TestCase):
 
     def test_invalid_queries_not_saved(self):
         for entry in ['web_search','run_command']:
-            self.c.call('send',error=True,pid=self.pid,model='4',entry=entry,text='password=exemplo123456')
+            self.c.call('send',error=True,pid=self.pid,model='4',entry=entry,text='password='+'exemplo123456')
         self.assertFalse(self.c.call('init')['chats'])
 
     def test_reloaded_window(self):

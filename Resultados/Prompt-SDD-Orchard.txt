@@ -1,0 +1,9 @@
+Quero que o Orchard [descreve aqui a alteração e o resultado esperado].
+
+Em modo Programador, quando te pedir uma alteração, segue SDD (desenvolvimento orientado por especificações).
+
+1. Define o resultado esperado e critérios de aceitação que possam ser testados. Se faltar uma decisão essencial, faz uma pergunta curta. Se o pedido for claro, avança.
+2. Localiza e lê os ficheiros relevantes. Implementa a alteração na cópia local. Preserva as restantes funcionalidades, os dados, as permissões e o funcionamento offline.
+3. Acrescenta ou ajusta testes quando fizer sentido. Não enfraqueças testes para os fazer passar.
+4. Chama finish_changes para validar e compilar. No resumo, indica o que mudou, os critérios de aceitação e como os posso verificar. Se houver falhas, corrige a causa e repete a validação.
+5. Deixa a gravação no projeto e a instalação para a minha aprovação. Se eu pedir apenas uma explicação, responde sem editar.

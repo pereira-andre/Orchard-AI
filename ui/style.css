@@ -221,3 +221,43 @@ dialog .line>input{flex:1;min-width:0}
 @container (max-width:605px){#tools .shortcut span{display:none}#tools .shortcut[aria-pressed=true] span{display:inline}#compose.speaking #tools .shortcut span{display:none}}
 @container (max-width:548px){#tools .shortcut[aria-pressed=true] span{display:none}}
 .console .codehead span:last-of-type{white-space:nowrap;flex-shrink:0}
+
+/* Programador */
+#popup:has([data-a=programMode]){max-height:calc(100vh - 26px);overflow-y:auto}
+#popup [data-a=programMode]>svg:first-child,#popup [data-a=orchardProject]{color:var(--focus)}
+#popup [data-a=orchardProject]{background:var(--tint);margin-top:5px;font-weight:550}
+#popup [data-a=orchardProject]:hover{background:color-mix(in srgb,var(--tint) 88%,var(--focus))}
+#popup [data-a=orchardProject] small{font-weight:400}
+body:not(.programming) #starters button:nth-child(n+4),.programming #starters button:nth-child(-n+3){display:none}
+.programming #welcome h1{max-width:94%;font-size:clamp(29px,3.8vw,40px)}
+#programBar{display:flex;align-items:center;gap:6px;color:var(--sub);padding:11px 15px 0 19px;font-size:12px;line-height:24px;white-space:nowrap}
+#programBar svg{height:15px;width:15px;color:var(--focus)}
+#programFolder{font-weight:520;color:var(--focus)}
+#programBar button{font-weight:520;color:var(--focus);gap:4px;padding:0 6px}
+.programming #prompt{padding-top:10px}
+dialog[open]:has(.programReview){display:flex;flex-direction:column}
+dialog:has(.programReview)>:not(.programReview){flex:none}
+.programReview{overflow:auto;min-height:110px}
+.programReview p{margin:0 0 13px}
+.programReview .plan{margin:6px 0 0;padding:10px 12px 10px 32px;background:var(--code);border-radius:10px;font-size:13px;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.programReview .plan li+li{margin-top:5px}
+.programReview .plan li::marker{font-weight:550;color:var(--focus)}
+.projectPath,.checks,.changes,.programReport{font-size:13px;overflow-wrap:anywhere}
+.projectPath{display:flex;align-items:baseline;gap:7px;margin-bottom:14px}
+.projectPath svg{color:var(--focus);position:relative;top:2px}
+.programReview .review,.programReport pre{margin:5px 0 10px;font-size:12px}
+.changes,.checks,.programReport{border:1px solid var(--line);border-radius:11px;margin:12px 0}
+.changes details+details,.checks details+details{border-top:1px solid var(--line)}
+.changes summary,.checks summary,.programReport>summary{padding:9px 13px}
+.changes summary .value,.checks summary .pass,.checks summary .red{font-weight:550}
+.changes summary .value{user-select:auto;-webkit-user-select:auto;cursor:pointer}
+.changes .kind{font-size:11.5px;color:var(--sub);margin-left:6px}
+.changes .review,.checks .review{margin:0 6px 6px;max-height:29vh;padding:9px}
+.checks summary .pass,.programReport>summary{color:var(--focus)}
+.checks summary .pass,.checks summary .red{margin-right:6px;font-size:12px}
+.checks summary svg,.programReport>summary svg{vertical-align:-2px}
+.programReport>summary{font-weight:530}
+.programReport ul,.programReport .fieldname,.programReport .checks{margin:3px 13px 10px}
+.programReport ul{padding-left:19px}
+#recovery .line{margin:8px 0;gap:14px}
+#recovery .line small{overflow-wrap:anywhere;white-space:pre-wrap;min-width:0}

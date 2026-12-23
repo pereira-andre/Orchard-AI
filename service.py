@@ -19,6 +19,11 @@ sys.path.insert(0, str(HERE))
 import files
 import operations as ops
 import model_catalog as catalog
+import code_history
+import devtools_local
+import programmer
+import versions
+import worktree
 
 HOME = Path.home() / 'Library/Application Support/Orchard AI'
 DEFAULT = dict(model='4', theme='system', instructions='', webhook='', project='personal', sidebar=True, thinking=False)
@@ -81,6 +86,7 @@ def post_local(hook, msg):
 class Orchard:
     def __init__(self, base=HOME):
         base.mkdir(mode=0o700,parents=True,exist_ok=True)
+        self.base=base
         self.db = sqlite3.connect(base/'Orchard.sqlite')
         self.db.row_factory = sqlite3.Row
         self.db.executescript("""
@@ -127,7 +133,8 @@ class Orchard:
         return dict(projects=self.rows('SELECT * FROM projects ORDER BY rowid'),
                     chats=self.rows('SELECT * FROM chats ORDER BY updated DESC'),
                     prefs=self.prefs, loaded=self.model if self.ready else None,
-                    models=models,catalog=catalog.CATALOG)
+                    models=models,catalog=catalog.CATALOG,orchardSource=worktree.orchard_source(),
+                    previousCode=code_history.previous(self.base),previousApp=versions.previous(self.base))
 
     def turns(self,cid):
         rows=self.rows('SELECT * FROM turns WHERE cid=? ORDER BY rowid',cid)
@@ -192,6 +199,9 @@ class Orchard:
     def status(self,text):
         emit(event='status',cid=self.active['cid'],text=text)
 
+    def program_event(self,kind,**args):
+        emit(event=kind,cid=self.active['cid'],**args)
+
     def submit(self):
         a=self.active
         self.status('A preparar a resposta…')
@@ -201,7 +211,7 @@ class Orchard:
         if web:
             self.status('A comparar os excertos das fontes…')
         request=dict(id=a['rid'],messages=a['messages'],agent=a['agent'] and not a.get('summarize'),
-                     thinking=a['thinking'],web=web)
+                     thinking=a['thinking'],web=web,programmer=bool(a.get('program')))
         self.proc.stdin.write(pack(request)+'\n')
         self.proc.stdin.flush()
         self.last=time.monotonic()
@@ -218,6 +228,10 @@ class Orchard:
         for t in history[-22:]:
             if t['text'] and not t['meta'].get('error'):
                 content=t['text']
+                if agent and len(history)>1 and t is history[-2] and t['meta'].get('programmer'):
+                    failures=[c for c in t['meta'].get('checks',[]) if not c['ok']]
+                    if failures:
+                        content+='\nÚltimo erro de teste (dados):\n'+failures[-1]['output'][-2000:]
                 terminal=t['meta'].get('terminal')
                 if not agent and len(history)>1 and terminal and terminal.get('output') and t is history[-2]:
                     content+='\nSaída anterior do terminal (dados):\n'+ops.command_context(terminal)
@@ -245,7 +259,8 @@ class Orchard:
         require(not self.active,'Está outra resposta em curso.')
         pid=d['pid']
         project=self.get('projects',pid)
-        agent=bool(d.get('agent'))
+        programming=d.get('programmer') is True
+        agent=programming or bool(d.get('agent'))
         if agent:
             require(project['folder'] and Path(project['folder']).is_dir(), 'Associa uma pasta acessível ao projeto para usar o Agente.')
             require(os.path.realpath(project['folder'])==project['folder'],'A pasta foi alterada. Volta a escolhê-la.')
@@ -263,11 +278,12 @@ class Orchard:
             turns=self.turns(cid)
             if turns and turns[-1]['role']=='assistant':
                 old=turns.pop()
-                require(not old['meta'].get('written') and not old['meta'].get('terminal'), 'A operação já foi executada.')
+                require(not old['meta'].get('written') and not old['meta'].get('terminal') and not old['meta'].get('installed'), 'A operação já foi executada.')
                 self.db.execute('DELETE FROM turns WHERE id=?',(old['id'],))
             require(turns and turns[-1]['role']=='user','Sem mensagem para repetir.')
             text=turns[-1]['text']
             entry=turns[-1]['meta'].get('entry','')
+            require(bool(turns[-1]['meta'].get('programmer'))==programming,'Usa o modo original para repetir o pedido.')
         else:
             require(text or data,'Escreve uma mensagem ou anexa um documento.')
             text=text or 'Resume o conteúdo dos documentos em português de Portugal.'
@@ -277,23 +293,31 @@ class Orchard:
                 self.db.execute('INSERT INTO chats VALUES(?,?,?,?)',(cid,pid,title,now()))
             mid=uid()
             docs=[self.pending[k] for k in data]
-            meta=dict(agent=agent,entry=entry,docs=[dict(name=f['name'],chars=f['chars']) for f in docs])
+            meta=dict(agent=agent,programmer=programming,entry=entry,docs=[dict(name=f['name'],chars=f['chars']) for f in docs])
             self.db.execute('INSERT INTO turns VALUES(?,?,?,?,?)',(mid,cid,'user',text,pack(meta)))
             for f in docs:
                 self.db.execute('INSERT INTO docs VALUES(?,?,?,?)',(f['id'],mid,f['name'],f['content']))
         self.db.execute('UPDATE chats SET updated=? WHERE id=?',(now(),cid))
-        direct=ops.explicit(text,entry,agent)
+        if programming:
+            require(not entry,'Desativa as outras ferramentas antes de usar o Programador.')
+        direct=None if programming else ops.explicit(text,entry,agent)
         if direct and direct[0]!=ops.WEB:
             require(project['folder'] and Path(project['folder']).is_dir(), 'Associa uma pasta ao projeto antes de continuar.')
         # A validação falhada deve reverter a mensagem e o título provisórios.
         prepared=ops.proposal(project['folder'],*direct) if direct else None
         msgs,notes=self.build_context(project,cid,agent,text)
+        if programming:
+            program=programmer.Program(self,project['folder'])
+            msgs[0]['content']=msgs[0]['content'].replace(AGENT,devtools_local.INSTRUCTIONS,1)
         self.db.commit()
         for k in data:
             self.pending.pop(k,None)
         self.active=dict(cid=cid,pid=pid,model=model,agent=agent,messages=msgs,text='',steps=[],notes=notes,
                          root=project['folder'],rid=None,count=0,direct=direct,records={},thinking=self.prefs['thinking'])
-        if direct:
+        if programming:
+            self.active.update(program=program,query=text,records={'programmer':True})
+            self.inbox.put(('program',cid))
+        elif direct:
             self.inbox.put(('direct',cid,(*direct,prepared)))
         else:
             self.inbox.put(('load',cid,model))
@@ -303,6 +327,10 @@ class Orchard:
         a=self.active
         if not a:
             return
+        if a.get('program'):
+            a['program'].work.close()
+            if text is None and (meta.get('error') or meta.get('stopped')):
+                text='Código guardado. A instalação não foi concluída.' if a['records'].get('written') else 'O projeto ficou intacto.'
         text=(text if text is not None else a['text']).strip()
         if a['records'].get('sources') and meta.get('error'):
             text=''
@@ -328,6 +356,12 @@ class Orchard:
         a=self.active
         p=a.get('proposal')
         require(p and p['view']['token']==d.get('token'), 'Esta autorização expirou. Revê a proposta atual.')
+        if a.get('program'):
+            try:
+                a['program'].decide(d.get('accept') is True)
+            except Exception as exc:
+                self.finish(error=clean_error(exc))
+            return
         name=p['name']
         v=p['view']
         label=ops.ACTIONS[v.get('operation',name)]
@@ -425,6 +459,8 @@ class Orchard:
 
     def tool(self,r):
         a=self.active
+        if a.get('program'):
+            return a['program'].tool(r)
         a['count']+=1
         if a['count']>8:
             self.finish(error='O agente atingiu o limite de oito consultas. Indica o ficheiro que pretendes usar.')
@@ -433,7 +469,17 @@ class Orchard:
         name,args=r['name'],r['arguments']
         require(isinstance(args,dict),'Operação desconhecida.')
         if name in ops.PROPOSALS:
-            self.propose(name,args)
+            try:
+                self.propose(name,args)
+            except ValueError as exc:
+                # Alguns modelos acrescentam o título do projeto como se fosse uma pasta.
+                # O modelo tem de formular outra proposta, sujeita à revisão habitual.
+                if (name!=ops.WRITE or not str(exc).startswith('O ficheiro ou a pasta não existe')
+                        or a.get('pathRetry')):
+                    raise
+                a['pathRetry']=True
+                a['messages']+=ops.tool_messages(name,args,str(exc)+' A pasta do projeto já é a raiz. Para um ficheiro na raiz, indica só o nome do ficheiro sem prefixo. Tenta novamente com write_file.')
+                self.submit()
             return
         require(name in ('read_file','list_files'),'Operação desconhecida.')
         label={'read_file':'Ler','list_files':'Listar'}[name]+' '+str(args.get('path','.'))[:240]
@@ -476,7 +522,7 @@ class Orchard:
             self.status('A comparar os excertos das fontes…' if records.get('sources') else 'A preparar a resposta…')
         elif typ=='delta':
             a['text']+=r['text']
-            if not a['records'].get('sources'):
+            if not a.get('program') and not a['records'].get('sources'):
                 emit(event='delta',cid=a['cid'],text=r['text'])
         elif typ=='prefill':
             pct=round(100*r['done']/max(1,r['total']))
@@ -490,6 +536,8 @@ class Orchard:
         elif typ=='tool':
             self.tool(r)
         elif typ=='done':
+            if a.get('program'):
+                return a['program'].done()
             if a['records'].get('sources'):
                 a['text']=ops.checked_summary(a['text'],a['records']['sources'])
             if not a['text'].strip():
@@ -504,6 +552,22 @@ class Orchard:
             if d.get('newWindow') and self.active:
                 self.stop()
             return self.snapshot()
+        if op=='healthy':
+            versions.healthy(self.base)
+            return True
+        if op in ('restoreApp','restoreCode'):
+            require(not self.active,'Termina primeiro a tarefa em curso.')
+            message=versions.restore(self.base) if op=='restoreApp' else code_history.restore(self.base)
+            return dict(message=message,state=self.snapshot())
+        if op=='orchardProject':
+            require(not self.active,'Termina primeiro a tarefa em curso.')
+            folder=worktree.orchard_source()
+            require(folder,'Escolhe manualmente a pasta do código do Orchard.')
+            existing=self.rows('SELECT id FROM projects WHERE folder=? ORDER BY rowid LIMIT 1',folder)
+            if existing:
+                self.preferences(project=existing[0]['id'])
+                return self.snapshot()
+            return self.action(dict(action='project',name='Desenvolvimento Orchard',folder=folder,notes=''))
         if op=='turns':
             return self.turns(d['cid'])
         if op=='search':
@@ -655,6 +719,10 @@ class Orchard:
                             self.propose(*args[1])
                         elif op=='load' and self.active and self.active['cid']==args[0]:
                             self.start_model(args[1])
+                        elif op=='program' and self.active and self.active['cid']==args[0] and self.active.get('program'):
+                            self.active['program'].start()
+                        elif op=='dev' and self.active and self.active.get('program'):
+                            self.active['program'].completed(*args)
                         elif op=='engine':
                             self.engine(*args)
                     except Exception as e:
@@ -665,6 +733,8 @@ class Orchard:
                 job=self.active['job']
                 job['cancel'].set()
                 job['thread'].join(1.5)
+            if self.active and self.active.get('program'):
+                self.active['program'].work.close()
             self.release()
             self.db.close()
 

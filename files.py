@@ -27,7 +27,7 @@ MAX_READ = 8_000
 BACKUPS = Path.home() / "Library/Application Support/Orchard AI/Backups"
 TEXT = set("""
 txt text md markdown mdx rst csv tsv log org tex latex srt vtt
-json jsonl ndjson yaml yml toml ini xml svg html htm css scss less
+json jsonl ndjson plist yaml yml toml ini xml svg html htm css scss less
 js ts jsx tsx mjs cjs vue svelte py pyi rb php go rs java kt kts c cc cpp h hpp m mm
 swift sh bash zsh fish sql r lua pl scala dart cs fs f90 graphql conf cfg gradle
 """.split())

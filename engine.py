@@ -9,6 +9,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import devtools_local
 from model_catalog import BASE, PATHS, installed
 INPUT_LIMIT = 8192
 # A cache de atenção conserva o pedido e os tokens recentes da resposta.
@@ -43,7 +44,7 @@ TOOLS = [
          ["operation","path"], operation={"type":"string","enum":["mkdir","copy","move"]},path=PATH,
          destination={"type":"string","description":"Caminho relativo completo do destino. Omite para mkdir."}),
 ]
-NAMES = {t["function"]["name"] for t in TOOLS}
+NAMES = {t["function"]["name"] for t in TOOLS + devtools_local.TOOLS}
 
 
 class RequestError(Exception):
@@ -82,7 +83,7 @@ def prepare(messages):
     return result
 
 
-def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False):
+def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False, programmer=False):
     """Preserva as instruções, o pedido e os pares de ferramenta e resultado."""
     rows = prepare(messages)
     first = int(bool(rows and rows[0]["role"] == "system"))
@@ -93,7 +94,7 @@ def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False)
     def render(parts):
         return tokenizer.apply_chat_template(
             parts, add_generation_prompt=True, enable_thinking=thinking, tokenize=True,
-            tools=TOOLS if agent else None,
+            tools=devtools_local.TOOLS if programmer else TOOLS if agent else None,
         )
 
     tokens = render(rows)
@@ -133,7 +134,7 @@ def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False)
     return tokens, True
 
 
-def parse_call(raw):
+def parse_call(raw, programmer=False):
     """Aceita só uma chamada Qwen completa. Um ficheiro cortado nunca é proposto."""
     invalid = RequestError("A ação ficou incompleta. Tenta um pedido mais curto ou específico.")
     fn = re.fullmatch(r"\s*<function=([a-z_]+)>(.*?)</function>\s*", raw, re.S)
@@ -155,9 +156,12 @@ def parse_call(raw):
         if not re.fullmatch(r"[1-9][0-9]{0,8}", args["start_line"]):
             raise invalid
         args["start_line"] = int(args["start_line"])
-    schema = next(t["function"]["parameters"] for t in TOOLS if t["function"]["name"] == name)
+    specs = devtools_local.TOOLS if programmer else TOOLS
+    schema = next((t["function"]["parameters"] for t in specs if t["function"]["name"] == name), None)
+    if schema is None:
+        raise invalid
     if (args.keys() - schema["properties"].keys() or set(schema["required"]) - args.keys()
-            or any(not str(args[k]).strip() for k in schema["required"])):
+            or any(not str(args[k]).strip() for k in schema["required"] if k != "new")):
         raise invalid
     return {"name": name, "arguments": args}
 
@@ -306,7 +310,8 @@ class Engine:
         agent = request.get("agent") is True
         thinking = request.get("thinking") is True
         continuous = continuous_output(request["messages"])
-        tokens, trimmed = prompt_for(self.tokenizer, request["messages"], agent, thinking=thinking)
+        programmer = agent and request.get("programmer") is True
+        tokens, trimmed = prompt_for(self.tokenizer, request["messages"], agent, thinking=thinking, programmer=programmer)
         if trimmed:
             emit("notice", text="Usei apenas parte do histórico ou dos documentos para caber na memória.")
         suffix, cache = self.prefill(tokens, emit)
@@ -369,7 +374,7 @@ class Engine:
                 raise RequestError("Abre o modo de agente para trabalhar com ficheiros.")
             if not output.closed:
                 raise RequestError("A ação ficou incompleta. Tenta um pedido mais curto.")
-            emit("tool", **parse_call(output.call))
+            emit("tool", **parse_call(output.call, programmer))
             return
         if not output.visible:
             raise RequestError("O modelo não gerou uma resposta. Experimenta reformular o pedido.")

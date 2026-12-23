@@ -9,6 +9,7 @@
   <script defer src="markdown-it.min.js"></script>
   <script defer src="icons.js"></script>
   <script defer src="tools.js"></script>
+  <script defer src="programmer.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -42,6 +43,12 @@
     <div id="dock" class="column">
       <button id="down" data-a="down" class="icon" title="Fim da conversa" data-i="down" hidden></button>
       <div id="compose">
+        <div id="programBar" hidden>
+          <i data-i="folder"></i><span id="programFolder" class="ell"></span>
+          <span>· Cópia isolada</span><div class="fill"></div>
+          <button data-a="programModel" title="Selecionar Qwen3.5 9B para as próximas respostas">Usar 9B (recomendado) <i data-i="arrow"></i></button>
+          <button data-a="programCheck" title="Verificar o projeto atual sem pedir alterações ao modelo">Correr testes</button>
+        </div>
         <div id="attachments"></div>
         <div id="toolsNote" hidden></div>
         <textarea id="prompt" rows="1" maxlength="12000" spellcheck="true" aria-label="Mensagem" placeholder="Escreve uma mensagem ou arrasta um ficheiro…"></textarea>
@@ -62,6 +69,9 @@
         <button data-a="summary"><i data-i="doc"></i>Resumir documento</button>
         <button data-a="write"><i data-i="pen"></i>Escrever email</button>
         <button data-a="code"><i data-i="code"></i>Explorar código</button>
+        <button data-a="feature"><i data-i="code"></i>Nova funcionalidade</button>
+        <button data-a="fix"><i data-i="retry"></i>Corrigir um erro</button>
+        <button data-a="tests"><i data-i="check"></i>Criar testes</button>
       </div>
       <div id="hint"></div>
     </div>

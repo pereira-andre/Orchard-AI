@@ -74,13 +74,14 @@ function composer(){
   const d=draft()
   $('#attachments').innerHTML=d.docs.map((f,i)=>`<span class="file" title="${esc(f.name)}">${f.id?icon('doc',15):'<i class="spinner"></i>'}<span class="ell">${esc(f.name)}</span><button class="icon" title="Remover" data-a="remove" data-id="${i}">${icon('x',15)}</button></span>`).join('')
   $('#mode').classList.toggle('agent',agent)
-  $('#mode').innerHTML=icon(agent?'agent':'chat',16)+(agent?'Agente':'Conversa')+icon('chev',13)
+  $('#mode').innerHTML=icon(programmer?'code':agent?'agent':'chat',16)+(programmer?'Programador':agent?'Agente':'Conversa')+icon('chev',13)
   $('#hint').innerHTML=`<span class="local"></span>`+(agent?'Agente · Confirma cada alteração antes de gravar':'A correr neste Mac')
   toolState(d)
+  programmerState()
   const go=$('#send'), running=current()
   go.innerHTML=icon(running?'stop':'send',20)
   go.title=running?'Parar (Esc)':'Enviar (↵)'
-  go.disabled=sending||(!running&&(!!busy||!!mic||(!d.text.trim()&&(!!d.entry||!d.docs.length))||d.docs.some(f=>!f.id)))
+  go.disabled=sending||(!running&&(!!busy||!!mic||(!d.text.trim()&&(programmer||!!d.entry||!d.docs.length))||d.docs.some(f=>!f.id)))
   $('#mode').disabled=!!busy||sending
   if(busy&&!running)$('#hint').innerHTML='<button data-a="ongoing">Ver resposta em curso ↗</button>'
   $('#mic').classList.toggle('listening',mic?.state==='recording')
@@ -106,12 +107,12 @@ function turnHTML(t,index){
   if(!live){
     const voice=speaking===t.id
     if(t.text)actions+=tool('copy','copy','Copiar resposta')+tool('speak',voice?'stop':'audio',voice?'Parar leitura':'Ouvir resposta',voice?'playing':'')
-    if(index===turns.length-1&&!m.written&&!m.terminal&&!busy)actions+=tool('retry','retry','Gerar de novo')
+    if(index===turns.length-1&&!m.written&&!m.installed&&!m.terminal&&!busy)actions+=tool('retry','retry','Gerar de novo')
     if(t.text&&state.prefs.webhook)actions+=tool('automate','n8n','Enviar para o n8n')
     const thought=m.thoughtSeconds==null?'':' · Raciocinou '+(m.thoughtSeconds<1?'menos de 1':Math.round(m.thoughtSeconds))+' s'
     actions+=`<span class="metrics" title="${Number(m.tokens||0)} tokens">${esc(modelLabel(m.model))}${thought}${m.tps?' · '+Number(m.tps).toLocaleString('pt-PT')+' tokens/s':''}</span>`
   }
-  return `<article class="assistant" data-turn="${esc(t.id)}" ${live?'id="live"':''}><img class="avatar" alt="Orchard AI" src="mark.svg"><div>${steps}${commandView(m.terminal,live)}<div class="markdown">${renderMarkdown(t.text)}</div>${live&&!t.text?`<div class="progress">${esc(t.status)}</div>`:''}${live&&busy.proposal?'<button data-a="review" class="secondary">Rever pedido</button>':''}${m.stopped?'<div class="notice">Resposta interrompida.</div>':''}${m.error?`<div class="error">${esc(m.error)}</div>`:''}${(m.notes||[]).map(n=>`<div class="notice">${esc(n)}</div>`).join('')}${sourcesView(m)}<div class="actions">${actions}</div></div></article>`
+  return `<article class="assistant" data-turn="${esc(t.id)}" ${live?'id="live"':''}><img class="avatar" alt="Orchard AI" src="mark.svg"><div>${steps}${commandView(m.terminal,live)}<div class="markdown">${renderMarkdown(t.text)}</div>${live&&!t.text?`<div class="progress">${esc(t.status)}</div>`:''}${live&&busy.proposal?'<button data-a="review" class="secondary">Rever pedido</button>':''}${m.stopped?'<div class="notice">Resposta interrompida.</div>':''}${m.error?`<div class="error">${esc(m.error)}</div>`:''}${(m.notes||[]).map(n=>`<div class="notice">${esc(n)}</div>`).join('')}${programReport(m)}${sourcesView(m)}<div class="actions">${actions}</div></div></article>`
 }
 function goEnd(){
   scrolling=true
@@ -163,7 +164,9 @@ async function openChat(id=null,folder=pid){
   if(sequence!==gener)return
   if(dest!==pid){agent=false;pid=dest;perform(()=>prefs({project:pid}))}
   cid=id;turns=data
-  agent=!!(current()&&busy.meta.agent&&project().folder)
+  programmer=!!(project().folder&&(current()?busy.meta.programmer:turns.at(-1)?.meta.programmer))
+  agent=programmer||!!(current()&&busy.meta.agent&&project().folder)
+  if(programmer)draft().entry=''
   render(true);box.focus()
   if(current()&&busy.proposal)review()
 }
@@ -189,19 +192,21 @@ async function attach(paths){
 async function send(retry=false,operation=''){
   if(busy||sending||mic)return
   const d=draft()
-  if(!operation&&!retry&&(!d.text.trim()&&(d.entry||!d.docs.length)||d.docs.some(v=>!v.id)))return
+  if(!operation&&!retry&&(!d.text.trim()&&(programmer||d.entry||!d.docs.length)||d.docs.some(v=>!v.id)))return
+  const programming=!operation&&(retry?!!turns.at(-1)?.meta.programmer:programmer)
+  if(programming&&!project().folder)return projectDialog(pid,'programmer')
   if(!project().folder&&!operation&&!retry&&(d.entry===RUN||(!d.entry&&/^\/(terminal|cmd|lixo|pasta|mover|copiar)\s/i.test(d.text.trim()))))return projectDialog(pid,'folder')
   const model=state.prefs.model, old=cid||'new'+pid
   sending=true
   box.disabled=true
   try{
-    const res=await rpc('send',{model,cid,pid,text:operation||d.text,entry:operation?'':(d.entry||''),docs:retry||operation?[]:d.docs.map(f=>f.id),agent,retry})
+    const res=await rpc('send',{model,cid,pid,text:operation||d.text,entry:operation||programming?'':(d.entry||''),docs:retry||operation?[]:d.docs.map(f=>f.id),agent:agent||programming,programmer:programming,retry})
     if(!retry){
       drafts.delete(old)
       if(operation)drafts.set(res.cid,d)
     }
     state=res.state;cid=res.cid;turns=res.turns
-    busy={cid,live:true,text:'',status:'A iniciar…',meta:{model,agent,steps:[]}}
+    busy={cid,live:true,text:'',status:'A iniciar…',meta:{model,agent:agent||programming,programmer:programming,steps:[]}}
   }finally{sending=false;box.disabled=false;render(true);box.focus()}
 }
 async function stop(){
@@ -252,12 +257,13 @@ function receiveEvent(e){
       busy.text=''
       busy.proposal=e.proposal
       busy.status='A aguardar a tua confirmação'
-      if(current()&&!modal.open)review()
+      if(current()&&(!modal.open||modal.dataset.kind==='review'))review()
       break
     case 'end':
       if(current())turns.push(e.turn)
       if(modal.open&&modal.dataset.kind==='review')modal.close()
       state.loaded=e.turn.meta.stopped?null:busy.meta.model
+      if(busy.meta.programmer)perform(refreshRecovery)
       busy=null;render()
       return
   }
@@ -315,8 +321,8 @@ function projectDialog(id,activate=false){
       const res=await rpc('project',{pid:id||null,name:$('#pname').value,notes:$('#notes').value,folder})
       state=res;modal.close()
       if(res.prefs.project!==pid)await openChat(null,res.prefs.project)
-      if(!folder)agent=false
-      if(activate===true)agent=true
+      if(!folder)agent=programmer=false
+      if(activate===true||activate==='programmer')return selectMode(activate==='programmer'?'programmer':'agent')
       render();box.focus()
       if(activate==='terminal')chooseEntry(RUN)
       if(activate==='files')fileDialog()
@@ -337,6 +343,7 @@ function settings(){
     <small>Apenas o caminho do fluxo na porta 5678. Cada envio requer confirmação. Deixa vazio para desativar.</small>
     <label>Dados e memória</label>
     <small>O histórico e o texto dos anexos ficam em ~/Library/Application Support/Orchard AI. O modelo é libertado após 5 minutos de inatividade.</small>
+    ${recoverySettings()}
     ${bar('submit','Guardar',false,'<button data-a="unload" class="secondary" '+(busy?'disabled':'')+'>Libertar memória</button><div class="fill"></div>')}`,
     async()=>{
       const fields={theme:$('#theme').value,webhook:$('#hook').value,instructions:$('#instructions').value}
@@ -364,12 +371,16 @@ function review(){
 }
 async function decide(accept){
   if(!busy?.proposal||busy.deciding)return
-  const turn=busy
+  const turn=busy,proposal=turn.proposal
   turn.deciding=true
   try{
-    await rpc('decide',{cid:turn.cid,token:turn.proposal.token,accept})
-    if(modal.open&&modal.dataset.kind==='review')modal.close()
-    if(busy===turn)turn.proposal=null
+    await rpc('decide',{cid:turn.cid,token:proposal.token,accept})
+    // O serviço pode já ter enviado a proposta de instalação, com outro token.
+    if(busy===turn&&turn.proposal===proposal){
+      if(modal.open&&modal.dataset.kind==='review')modal.close()
+      turn.proposal=null
+      if(current())messages()
+    }
   }finally{turn.deciding=false}
 }
 async function toggleMic(){
@@ -406,7 +417,7 @@ function suggest(text){
 }
 async function action(a,id,el){
   if(!state)return
-  if(mic&&['new','settings','search','addProject','editProject','chatMenu','project'].includes(a))throw Error('Termina primeiro o ditado.')
+  if(mic&&['new','settings','search','addProject','editProject','chatMenu','project','orchardProject','programMode'].includes(a))throw Error('Termina primeiro o ditado.')
   const findTurn=()=>turns.find(t=>t.id===id)
   const button=async(fn)=>{
     el.disabled=true
@@ -463,13 +474,23 @@ async function action(a,id,el){
       },true);break
     case 'model':
       menu(el,state.models.map(m=>['chooseModel','cpu',esc(modelLabel(m)),m,esc(modelDetail(m)),state.prefs.model===m]));break
-    case 'chooseModel':await prefs({model:id});box.focus();break
+    case 'chooseModel':await prefs({model:id});composer();box.focus();break
+    case 'programCheck':
+      if(!programmer||busy||sending||draft().text.trim()||draft().docs.length)return
+      draft().text=project().folder===state.orchardSource?'/compilar':'/testar'
+      return send()
+    case 'programModel':return button(async()=>{await prefs({model:'9'});composer();box.focus()})
     case 'thinking':
       await prefs({thinking:!state.prefs.thinking})
       composer();box.focus();break
-    case 'mode':
-      menu(el,[['chatMode','chat','Conversa','','Usar mensagens e anexos',!agent],['agentMode','agent','Agente','',project().folder?'Ficheiros, terminal e pesquisa com autorização':'Associar uma pasta para começar',agent],['files','folder','Organizar ficheiros','','Criar pasta, copiar, mover ou pôr no Lixo']],true);break
-    case 'chatMode':agent=false;draft().entry='';composer();box.focus();break
+    case 'mode':return modeMenu(el)
+    case 'chatMode':return selectMode('chat')
+    case 'agentMode':return selectMode('agent')
+    case 'programMode':return selectMode('programmer')
+    case 'orchardProject':return chooseOrchard()
+    case 'restoreCode':
+    case 'restoreApp':return confirmRecovery(a)
+    case 'recover':return button(()=>restoreVersion(id))
     case 'web':return chooseEntry(WEB)
     case 'terminal':return chooseEntry(RUN)
     case 'files':return fileDialog()
@@ -481,11 +502,6 @@ async function action(a,id,el){
       if(src)await rpc('openSource',{url:src.url})
       break
     }
-    case 'agentMode':
-      draft().entry=''
-      if(!project().folder)projectDialog(pid,true)
-      else{agent=true;composer();box.focus()}
-      break
     case 'attach':return attach(await rpc('pickFiles'))
     case 'remove':{
       const f=draft().docs.splice(Number(id),1)[0];composer()
@@ -498,6 +514,9 @@ async function action(a,id,el){
       break
     case 'write':suggest('Ajuda-me a escrever um email sobre ');break
     case 'code':suggest('Explica como funciona este código e sugere melhorias.\n');break
+    case 'feature':suggest('Implementa esta funcionalidade e acrescenta testes para o novo comportamento.\n');break
+    case 'fix':suggest('Investiga e corrige o erro que ocorre quando ');break
+    case 'tests':suggest('Adiciona testes que cubram os casos normais e os limites de ');break
     case 'mic':return toggleMic()
     case 'send':if(current())return stop();return send()
     case 'retry':return send(true)
@@ -556,7 +575,7 @@ document.onmousedown=e=>{
 document.onclick=e=>{
   const el=e.target.closest('button[data-a]')
   if(!el||el.disabled)return
-  if(['approve','visit'].includes(el.dataset.a)&&!e.isTrusted&&!window.webkit.messageHandlers.test)return
+  if(['approve','visit','recover'].includes(el.dataset.a)&&!e.isTrusted&&!window.webkit.messageHandlers.test)return
   if(popup.contains(el))hidePopup()
   perform(()=>action(el.dataset.a,el.dataset.id,el))
 }
@@ -568,6 +587,7 @@ perform(async()=>{
   pid=state.prefs.project
   applyTheme()
   render(true);box.focus()
+  await rpc('healthy')
   if(!state.models.length)showToast('Não encontrei os modelos locais. Verifica a pasta dos modelos Qwen.')
 })
 

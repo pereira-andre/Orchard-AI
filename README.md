@@ -1,13 +1,24 @@
-# Orchard AI 1.3
+# Orchard AI 1.4
 
-Geração contínua, janela de atenção com os 16 384 tokens mais recentes e deteção de repetições prolongadas.
+Edição de vários ficheiros numa cópia isolada, testes locais, duas tentativas de correção, compilação e aprovação separada para instalar. Inclui recuperação do código e da aplicação.
 
 Mac com Apple Silicon e macOS 26 ou posterior. É necessária a instalação local de Python, MLX e modelos Qwen. Os pacotes não incluem os pesos dos modelos, as conversas ou os dados pessoais.
+
+[Guia de utilização](Começar.md) · [Prompt editável do Programador](Resultados/Prompt-SDD-Orchard.txt) · [Todas as releases](https://github.com/pereira-andre/Orchard-AI/releases)
+
+### Desenvolver o próprio Orchard
+
+Escolhe **Conversa → Desenvolver o Orchard AI**. Se a pasta do código estiver noutro local, associa a pasta manualmente e seleciona **Programador**. Podes guardar as instruções do prompt nas definições desse projeto e escrever apenas o que queres mudar.
+
+**Testar e compilar** verifica o código atual sem pedir alterações ao modelo. Para uma mudança proposta pelo modelo revê os testes e as diferenças antes de aplicar. A instalação tem uma confirmação própria. Depois de instalar a partir do Programador, fecha e reabre a app em três minutos para confirmar o arranque.
+
+**Definições → Recuperação do Programador** permite repor o código e a app separadamente. Se a app não abrir, fecha-a e usa `~/Library/Application Support/Orchard AI/Repor Orchard.command`, quando disponível.
 
 ## Versões disponíveis
 
 | Release | Destaque | Pacote para Mac |
 |---|---|---|
+| [1.4](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.4) | Modo Programador | [Orchard-AI-1.4.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.4/Orchard-AI-1.4.zip) |
 | [1.3](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.3) | Respostas longas | [Orchard-AI-1.3.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.3/Orchard-AI-1.3.zip) |
 | [1.2](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.2) | Quatro modelos locais | [Orchard-AI-1.2.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.2/Orchard-AI-1.2.zip) |
 | [1.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.1) | Raciocínio e ferramentas | [Orchard-AI-1.1.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.1/Orchard-AI-1.1.zip) |
@@ -24,6 +35,12 @@ As aplicações têm assinatura local. Se o macOS impedir a abertura de um pacot
 
 ## Código desta versão
 
-Inclui o código e os testes arquivados antes da atualização. O pacote foi recuperado da versão 1.3 instalada neste Mac. A recompilação produziu os mesmos ficheiros.
+Inclui o código e os testes da versão 1.4. O pacote foi instalado e o arranque confirmado no Mac. A recompilação produziu os mesmos ficheiros.
 
 Com as ferramentas de compilação do Xcode instaladas, executa `./build.sh` na raiz do projeto. A aplicação compilada fica em `build/Orchard AI.app`.
+
+## Manter o histórico
+
+O arquivo local de releases deste Mac fica em `Resultados/Releases/`. As pastas de compilação, os ZIPs e os registos de execução ficam fora do controlo de versões.
+
+Para publicar uma fase nova, confirma primeiro a versão e o número da compilação em `Info.plist`. Testa a aplicação, revê as alterações, cria um commit e uma etiqueta nova. Publica o ZIP da app e as somas de verificação numa release com a mesma etiqueta. Preserva as etiquetas anteriores para permitir a recuperação.

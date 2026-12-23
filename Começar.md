@@ -1,6 +1,10 @@
-# Orchard AI 1.3
+# Orchard AI 1.4
 
 Abre **Orchard AI** no Spotlight ou em `~/Applications/Orchard AI.app`. O primeiro pedido carrega o Qwen. Podes começar por escrever «Ajuda-me a preparar um jantar para seis pessoas. Faz primeiro duas perguntas sobre as preferências do grupo.»
+
+### Passar da versão 1.3 para a 1.4
+
+Se ainda tens a versão 1.3, fecha o Orchard com **⌘Q**. Abre [Instalar Orchard AI 1.4.command](Resultados/Instalar%20Orchard%20AI%201.4.command) na pasta Resultados. Mantém o ZIP da 1.4 na mesma pasta. Escreve `INSTALAR` e carrega em Enter para confirmar. O instalador verifica o pacote, guarda a 1.3 e abre a nova versão. Se o arranque ficar por confirmar durante 90 segundos, repõe a app anterior. A partir da 1.4 usa o próprio [Programador](#programador-offline).
 
 ## Escolher um modelo
 
@@ -55,6 +59,36 @@ O modelo recebe as mensagens recentes da conversa, instruções pessoais e de pr
 3. Experimenta «Lê notas.txt e prepara um resumo em resumo.md». Confere o caminho e o conteúdo da proposta. Só **Criar ficheiro** ou **Aplicar alteração** grava a mudança. **Recusar** mantém o original. A edição com pré-visualização funciona para texto e código, um ficheiro de cada vez.
 4. Cada escrita deve caber em 256 KiB e usar uma pasta existente. Os originais substituídos ficam em `~/Library/Application Support/Orchard AI/Backups`. Para recuperar uma versão, abre essa pasta no Finder com **⌘⇧G**, identifica o original pelo nome e data e copia-o para o projeto. As cópias são independentes da conversa.
 
+## Programador offline
+
+Para melhorar a própria app, escolhe **Conversa → Desenvolver o Orchard AI**. O atalho seleciona ou cria um projeto ligado ao código em `~/Documents/ChatGPT/PC/Orchard-AI`. Se já estiveres nessa pasta ou a tiveres mudado de sítio, usa **Conversa → Programador** no projeto correspondente. Para outro projeto, escolhe a pasta desse código. Usa a pasta que contém os ficheiros de código, como `service.py` e `Mac.swift`.
+
+Escolhe **Qwen3.5 9B** para começar. O modelo interpreta o pedido e escreve as alterações. O Orchard procura trechos no projeto, testa o resultado e controla as autorizações. Para acrescentar uma ferramenta nova, descreve o que deve fazer, os dados a que pode aceder e como testar o resultado. O modelo pode enganar-se. Faz pedidos pequenos e revê as diferenças, incluindo alterações aos testes e às permissões.
+
+> Em ui/index.html, acrescenta uma dica ao botão Raciocínio a dizer que o processamento é local. Mantém o texto visível do botão e verifica a compilação.
+
+1. Em **Autorizar esta tarefa**, revê a pasta e as verificações. Os testes e a compilação podem executar código do projeto numa cópia temporária com rede bloqueada. Usa apenas projetos de confiança.
+2. O Programador cria um índice dos ficheiros elegíveis e procura trechos conforme precisa. Se uma verificação falhar, pode tentar corrigir o código duas vezes. **Esc** ou o botão de paragem interrompe o trabalho em curso. Antes da gravação, os originais mantêm-se intactos.
+3. Abre os resultados e as diferenças de cada ficheiro. **Aplicar ao projeto** grava o conjunto e cria cópias de segurança. Uma mudança no projeto durante a revisão invalida a proposta. **Recusar** descarta a cópia.
+4. No próprio Orchard, a compilação exige testes, assinatura local, verificação do arranque do serviço e comparação dos recursos. A segunda decisão **Instalar aplicação** substitui `~/Applications/Orchard AI.app`. A versão instalada corre com o acesso normal da app. Se preferires **Manter a versão atual**, o código já gravado fica no projeto.
+5. Depois de instalar, sai com **⌘Q** e volta a abrir pelo Spotlight nos três minutos seguintes. Se a nova janela não confirmar o arranque nesse prazo, o supervisor repõe a app anterior. A confirmação de arranque não verifica todas as funcionalidades. Evita reiniciar o Mac durante a troca porque isso interrompe o supervisor.
+
+Com a caixa de mensagem vazia, **Testar e compilar** ou `/compilar` verifica o código do Orchard tal como está e oferece a instalação. Para apenas verificar, envia `/testar`. Noutros projetos, **Correr testes** procura testes Python com unittest e testes Node.js com node --test. Os dois atalhos funcionam sem pedir ao modelo que edite. Se falharem, podes pedir na mensagem seguinte «Corrige a causa do último erro sem alterar o teste». A app não descarrega dependências. Guarda no Mac o Python MLX, os modelos e as ferramentas de compilação.
+
+### Como recuperar
+
+- Em **Definições → Recuperação do Programador → Repor código**, confirma a pasta e os ficheiros. Cada reposição desfaz a última gravação do Programador, incluindo a remoção dos ficheiros criados nessa tarefa. O Orchard recusa a reposição se detetar edições posteriores incompatíveis. Mantém até dez registos em `~/Library/Application Support/Orchard AI/CodeHistory`, além das cópias individuais em `Backups`.
+- **Repor aplicação** recupera a versão instalada anterior e mantém o código do projeto. Sai com **⌘Q** e reabre. A reposição do código e a da aplicação são independentes.
+- Se a app não abrir, fecha-a e usa **⌘⇧G** no Finder para ir a `~/Library/Application Support/Orchard AI`. Abre **Repor Orchard.command**, confirma a versão e escreve `REPOR` no Terminal. Este recurso fica disponível depois da primeira instalação com cópia de recuperação.
+
+### Âmbito dos testes
+
+O Programador trabalha com texto UTF-8 em pastas existentes e pode consultar recursos gráficos para a compilação. Exclui caminhos ocultos, ligações, ficheiros com indícios de credenciais, pastas de dependências como `node_modules` e `vendor` e pastas de resultados e compilação. Projetos muito grandes podem exigir uma subpasta. O índice admite 5000 ficheiros e 64 MiB. Entram textos até 2 MiB e recursos até 8 MiB. O modelo recebe o índice por relevância e excertos dentro do seu limite de contexto.
+
+Uma tarefa admite até 12 ficheiros, 24 edições e 48 chamadas a ferramentas. Cada ficheiro editado admite 256 KiB e o conjunto editado até 512 KiB. Os validadores cobrem a sintaxe de Python, JSON, plist, JS, TS, Swift e shell conforme as ferramentas instaladas. Para outros formatos, o relatório indica quando houve apenas leitura UTF-8. O Orchard executa uma seleção dos seus testes compatível com o isolamento. A validação não substitui experimentar a nova funcionalidade na janela.
+
+O relatório da tarefa e a saída limitada dos testes ficam guardados no histórico local. Não há pesquisa web nem comandos de terminal livres no modo Programador. Os modelos, ferramentas e testes locais não exigem subscrição do ChatGPT.
+
 ## Internet
 
 Carrega no globo **Internet**, escreve uma pergunta ou termos de pesquisa e envia. Também podes usar `/web Torre de Belém`. Na janela **Autorizar pesquisa na Internet?** confere os termos e os motores que os podem receber. Só **Pesquisar uma vez** inicia a consulta. O botão **Recusar** cancela. Para escolher outros termos, recusa e envia uma nova pergunta.
@@ -102,6 +136,8 @@ Para outros fluxos locais usa o caminho de um webhook POST em `127.0.0.1:5678`. 
 ## Código e testes
 
 `./build.sh` compila e assina localmente `build/Orchard AI.app`. A instalação na pasta Aplicações é uma cópia independente. O modo de testes é criado com `ORCHARD_DEBUG=1 ./build.sh`. Corre `bash tests/window.sh flow` e `bash tests/window.sh reject` nessa compilação para validar a interface com dados temporários.
+
+Para validar as confirmações do Programador na janela usa `bash tests/window.sh programmer`. Para testar a edição de vários ficheiros com um modelo real define `ORCHARD_PROGRAMMER_MODEL=9` nos testes Python.
 
 O cenário adicional `bash tests/window.sh internet` faz uma pesquisa de teste sobre a Torre de Belém, executa comandos numa pasta descartável e recusa um pedido de Lixo. O cenário `bash tests/window.sh thinking` testa o raciocínio, a resposta e a interrupção.
 

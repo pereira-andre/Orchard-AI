@@ -1,7 +1,7 @@
 
 const WEB='web_search', RUN='run_command'
 function chooseEntry(kind){
-  if(busy||sending)return
+  if(busy||sending||programmer)return
   let d=draft()
   const next=kind===d.entry?'':kind
   if(next===RUN&&!project().folder)return projectDialog(pid,'terminal')
@@ -39,7 +39,11 @@ function sourcesView(m){
     return `<div class="source"><button class="visit" title="${esc(row.url)}" data-a="visit" data-id="${i}"><span class="idx">${i+1}</span><span class="ell">${esc(row.title)}</span><small>${esc(site)}</small>${icon('external',14)}</button><details><summary title="Ver excerto">${icon('chev',14)}</summary><div>${esc(row.snippet)}</div></details></div>`
   }).join('')}</div>`
 }
+function diffLines(text){
+  return esc(text).split('\n').map(l=>`<b class="${l.startsWith('+')?'add':l.startsWith('-')?'del':''}">${l||' '}</b>`).join('')
+}
 function reviewAction(p){
+  if(p.kind?.startsWith('program_'))return programReview(p)
   let title,body,label,warning=''
   const item=(k,v)=>`<span class="fieldname">${esc(k)}</span><div class="value">${esc(v)}</div>`
   if(p.kind===WEB){
@@ -61,7 +65,7 @@ function reviewAction(p){
     if(op!=='mkdir')body+=item('Tamanho',Number(p.size).toLocaleString('pt-PT')+' bytes')
     warning=op==='trash'?'O ficheiro será movido para o Lixo do Mac. Podes recuperá-lo no Finder enquanto estiver no Lixo.':'A operação será cancelada se o destino já existir.'
   }else{
-    const diff=esc(p.diff).split('\n').map(l=>`<b class="${l.startsWith('+')?'add':l.startsWith('-')?'del':''}">${l||' '}</b>`).join('')
+    const diff=diffLines(p.diff)
     title=p.exists?'Rever alteração':'Criar ficheiro'
     label=p.exists?'Aplicar alteração':'Criar ficheiro'
     body=`<p><b>${esc(p.path)}</b><small>${esc(project().folder)}</small></p><pre class="review">${p.exists?diff:esc(p.content)}</pre>`

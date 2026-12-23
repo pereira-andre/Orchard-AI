@@ -139,10 +139,10 @@ def _stop_group(proc):
     proc.wait()
 
 
-def _capture(proc, cancel, on_output):
+def _capture(proc, cancel, on_output, timeout=None):
     clean = TerminalText()
     blocks = []
-    limit = time.monotonic() + TIME_LIMIT
+    limit = time.monotonic() + (TIME_LIMIT if timeout is None else timeout)
     remaining = OUTPUT_LIMIT
     total = 0
     timedout = cancelled = truncated = False
@@ -204,10 +204,16 @@ def _capture(proc, cancel, on_output):
                 cancelled=cancelled, truncated=truncated)
 
 
-def run_command(proposal: dict, cancel, on_output=None) -> dict:
+def run_command(proposal: dict, cancel, on_output=None, *, timeout=None, write_scope="project") -> dict:
     """Só recebe a proposta do serviço, depois da aprovação da pessoa."""
     if not isinstance(proposal, dict):
         raise ValueError(CHANGED)
+    if timeout is not None and (not isinstance(timeout, int) or not 1 <= timeout <= 240):
+        raise ValueError("Tempo limite inválido.")
+    # O Programador pode reduzir o âmbito de escrita. Isto nunca alarga o perfil
+    # normal nem usa valores escolhidos pelo modelo como expressões do perfil.
+    if write_scope not in ("project", "readonly", "build"):
+        raise ValueError("Âmbito de escrita inválido.")
     if cancel.is_set():
         return dict(output="", code=-1, timeout=False, cancelled=True, truncated=False)
     with tempfile.TemporaryDirectory(prefix="orchard-shell-") as temp:
@@ -220,15 +226,22 @@ def run_command(proposal: dict, cancel, on_output=None) -> dict:
         approved = prepare_command(proposal.get("cwd"), proposal.get("command"))
         if approved != proposal:
             raise ValueError(CHANGED)
-        args = [SANDBOX, "-D", "PROJECT="+approved["cwd"], "-D", "TMP="+scratch,
-                "-p", PROFILE, SHELL, "-f", "-c", approved["command"]]
+        args = [SANDBOX, "-D", "PROJECT="+approved["cwd"], "-D", "TMP="+scratch]
+        profile = PROFILE
+        if write_scope == "readonly":
+            profile += '(deny file-write* (subpath (param "PROJECT")))'
+        if write_scope == "build":
+            args.extend(["-D", "BUILD="+approved["cwd"]+"/build"])
+            profile += ('(deny file-write* (require-all (subpath (param "PROJECT")) '
+                        '(require-not (subpath (param "BUILD")))))')
+        args.extend(["-p", profile, SHELL, "-f", "-c", approved["command"]])
         if cancel.is_set():
             return dict(output="", code=-1, timeout=False, cancelled=True, truncated=False)
         proc = subprocess.Popen(args, cwd=approved["cwd"], env=env, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0,
                                 close_fds=True, start_new_session=True)
         try:
-            return _capture(proc, cancel, on_output)
+            return _capture(proc, cancel, on_output, timeout)
         except BaseException:
             _stop_group(proc)
             raise
