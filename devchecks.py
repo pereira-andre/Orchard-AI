@@ -82,7 +82,8 @@ test_files.Files.test_private_paths = skip(test_files.Files.test_private_paths)
 test_recycle.Manage.test_private_or_outside = skip(test_recycle.Manage.test_private_or_outside)
 suite = unittest.defaultTestLoader.loadTestsFromNames([
     'test_engine', 'test_files', 'test_recycle', 'test_websearch',
-    'test_continuous', 'test_sdd', 'test_automation.TestN8n.test_destinations'
+    'test_continuous', 'test_sdd', 'test_art_engine', 'test_formats', 'test_generation',
+    'test_library', 'test_media', 'test_automation.TestN8n.test_destinations'
 ] + sys.argv[1:])
 result = unittest.TextTestRunner().run(suite)
 sys.exit(0 if result.wasSuccessful() and result.testsRun > len(result.skipped) else 1)
@@ -121,7 +122,8 @@ def _extra_tests(changed):
             yield "test_devchecks.DevChecks." + case
     # Já incluídos acima ou dependentes de rede, MLX ou outra sandbox.
     known = {"engine", "files", "recycle", "websearch", "continuous", "automation",
-              "service", "actions", "shelltool", "versions", "devchecks", "programmer", "sdd"}
+              "service", "actions", "shelltool", "versions", "devchecks", "programmer", "sdd",
+              "art_engine", "formats", "generation", "library", "media"}
     for path in sorted(paths):
         test = Path(path)
         if (test.parent in (Path("."), Path("tests")) and test.suffix == ".py"

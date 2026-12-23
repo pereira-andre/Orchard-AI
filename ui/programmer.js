@@ -6,11 +6,8 @@ function modeMenu(el){
   const items=[
     ['chatMode','chat','Conversa','','Usar mensagens e anexos',!agent],
     ['agentMode','agent','Agente','',folder?'Ficheiros, terminal e pesquisa com autorização':'Associar uma pasta para começar',agent&&!programmer],
-    ['programMode','code','Programador','',folder?'Editar e testar numa cópia isolada':'Editar e testar código numa pasta',programmer],
-    ['files','folder','Organizar ficheiros','','Criar pasta, copiar, mover ou pôr no Lixo']
+    ['programMode','code','Programador','',folder?'Editar e testar numa cópia isolada':'Editar e testar código numa pasta',programmer]
   ]
-  if(state.orchardSource&&folder!==state.orchardSource)
-    items.push(['orchardProject','code','Desenvolver o Orchard AI','','Abrir o código no Programador'])
   menu(el,items,true)
 }
 

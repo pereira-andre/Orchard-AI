@@ -3,6 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 tmp="$(mktemp -d "$PWD/build-test/scenario.XXXXXX")"
 mkdir -p "$tmp/project"
+if [[ "${1:-}" == studio ]]; then /usr/bin/sips -s format png Orchard.icns --out "$tmp/project/pomar.png" >/dev/null; fi
 echo 'O ingrediente especial do bolo é o cardamomo.' > "$tmp/project/receita.txt"
 python3 - "$tmp" "${1:-}" <<'PY'
 from pathlib import Path

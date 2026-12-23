@@ -42,6 +42,7 @@ function dropDraft(key){
 }
 function applyTheme(){
   const theme=state.prefs.theme
+  document.documentElement.dataset.size=state.prefs.fontSize||'normal'
   document.documentElement.dataset.theme=theme==='system'?(dark.matches?'dark':'light'):theme
 }
 dark.onchange=()=>state&&applyTheme()
@@ -54,10 +55,10 @@ function navigation(){
   const p=project(), c=chat()
   document.body.classList.toggle('collapsed',!state.prefs.sidebar)
   $('#projects').innerHTML=state.projects.map(row=>`<div class="row ${row.id===pid?'active':''}"><button data-a="project" data-id="${row.id}" title="${esc(row.folder||row.name)}">${icon('folder',17)}<span class="ell">${esc(row.name)}</span></button><button data-a="editProject" data-id="${row.id}" title="Editar projeto" class="icon">${icon('more',16)}</button></div>`).join('')
-  const entries=state.chats.filter(c=>c.pid===pid)
-  $('#chats').innerHTML=entries.map(row=>`<div class="row ${row.id===cid?'active':''}"><button data-a="chat" data-id="${row.id}" title="${esc(row.title)}">${busy?.cid===row.id?'<i class="spinner"></i>':''}<span class="ell">${esc(row.title)}</span></button><button data-a="chatMenu" data-id="${row.id}" title="Opções da conversa" class="icon">${icon('more',16)}</button></div>`).join('')||'<div class="placeholder">As conversas deste projeto ficam guardadas aqui.</div>'
+  const entries=state.chats.filter(c=>c.pid===pid&&!c.archived)
+  $('#chats').innerHTML=entries.map(row=>`<div class="row ${row.id===cid?'active':''}"><button data-a="chat" data-id="${row.id}" title="${esc(row.title)}">${busy?.cid===row.id?'<i class="spinner"></i>':row.pinned?icon('pin',13):''}<span class="ell">${esc(row.title)}</span></button><button data-a="chatMenu" data-id="${row.id}" title="Opções da conversa" class="icon">${icon('more',16)}</button></div>`).join('')||'<div class="placeholder">As conversas deste projeto ficam guardadas aqui.</div>'
   $('#crumb').innerHTML=icon('folder',16)+`<span class="ell">${esc(p.name)}</span>`
-  $('#chatTitle').textContent=c?.title||'Nova conversa'
+  $('#chatTitle').textContent=(c?.archived?'Arquivo · ':'')+(c?.title||'Nova conversa')
   $('#chatMenu').hidden=!c
   const model=$('#model'), id=state.prefs.model
   const label=state.models.length?modelLabel(id):'Sem modelos'
@@ -72,12 +73,17 @@ function fit(){
 }
 function composer(){
   const d=draft()
-  $('#attachments').innerHTML=d.docs.map((f,i)=>`<span class="file" title="${esc(f.name)}">${f.id?icon('doc',15):'<i class="spinner"></i>'}<span class="ell">${esc(f.name)}</span><button class="icon" title="Remover" data-a="remove" data-id="${i}">${icon('x',15)}</button></span>`).join('')
+  $('#attachments').innerHTML=d.docs.map((f,i)=>`<span class="file" title="${esc(f.name)}">${f.thumb?thumbnail(f.thumb):f.id?icon('doc',15):'<i class="spinner"></i>'}<span class="ell">${esc(f.name)}</span><button class="icon" title="Remover" data-a="remove" data-id="${i}">${icon('x',15)}</button></span>`).join('')
   $('#mode').classList.toggle('agent',agent)
   $('#mode').innerHTML=icon(programmer?'code':agent?'agent':'chat',16)+(programmer?'Programador':agent?'Agente':'Conversa')+icon('chev',13)
   $('#hint').innerHTML=`<span class="local"></span>`+(agent?'Agente · Confirma cada alteração antes de gravar':'A correr neste Mac')
   toolState(d)
   programmerState()
+  if(!d.entry&&d.docs.some(f=>f.thumb)){
+    const vision=['4','9'].includes(state.prefs.model)
+    $('#toolsNote').textContent=vision?'Imagens e texto · Análise local':'Este modelo usa apenas o texto reconhecido. Escolhe o 4B ou 9B original para ver as imagens.'
+    $('#toolsNote').hidden=false
+  }
   const go=$('#send'), running=current()
   go.innerHTML=icon(running?'stop':'send',20)
   go.title=running?'Parar (Esc)':'Enviar (↵)'
@@ -98,7 +104,7 @@ function renderMarkdown(text){
 function turnHTML(t,index){
   const m=t.meta||{}
   if(t.role==='user'){
-    return `<article class="user"><div class="docs">${(m.docs||[]).map(d=>`<span class="file" title="${d.chars} caracteres">${icon('doc',15)}<span class="ell">${esc(d.name)}</span></span>`).join('')}</div><div class="bubble">${esc(t.text)}</div></article>`
+    return `<article class="user" data-turn="${esc(t.id)}"><div class="docs">${(m.docs||[]).map(attachmentView).join('')}</div><div class="bubble">${esc(t.text)}</div></article>`
   }
   const live=!!t.live
   const tool=(a,i,label,cls='')=>`<button title="${label}" class="icon ${cls}" data-a="${a}" data-id="${t.id}">${icon(i,16)}</button>`
@@ -106,13 +112,15 @@ function turnHTML(t,index){
   let actions=''
   if(!live){
     const voice=speaking===t.id
-    if(t.text)actions+=tool('copy','copy','Copiar resposta')+tool('speak',voice?'stop':'audio',voice?'Parar leitura':'Ouvir resposta',voice?'playing':'')
+    if(t.text&&!m.art&&!m.artDeleted)actions+=tool('copy','copy','Copiar resposta')+tool('speak',voice?'stop':'audio',voice?'Parar leitura':'Ouvir resposta',voice?'playing':'')
     if(index===turns.length-1&&!m.written&&!m.installed&&!m.terminal&&!busy)actions+=tool('retry','retry','Gerar de novo')
+    if(t.text&&!m.art&&!m.artDeleted)actions+=tool('remember','brain','Guardar na memória')
+    if(m.art)actions+=tool('artSave','download','Guardar imagem')
     if(t.text&&state.prefs.webhook)actions+=tool('automate','n8n','Enviar para o n8n')
     const thought=m.thoughtSeconds==null?'':' · Raciocinou '+(m.thoughtSeconds<1?'menos de 1':Math.round(m.thoughtSeconds))+' s'
-    actions+=`<span class="metrics" title="${Number(m.tokens||0)} tokens">${esc(modelLabel(m.model))}${thought}${m.tps?' · '+Number(m.tps).toLocaleString('pt-PT')+' tokens/s':''}</span>`
+    actions+=`<span class="metrics" title="${Number(m.tokens||0)} tokens">${m.art?esc(m.art.style)+' · '+m.art.width+' × '+m.art.height:m.artDeleted?'Galeria':esc(modelLabel(m.model))}${thought}${m.tps?' · '+Number(m.tps).toLocaleString('pt-PT')+' tokens/s':''}</span>`
   }
-  return `<article class="assistant" data-turn="${esc(t.id)}" ${live?'id="live"':''}><img class="avatar" alt="Orchard AI" src="mark.svg"><div>${steps}${commandView(m.terminal,live)}<div class="markdown">${renderMarkdown(t.text)}</div>${live&&!t.text?`<div class="progress">${esc(t.status)}</div>`:''}${live&&busy.proposal?'<button data-a="review" class="secondary">Rever pedido</button>':''}${m.stopped?'<div class="notice">Resposta interrompida.</div>':''}${m.error?`<div class="error">${esc(m.error)}</div>`:''}${(m.notes||[]).map(n=>`<div class="notice">${esc(n)}</div>`).join('')}${programReport(m)}${sourcesView(m)}<div class="actions">${actions}</div></div></article>`
+  return `<article class="assistant" data-turn="${esc(t.id)}" ${live?'id="live"':''}><img class="avatar" alt="Orchard AI" src="mark.svg"><div>${steps}${commandView(m.terminal,live)}<div class="markdown">${m.art?artView(m.art):renderMarkdown(t.text)}</div>${live&&!t.text?`<div class="progress">${esc(t.status)}</div>`:''}${live&&busy.proposal?'<button data-a="review" class="secondary">Rever pedido</button>':''}${m.stopped?'<div class="notice">Resposta interrompida.</div>':''}${m.error?`<div class="error">${esc(m.error)}</div>`:''}${(m.notes||[]).map(n=>`<div class="notice">${esc(n)}</div>`).join('')}${programReport(m)}${sourcesView(m)}<div class="actions">${actions}</div></div></article>`
 }
 function goEnd(){
   scrolling=true
@@ -146,6 +154,7 @@ function messages(bottom=false){
   paintTimer=null
   document.body.classList.toggle('empty',!cid)
   $('#messages').innerHTML=turns.map(turnHTML).join('')+(current()?turnHTML(busy):'')
+  if(!current())watchImages()
   if(bottom||scrolling)goEnd()
 }
 function render(bottom=false){
@@ -193,6 +202,8 @@ async function send(retry=false,operation=''){
   if(busy||sending||mic)return
   const d=draft()
   if(!operation&&!retry&&(!d.text.trim()&&(programmer||d.entry||!d.docs.length)||d.docs.some(v=>!v.id)))return
+  if(retry&&programmer!==!!turns.at(-1)?.meta.programmer)throw Error('Volta ao modo original para repetir este pedido.')
+  if(programmer&&operation)throw Error('Sai do Programador para atuar na pasta original.')
   const programming=!operation&&(retry?!!turns.at(-1)?.meta.programmer:programmer)
   if(programming&&!project().folder)return projectDialog(pid,'programmer')
   if(!project().folder&&!operation&&!retry&&(d.entry===RUN||(!d.entry&&/^\/(terminal|cmd|lixo|pasta|mover|copiar)\s/i.test(d.text.trim()))))return projectDialog(pid,'folder')
@@ -284,7 +295,8 @@ function menu(anchor,items,above=false){
   popup.hidden=false
   const b=anchor.getBoundingClientRect(),h=popup.offsetHeight,w=popup.offsetWidth
   popup.style.left=Math.max(9,Math.min(innerWidth-w-12,b.left))+'px'
-  popup.style.top=Math.max(9,Math.min(innerHeight-h-12,(above||b.bottom+h+10>innerHeight)?b.top-h-6:b.bottom+6))+'px'
+  const top=(above||b.bottom+h+10>innerHeight)?b.top-h-6:b.bottom+6
+  popup.style.top=Math.max(9,Math.min(innerHeight-h-12,top))+'px'
 }
 function dialog(title,content,kind='',wide=false){
   hidePopup()
@@ -327,44 +339,6 @@ function projectDialog(id,activate=false){
       if(activate==='terminal')chooseEntry(RUN)
       if(activate==='files')fileDialog()
     },'project')
-}
-function settings(){
-  const p=state.prefs
-  form('Definições',`
-    <div class="line">
-      <div class="fill modelField"><label for="pmodel">Modelo local</label><select id="pmodel" aria-describedby="modelDetail" ${state.models.length?'':'disabled'}>${state.models.map(m=>`<option value="${esc(m)}" ${m===p.model?'selected':''}>${esc(modelLabel(m))}</option>`).join('')||'<option value="">Sem modelos</option>'}</select></div>
-      <div class="fill"><label for="theme">Aspeto</label><select id="theme">${[['system','Sistema'],['light','Claro'],['dark','Escuro']].map(([id,t])=>`<option value="${id}" ${p.theme===id?'selected':''}>${t}</option>`).join('')}</select></div>
-    </div>
-    <small id="modelDetail"></small>
-    <label for="instructions">Instruções pessoais</label><textarea id="instructions" maxlength="1600" rows="3" placeholder="Ex. Responde em português europeu e usa exemplos curtos.">${esc(p.instructions)}</textarea>
-    <small>Aplicam-se a todas as conversas neste Mac.</small>
-    <label for="hook">Automatização local com n8n · opcional</label>
-    <input id="hook" maxlength="230" placeholder="/webhook/orchard" value="${esc(p.webhook)}">
-    <small>Apenas o caminho do fluxo na porta 5678. Cada envio requer confirmação. Deixa vazio para desativar.</small>
-    <label>Dados e memória</label>
-    <small>O histórico e o texto dos anexos ficam em ~/Library/Application Support/Orchard AI. O modelo é libertado após 5 minutos de inatividade.</small>
-    ${recoverySettings()}
-    ${bar('submit','Guardar',false,'<button data-a="unload" class="secondary" '+(busy?'disabled':'')+'>Libertar memória</button><div class="fill"></div>')}`,
-    async()=>{
-      const fields={theme:$('#theme').value,webhook:$('#hook').value,instructions:$('#instructions').value}
-      if(!$('#pmodel').disabled)fields.model=$('#pmodel').value
-      await prefs(fields)
-      modal.close();render();box.focus()
-    },'settings')
-  const selector=$('#pmodel')
-  selector.onchange=()=>{$('#modelDetail').textContent=modelDetail(selector.value)}
-  selector.onchange()
-}
-function search(){
-  dialog('Pesquisar conversas','<input autofocus id="query" placeholder="Pesquisar em todos os projetos…" maxlength="250"><div id="results"></div>','search')
-  const field=$('#query')
-  async function find(){
-    const query=field.value
-    const list=await rpc('search',{query})
-    if(!field.isConnected||query!==field.value)return
-    $('#results').innerHTML=list.map(c=>`<button class="result" data-a="chat" data-id="${c.id}">${icon('chat',17)}<span>${esc(c.title)}<small>${esc(project(c.pid).name)}</small></span></button>`).join('')||'<div class="placeholder">Não há conversas para mostrar.</div>'
-  }
-  field.oninput=()=>perform(find); perform(find)
 }
 function review(){
   if(current()&&busy.proposal)reviewAction(busy.proposal)
@@ -433,7 +407,12 @@ async function action(a,id,el){
       }else await openChat()
       break
     case 'settings':settings();break
-    case 'search':search();break
+    case 'search':return showSearch()
+    case 'archives':return showSearch(true)
+    case 'remember':return memoryDialog(findTurn().text)
+    case 'memories':return memoryDialog()
+    case 'tools':return toolsMenu(el)
+    case 'settingsTab':return settingsTab(id)
     case 'unload':await rpc('unload');state.loaded=null;el.disabled=true;el.textContent='Memória livre';break
     case 'addProject':projectDialog(null);break
     case 'project':await openChat(null,id);break
@@ -452,7 +431,7 @@ async function action(a,id,el){
       }
       break
     case 'deleteProject':
-      confirmAction('Eliminar projeto?',`O projeto «${project(id).name}» e todo o seu histórico serão apagados. Os ficheiros da pasta ficam no Mac.`, 'Eliminar',async()=>{
+      confirmAction('Eliminar projeto?',`O projeto «${project(id).name}» e as respetivas conversas, imagens, anexos e memórias de projeto serão apagados. Os ficheiros da pasta ficam no Mac.`, 'Eliminar',async()=>{
         const chats=state.chats.filter(c=>c.pid===id)
         state=await rpc('deleteProject',{pid:id})
         chats.forEach(c=>dropDraft(c.id));dropDraft('new'+id)
@@ -461,13 +440,13 @@ async function action(a,id,el){
         else navigation()
       },true);break
     case 'chatMenu':
-      menu(el,[['rename','new','Mudar nome',id||cid],['delete','trash','Apagar conversa',id||cid]]);break
+      return chatOptions(el,id||cid)
     case 'rename':
       form('Mudar nome',`<input autofocus id="name" value="${esc(chat(id).title)}" maxlength="110">${bar('submit','Guardar')}`,async()=>{
         state=await rpc('rename',{cid:id,title:$('#name').value});modal.close();navigation()
       });$('#name').select();break
     case 'delete':
-      confirmAction('Apagar conversa?',`A conversa «${chat(id).title}» e os respetivos anexos serão apagados do histórico.`, 'Apagar',async()=>{
+      confirmAction('Apagar conversa?',`A conversa «${chat(id).title}», os anexos e as imagens criadas nesta conversa serão apagados.`, 'Apagar',async()=>{
         state=await rpc('delete',{cid:id});dropDraft(id);modal.close()
         if(id===cid)await openChat()
         else navigation()
@@ -494,6 +473,8 @@ async function action(a,id,el){
     case 'web':return chooseEntry(WEB)
     case 'terminal':return chooseEntry(RUN)
     case 'files':return fileDialog()
+    case 'pickWeb':return chooseEntry(WEB)
+    case 'pickTerminal':return chooseEntry(RUN)
     case 'copyOutput':await rpc('copy',{text:el.closest('.console').querySelector('.output').textContent});showToast('Saída copiada');break
     case 'visit':{
       const owner=el.closest('.assistant')
@@ -538,6 +519,9 @@ async function action(a,id,el){
       },'automation',true)
       break
     }
+    default:
+      if(a.startsWith('lib'))return libraryAction(a,id,el)
+      return studioAction(a,id,el)
   }
 }
 box.oninput=()=>{
@@ -552,7 +536,10 @@ box.onkeydown=e=>{
 document.onkeydown=e=>{
   if(e.key==='Escape'){
     if(!popup.hidden){hidePopup();return}
-    if(modal.open)return
+    if(modal.open){
+      if(modal.dataset.kind==='creating'){e.preventDefault();perform(cancelCreation)}
+      return
+    }
     if(!busy&&draft().entry){chooseEntry('');return}
     if(mic?.state==='recording')perform(toggleMic)
     else if(current())perform(stop)

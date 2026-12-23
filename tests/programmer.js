@@ -9,6 +9,10 @@
   await wait(()=>programmer&&agent&&!modal.open)
   check($('#mode').textContent==='Programador','Falta a indicação do modo')
   check($('#web').hidden&&$('#terminal').hidden&&!draft().entry,'As ferramentas avulsas devem ficar inativas')
+  a('tools')
+  check(!$('#popup [data-a=files],#popup [data-a=pickWeb],#popup [data-a=pickTerminal]'),'Operação na pasta original disponível no Programador')
+  check(!!$('#popup [data-a=attach]'),'Os anexos devem continuar disponíveis')
+  hidePopup()
   a('programModel')
   await wait(()=>state.prefs.model==='9'&&$('#programBar button').hidden)
   set('#prompt','Cria um ficheiro exemplo.py com uma função que soma dois números.')
@@ -91,7 +95,7 @@
     a('close')
   }
   if(state.orchardSource){
-    a('mode');a('orchardProject')
+    a('tools');a('orchardProject')
     await wait(()=>programmer&&project().folder===state.orchardSource)
     await shot('programmer-orchard')
   }

@@ -6,10 +6,14 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Orchard AI</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="workspace.css">
+  <link rel="stylesheet" href="library.css">
   <script defer src="markdown-it.min.js"></script>
   <script defer src="icons.js"></script>
   <script defer src="tools.js"></script>
   <script defer src="programmer.js"></script>
+  <script defer src="library.js"></script>
+  <script defer src="studio.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -19,10 +23,11 @@
     <nav>
       <button data-a="new" id="new" class="nav"><i data-i="new"></i>Nova conversa<kbd>⌘N</kbd></button>
       <button data-a="search" class="nav" title="Pesquisar conversas (⌘K)"><i data-i="search"></i>Pesquisar<kbd>⌘K</kbd></button>
+      <button data-a="gallery" class="nav"><i data-i="image"></i>Imagens</button>
     </nav>
     <div class="lists">
       <section><div class="label">Projetos<button class="icon" title="Criar projeto" data-a="addProject" data-i="plus"></button></div><div id="projects"></div></section>
-      <section id="recent"><div class="label">Conversas</div><div id="chats"></div></section>
+      <section id="recent"><div class="label">Conversas<button class="icon" title="Conversas arquivadas" data-a="archives" data-i="archive"></button></div><div id="chats"></div></section>
     </div>
     <div id="footer"><button data-a="settings" class="nav"><i data-i="settings"></i>Definições<kbd>⌘,</kbd></button></div>
   </aside>
@@ -53,7 +58,7 @@
         <div id="toolsNote" hidden></div>
         <textarea id="prompt" rows="1" maxlength="12000" spellcheck="true" aria-label="Mensagem" placeholder="Escreve uma mensagem ou arrasta um ficheiro…"></textarea>
         <div id="tools">
-          <button data-a="attach" class="icon" title="Anexar documentos ou código (⌘O)" data-i="plus"></button>
+          <button data-a="tools" class="icon" title="Anexos e ferramentas" aria-label="Anexos e ferramentas" data-i="plus"></button>
           <button data-a="mode" id="mode" class="control"></button>
           <span class="sep"></span>
           <button data-a="thinking" id="thinking" class="control shortcut" title="Raciocínio local antes de responder" aria-label="Raciocínio" aria-pressed="false"><i data-i="bulb"></i><span>Raciocínio</span></button>

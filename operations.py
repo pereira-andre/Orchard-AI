@@ -45,7 +45,7 @@ def explicit(text,entry,agent):
     match=re.fullmatch(r'(?i)(?:por favor[,\s]+)?(?:pesquisa|procura|busca)(?:\s+(?:na|pela|na\s+rede)\s+(?:internet|web|net)|\s+online|\s+no\s+(?:bing|google))?[\s:]+(.+)',text)
     if match and (not agent or re.match(r'(?i)(pesquisa|procura|busca)\s+(na (internet|web|net)|online|no (bing|google))\b',text)):
         query=match[1].strip()
-        if not re.search(r'(?i)\b(?:n?os? anexos?|n?os? documentos?|n?as? pastas?|n?os? ficheiros?|n?os? pdfs?|n?os? projetos?)\b',query):
+        if not re.search(r'(?i)\b(?:n?os? anexos?|n?os? documentos?|n?as? pastas?|n?os? ficheiros?|n?os? pdfs?|n?os? projetos?|(?:n?as?|nestas?|nessas?) (?:imagem|imagens|fotos?|capturas?|fotografias?))\b',query):
             return WEB,{'query':query}
     if agent:
         match=re.fullmatch(r'(?i)(?:apaga|apagar|elimina|eliminar|remove|remover|manda para o lixo|move para o lixo)\s+(?:(?:este|esse|o|ficheiro|arquivo|zip|sff|por favor)[, ]+)*[“"«\x27‘]([^"”»\x27’\r\n]+)[”"»\x27’][.! ]*(?:sff|por favor)?[.! ]*',text)

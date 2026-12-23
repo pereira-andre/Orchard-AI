@@ -78,7 +78,7 @@ h1{font:400 clamp(30px,4.7vh,42px)/1.16 Georgia,serif;letter-spacing:-1.55px;mar
 #tools{display:flex;padding:5px 11px 11px;gap:5px;align-items:center}
 #tools .icon{height:34px;width:34px;border-radius:50%;color:var(--sub)}
 #tools .icon svg{width:20px;height:20px}
-#tools .icon[data-a=attach]{color:var(--txt);border:1px solid var(--line)}
+#tools .icon[data-a=tools]{color:var(--txt);border:1px solid var(--line)}
 #mode{color:var(--sub);padding:0 9px}
 #mode.agent{color:var(--focus);background:var(--tint)}
 #tools #send,.primary{background:var(--btn);color:white}

@@ -1,14 +1,58 @@
-# Orchard AI 1.5
+# Orchard AI 2.0
 
 Abre **Orchard AI** no Spotlight ou em `~/Applications/Orchard AI.app`. O primeiro pedido carrega o Qwen. Podes começar por escrever «Ajuda-me a preparar um jantar para seis pessoas. Faz primeiro duas perguntas sobre as preferências do grupo.»
 
-### Passar da versão 1.3 para a 1.4
+## O que mudou na versão 2.0
 
-Se ainda tens a versão 1.3, fecha o Orchard com **⌘Q**. Abre [Instalar Orchard AI 1.4.command](Resultados/Instalar%20Orchard%20AI%201.4.command) na pasta Resultados. Mantém o ZIP da 1.4 na mesma pasta. Escreve `INSTALAR` e carrega em Enter para confirmar. O instalador verifica o pacote, guarda a 1.3 e abre a nova versão. Se o arranque ficar por confirmar durante 90 segundos, repõe a app anterior. A partir da 1.4 usa o próprio [Programador](#programador-offline).
+A barra mantém **Conversa**, **Agente** e **Programador** no seletor de modo. O menu **+** reúne os anexos e as ferramentas disponíveis. Em modo Programador, as operações na pasta original ficam fora deste menu. A indicação de cópia isolada aplica-se à edição do código.
+
+Abre **Definições** com ⌘,. Em **Geral** escolhe o tema e o tamanho do texto. Em **Modelos** consulta o modelo de conversa e a disponibilidade do gerador. Em **Personalização** define preferências e memórias. **Privacidade** explica o armazenamento local. Em **Avançado** ficam as opções de recuperação e a ligação opcional ao n8n.
+
+### Conversas e memórias
+
+- No menu **…** de cada conversa podes fixar, arquivar, mudar o título ou exportar uma transcrição em Markdown ou PDF. A transcrição inclui o texto e referências às imagens. Guarda os PNG em separado através da galeria.
+- **⌘K** encontra mensagens e títulos mesmo sem acentos. Podes limitar a pesquisa ao projeto ou ao arquivo. Seleciona o excerto para ir à mensagem correspondente. Usa o ícone de arquivo junto a **Conversas** para voltar a mostrar uma conversa arquivada.
+- **Definições → Personalização → Gerir memórias** permite guardar, editar e apagar notas para este projeto ou para todos os projetos. Também podes usar o botão de memória sob uma resposta. Revê o texto e escolhe onde guardar. Cada nota admite 320 caracteres. Cada âmbito admite 24 notas e 1600 caracteres no total.
+- Só entram memórias que escolhas guardar. Desativá-las deixa-as no Mac mas pára de as incluir em novos pedidos. Podem continuar a existir referências em mensagens anteriores. Apagar o projeto apaga as respetivas memórias, conversas e imagens. As memórias globais mantêm-se.
+
+## Imagens
+
+### Ler uma imagem ou digitalização
+
+Cola uma captura com **⌘V**, arrasta um ficheiro ou usa **+ → Analisar imagem**. Podes perguntar «Que erro aparece nesta janela?» ou «Compara os dois gráficos». Os modelos originais Qwen3.5 4B e 9B usam os componentes de visão já incluídos nos seus pesos. A app envia ao modelo uma versão reduzida, de até 640 píxeis por lado. Para ler pormenores, recorta a zona relevante. O modelo pode enganar-se. A representação visual de uma imagem animada usa o primeiro fotograma.
+
+O reconhecimento de texto (OCR) usa o Apple Vision no Mac. As variantes Heretic e Abliterated recebem só o texto reconhecido. Em PDFs, a janela usa PDFKit e aplica OCR às páginas sem texto selecionável, até 32 páginas digitalizadas por ficheiro. A primeira utilização pode demorar. Confere acentos, valores e nomes no original. A interpretação do PDF baseia-se no texto extraído. Para analisar o aspeto de uma página envia também uma captura.
+
+### Criar imagens
+
+Em **+ → Criar imagem** ou **Imagens → Criar imagem**, escreve uma descrição. Experimenta «Uma pequena casa branca entre laranjeiras à beira de um lago ao amanhecer». Escolhe um dos sete estilos e o tamanho quadrado (512 × 512), horizontal (640 × 448) ou vertical (448 × 640). A opção de adaptação para inglês usa o Qwen 4B local sem histórico nem memórias. Quando necessário o gerador recebe o texto original.
+
+O modelo de conversa é libertado antes da criação. Podes cancelar com **Esc**. A imagem concluída aparece na conversa e na galeria **Imagens**, que reúne todos os projetos. Abre a imagem para guardar o PNG, apagar ou variar a descrição. **Variar** inicia outra criação a partir do texto. Apagar a imagem remove-a da galeria e da conversa e mantém o pedido. Apagar a conversa remove as imagens associadas. Os ficheiros exportados ficam no destino escolhido.
+
+### Instalar o gerador opcional noutro Mac
+
+Só é preciso se em **Definições → Modelos** o gerador aparecer como ausente. Usa [Draw Things CLI](https://github.com/drawthingsai/draw-things-community/releases/tag/v26.1128.0) para Apple Silicon e DreamShaper v8 de 8 bits. Os três ficheiros de pesos e o executável ocupam cerca de 1,53 GB no total. O pacote do Orchard não os inclui. A transferência inicial usa a Internet. Depois o Orchard executa o gerador em modo local, com acesso remoto e transferências automáticas desativados.
+
+O exemplo seguinte instala o motor numa pasta nova. Requer a ferramenta `gh` e espaço livre para a transferência. Se a pasta já existir, verifica o conteúdo antes de decidir o que fazer.
+
+```sh
+(
+  set -e
+  base="$HOME/Library/Application Support/Orchard AI/Art"
+  mkdir -p "$HOME/Library/Application Support/Orchard AI"
+  mkdir -m 700 "$base"
+  cd "$base"
+  gh release download v26.1128.0 --repo drawthingsai/draw-things-community --pattern draw-things-cli
+  echo '6e29cdde08ccd07d29b429caf09d5178a5b3d4db30253a680c74ba95f76cc2b3  draw-things-cli' | shasum -a 256 -c -
+  chmod 700 draw-things-cli
+  mkdir Models
+  ./draw-things-cli models ensure --models-dir "$base/Models" --model dreamshaper_v8_q6p_q8p.ckpt
+)
+```
 
 ## Escolher um modelo
 
-Clica no nome do modelo no canto superior direito ou abre **Definições → Modelo local**. O Orchard guarda a tua escolha e muda de modelo quando envias a próxima mensagem. Podes manter a mesma conversa. O nome junto de cada resposta indica o modelo que a escreveu.
+Clica no nome do modelo no canto superior direito ou abre **Definições → Modelos → Modelo local**. O Orchard guarda a tua escolha e muda de modelo quando envias a próxima mensagem. Podes manter a mesma conversa. O nome junto de cada resposta indica o modelo que a escreveu.
 
 | Modelo | Edição | Quando escolher |
 |---|---|---|
@@ -19,7 +63,7 @@ Clica no nome do modelo no canto superior direito ou abre **Definições → Mod
 
 As variantes da comunidade podem recusar alguns pedidos ou cometer erros. As autorizações de pesquisa, terminal e alterações a ficheiros são controladas pelo Orchard e aplicam-se aos quatro modelos.
 
-Todos usam MLX a 4 bits. A aplicação só mantém um modelo de cada vez e liberta-o ao fim de cinco minutos sem uso. Também podes escolher **Definições → Libertar memória**. A JUL pode manter o seu próprio processo em simultâneo.
+Todos usam MLX a 4 bits. A aplicação só mantém um modelo de cada vez e liberta-o ao fim de cinco minutos sem uso. Também podes escolher **Definições → Modelos → Libertar memória**. A JUL pode manter o seu próprio processo em simultâneo.
 
 ## Raciocínio
 
@@ -46,9 +90,9 @@ A atualização aplica-se a respostas novas. As respostas antigas ficam como for
 
 ## Trabalhar com documentos
 
-Arrasta um ficheiro do Finder para a janela ou usa **+** ou **⌘O**. Por exemplo, anexa um PDF com texto selecionável e pede «Que datas e tarefas aparecem neste documento? Indica a passagem que justifica cada uma.»
+Arrasta um ficheiro do Finder para a janela ou usa **+ → Anexar ficheiros** ou **⌘O**. Por exemplo, anexa um PDF com texto selecionável e pede «Que datas e tarefas aparecem neste documento? Indica a passagem que justifica cada uma.»
 
-A aplicação lê texto, código, CSV, PDF com texto, o corpo de documentos DOCX e células de XLSX. Não faz OCR nem recalcula fórmulas. Aceita até seis ficheiros por mensagem e até 20 MiB e 600 000 caracteres extraídos por ficheiro. Evita documentos com credenciais. A aplicação bloqueia alguns padrões sensíveis, mas esse filtro pode falhar.
+A aplicação lê texto e código, CSV/TSV, PDF, o corpo de DOCX, células de XLSX, texto dos diapositivos de PPTX, RTF, OpenDocument (ODT, ODS, ODP), EPUB, assunto e corpo de EML, células de notebooks IPYNB, legendas e calendários. Lê como texto formatos como JSON, YAML, HTML, GeoJSON e GPX. Ignora os anexos de emails e as saídas de notebooks. Não executa macros nem recalcula fórmulas. A leitura de novos formatos não aumenta as permissões de escrita do Agente. Aceita até seis ficheiros por mensagem e até 20 MiB e 600 000 caracteres extraídos por ficheiro. Evita documentos com credenciais. A aplicação bloqueia alguns padrões sensíveis, mas esse filtro pode falhar.
 
 O modelo recebe as mensagens recentes da conversa, instruções pessoais e de projeto e texto dos seis anexos mais recentes. Em documentos grandes escolhe excertos relevantes para a pergunta. Podes pedir por uma secção ou termo específico. O contexto inicial usa até 8192 tokens de entrada. Revê os resultados importantes no original.
 
@@ -63,7 +107,7 @@ O modelo recebe as mensagens recentes da conversa, instruções pessoais e de pr
 
 O Programador já segue desenvolvimento orientado por especificações (SDD). Podes escrever só o pedido. Se faltar uma decisão essencial, o modelo deve perguntar antes de avançar. Para pedir uma explicação, podes escrever «Explica como funciona o Programador, sem editar». Confirma que a janela mostra **Autorizar leitura**. Essa autorização permite apenas procurar e ler código.
 
-Para melhorar a própria app, escolhe **Conversa → Desenvolver o Orchard AI**. O atalho seleciona ou cria um projeto ligado ao código em `~/Documents/ChatGPT/PC/Orchard-AI`. Se já estiveres nessa pasta ou a tiveres mudado de sítio, usa **Conversa → Programador** no projeto correspondente. Para outro projeto, escolhe a pasta desse código. Usa a pasta que contém os ficheiros de código, como `service.py` e `Mac.swift`.
+Para melhorar a própria app, escolhe **+ → Desenvolver o Orchard AI**. O atalho seleciona ou cria um projeto ligado ao código em `~/Documents/ChatGPT/PC/Orchard-AI`. Se já estiveres nessa pasta ou a tiveres mudado de sítio, usa **Conversa → Programador** no projeto correspondente. Para outro projeto, escolhe a pasta desse código. Usa a pasta que contém os ficheiros de código, como `service.py` e `Mac.swift`.
 
 Escolhe **Qwen3.5 9B** para começar. O modelo interpreta o pedido e escreve as alterações. O Orchard procura trechos no projeto, testa o resultado e controla as autorizações. Para acrescentar uma ferramenta nova, descreve o que deve fazer, os dados a que pode aceder e como testar o resultado. O modelo pode enganar-se. Faz pedidos pequenos e revê as diferenças, incluindo alterações aos testes e às permissões.
 
@@ -79,7 +123,7 @@ Com a caixa de mensagem vazia, **Testar e compilar** ou `/compilar` verifica o c
 
 ### Como recuperar
 
-- Em **Definições → Recuperação do Programador → Repor código**, confirma a pasta e os ficheiros. Cada reposição desfaz a última gravação do Programador, incluindo a remoção dos ficheiros criados nessa tarefa. O Orchard recusa a reposição se detetar edições posteriores incompatíveis. Mantém até dez registos em `~/Library/Application Support/Orchard AI/CodeHistory`, além das cópias individuais em `Backups`.
+- Em **Definições → Avançado → Recuperação do Programador → Repor código**, confirma a pasta e os ficheiros. Cada reposição desfaz a última gravação do Programador, incluindo a remoção dos ficheiros criados nessa tarefa. O Orchard recusa a reposição se detetar edições posteriores incompatíveis. Mantém até dez registos em `~/Library/Application Support/Orchard AI/CodeHistory`, além das cópias individuais em `Backups`.
 - **Repor aplicação** recupera a versão instalada anterior e mantém o código do projeto. Sai com **⌘Q** e reabre. A reposição do código e a da aplicação são independentes.
 - Se a app não abrir, fecha-a e usa **⌘⇧G** no Finder para ir a `~/Library/Application Support/Orchard AI`. Abre **Repor Orchard.command**, confirma a versão e escreve `REPOR` no Terminal. Este recurso fica disponível depois da primeira instalação com cópia de recuperação.
 
@@ -93,7 +137,7 @@ O relatório da tarefa e a saída limitada dos testes ficam guardados no histór
 
 ## Internet
 
-Carrega no globo **Internet**, escreve uma pergunta ou termos de pesquisa e envia. Também podes usar `/web Torre de Belém`. Na janela **Autorizar pesquisa na Internet?** confere os termos e os motores que os podem receber. Só **Pesquisar uma vez** inicia a consulta. O botão **Recusar** cancela. Para escolher outros termos, recusa e envia uma nova pergunta.
+Escolhe **+ → Pesquisar na Internet**, escreve uma pergunta ou termos de pesquisa e envia. Também podes usar `/web Torre de Belém`. Na janela **Autorizar pesquisa na Internet?** confere os termos e os motores que os podem receber. Só **Pesquisar uma vez** inicia a consulta. O botão **Recusar** cancela. Para escolher outros termos, recusa e envia uma nova pergunta.
 
 A aplicação consulta o Bing e, se faltarem resultados relevantes, pode consultar também o Naver. Envia os termos mostrados na confirmação, sem juntar o histórico nem os anexos. Se o Qwen propuser uma pesquisa, verifica se os termos incluem informação que preferes manter privada. Como em qualquer consulta HTTPS, o motor recebe informação de ligação, incluindo o endereço IP.
 
@@ -101,7 +145,7 @@ A aplicação recolhe títulos, ligações e excertos de até seis resultados. O
 
 ## Terminal
 
-1. Associa uma pasta de trabalho ao projeto. Para introduzir um comando literal, seleciona **Terminal** e escreve, por exemplo, `ls -lh`. Em alternativa escreve `/terminal pwd` no modo Conversa.
+1. Associa uma pasta de trabalho ao projeto. Para introduzir um comando literal, seleciona **+ → Terminal** e escreve, por exemplo, `ls -lh`. Em alternativa escreve `/terminal pwd` no modo Conversa.
 2. Para pedir ao Qwen que proponha o comando e explique o resultado, escolhe **Conversa → Agente** e escreve «Executa no terminal o comando pwd e explica o resultado».
 3. Revê a linha completa e a pasta. **Executar uma vez** aprova toda a linha, incluindo comandos encadeados. Cada nova linha requer uma autorização própria. **Recusar** não executa nada.
 4. A saída, os erros e o código de saída ficam na conversa. Podes interromper pelo quadrado ou por **Esc**. Interromper não desfaz efeitos que já ocorreram.
@@ -110,7 +154,7 @@ Cada execução abre uma sessão zsh de uma linha, sem interação, com limite d
 
 ## Organizar ficheiros e usar o Lixo
 
-Em **Conversa → Organizar ficheiros**, escolhe uma operação e indica o caminho a partir da pasta do projeto. Podes usar o modo Agente para pedir a operação por palavras tuas. Os atalhos abaixo permitem introduzir os caminhos diretamente.
+Em **+ → Organizar ficheiros**, escolhe uma operação e indica o caminho a partir da pasta do projeto. Podes usar o modo Agente para pedir a operação por palavras tuas. Os atalhos abaixo permitem introduzir os caminhos diretamente.
 
 | Pedido | Efeito depois de confirmares |
 | --- | --- |
@@ -125,13 +169,13 @@ As opções Internet e Terminal aplicam-se à mensagem seguinte. Para desativar 
 
 ## Privacidade e dados locais
 
-O histórico, as pesquisas, os excertos, os comandos e saídas, as preferências e o texto extraído dos anexos ficam em `~/Library/Application Support/Orchard AI/Orchard.sqlite` na tua conta, sem encriptação adicional da aplicação. Apagar uma conversa também remove o texto dos anexos do respetivo histórico. Os ficheiros originais ficam na pasta onde estavam.
+O histórico, as pesquisas, os excertos, os comandos e saídas, as preferências, as memórias, as imagens geradas, as versões reduzidas das imagens anexadas e o texto extraído dos anexos ficam em `~/Library/Application Support/Orchard AI/Orchard.sqlite` na tua conta, sem encriptação adicional da aplicação. Apagar uma conversa também remove o texto dos anexos do respetivo histórico. Os ficheiros originais ficam na pasta onde estavam.
 
-A interface comunica com o serviço Python por canais locais. A conversa local não requer chave de API, servidor web ou Internet. A pesquisa pública precisa de ligação. A aplicação reutiliza o Python MLX e as pastas `qwen4` e `qwen9` em `~/Library/Application Support/Orchard Works/Pilotagem/v4`. Mantém essa instalação. As duas variantes ficam separadas em `~/Library/Application Support/Orchard AI/Models`. Cada pasta inclui um ficheiro `origin.json` com a origem, a revisão e a soma de verificação dos pesos. A leitura de PDF depende do pdftotext já instalado no Mac. A app está compilada para Apple Silicon com macOS 26 ou mais recente.
+A interface comunica com o serviço Python por canais locais. A conversa local não requer chave de API, servidor web ou Internet. A pesquisa pública precisa de ligação. A aplicação reutiliza o Python MLX e as pastas `qwen4` e `qwen9` em `~/Library/Application Support/Orchard Works/Pilotagem/v4`. Mantém essa instalação. As duas variantes ficam separadas em `~/Library/Application Support/Orchard AI/Models`. Cada pasta inclui um ficheiro `origin.json` com a origem, a revisão e a soma de verificação dos pesos. A leitura de PDF pelo Agente e o método alternativo de extração usam o pdftotext local. A app está compilada para Apple Silicon com macOS 26 ou mais recente.
 
 ## n8n opcional
 
-A integração começa desligada. O [exemplo de contagem de palavras](n8n-exemplo.json) pode ser importado no editor local do n8n. Para ensaiar sem publicar, põe o nó **Receber texto** à escuta de um evento de teste e guarda `/webhook-test/orchard` em **Definições → Automatização local com n8n**. Na resposta a experimentar, clica no ícone do fluxo, revê o texto e confirma. O resultado aparece no nó **Contar palavras** do editor.
+A integração começa desligada. O [exemplo de contagem de palavras](n8n-exemplo.json) pode ser importado no editor local do n8n. Para ensaiar sem publicar, põe o nó **Receber texto** à escuta de um evento de teste e guarda `/webhook-test/orchard` em **Definições → Avançado → Automatização local com n8n**. Na resposta a experimentar, clica no ícone do fluxo, revê o texto e confirma. O resultado aparece no nó **Contar palavras** do editor.
 
 Para outros fluxos locais usa o caminho de um webhook POST em `127.0.0.1:5678`. A app envia só o texto da resposta selecionada no campo JSON `text`. Um fluxo pode contactar serviços externos, por isso confirma as ações configuradas no n8n. Apaga o caminho e guarda para desligar a integração.
 

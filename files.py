@@ -1,6 +1,7 @@
 """Orchard AI. Leitura de documentos e ferramentas limitadas à pasta autorizada."""
 import codecs
 import difflib
+import email.errors
 import hashlib
 import io
 import math
@@ -16,8 +17,11 @@ import time
 import unicodedata
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from collections import Counter
 from contextlib import contextmanager
+
+import document_readers as readers
 
 MAX_INPUT = 20 * 1024**2
 MAX_XML = 32 * 1024**2
@@ -31,7 +35,8 @@ json jsonl ndjson plist yaml yml toml ini xml svg html htm css scss less
 js ts jsx tsx mjs cjs vue svelte py pyi rb php go rs java kt kts c cc cpp h hpp m mm
 swift sh bash zsh fish sql r lua pl scala dart cs fs f90 graphql conf cfg gradle
 """.split())
-DOCS = {"pdf", "docx", "xlsx"}
+DOCS = {"pdf", "rtf", "docx", "xlsx"} | readers.ARCHIVES | readers.SINGLE
+READABLE = TEXT | DOCS | readers.READ_TEXT
 PLAIN = {"readme", "license", "licence", "changelog", "authors", "makefile", "dockerfile"}
 SENSITIVE = re.compile(
     r"(?:^|[^a-z0-9])(?:env|secrets?|segredos?|privad[oa]s?|privates?|confidential|confidencial|"
@@ -86,11 +91,22 @@ def _pdf(data):
                    if os.access(p, os.X_OK)), None)
     if not binary:
         raise ValueError("Não encontrei o pdftotext neste Mac. Podes colar o texto do PDF.")
+    return _convert(data, [binary, "-enc", "UTF-8", "-nopgbrk", "-", "-"], "PDF")
+
+
+def _rtf(data):
+    if not data.startswith(b"{\\rtf"):
+        raise ValueError("O ficheiro não é um documento RTF válido.")
+    return _convert(data, ["/usr/bin/textutil", "-format", "rtf", "-convert", "txt",
+                           "-encoding", "UTF-8", "-noload", "-nostore", "-stdin", "-stdout"], "RTF")
+
+
+def _convert(data, command, kind):
     # Sem abrir URLs ou passar nomes fornecidos pelo modelo ao conversor.
     with tempfile.TemporaryFile() as temp:
         temp.write(data)
         temp.seek(0)
-        with subprocess.Popen([binary, "-enc", "UTF-8", "-nopgbrk", "-", "-"],
+        with subprocess.Popen(command,
                               stdin=temp, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
             try:
                 end = time.monotonic() + 20
@@ -99,7 +115,7 @@ def _pdf(data):
                     selector.register(proc.stdout, selectors.EVENT_READ)
                     while True:
                         if not selector.select(max(0, end - time.monotonic())):
-                            raise subprocess.TimeoutExpired(binary, 20)
+                            raise subprocess.TimeoutExpired(command[0], 20)
                         chunk = os.read(proc.stdout.fileno(), 65536)
                         if not chunk:
                             break
@@ -107,16 +123,16 @@ def _pdf(data):
                         if len(result) > MAX_TEXT * 4:
                             raise ValueError(TOO_LONG)
                 if proc.wait(timeout=max(0, end - time.monotonic())):
-                    raise ValueError("Não consegui ler este PDF. Verifica se está protegido ou danificado.")
+                    raise ValueError(f"Não consegui ler este {kind}. Verifica se está protegido ou danificado.")
                 return result.decode("utf-8")
             except subprocess.TimeoutExpired:
-                raise ValueError("A leitura do PDF demorou demasiado. Experimenta um excerto.") from None
+                raise ValueError(f"A leitura do {kind} demorou demasiado. Experimenta um excerto.") from None
             finally:
                 if proc.poll() is None:
                     proc.kill()
 
 
-def _office(data, kind):
+def _document(data, kind):
     """Extrai texto sem descompactar no disco, seguir relações externas ou executar fórmulas."""
     output = io.StringIO()
 
@@ -125,30 +141,52 @@ def _office(data, kind):
             raise ValueError(TOO_LONG)
         output.write(text)
 
+    if kind in readers.SINGLE:
+        readers.single(data, kind, add)
+        return output.getvalue()
+
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         names = archive.namelist()
         if len(names) > 4096 or len(names) != len(set(names)):
             raise ValueError("A estrutura deste documento é demasiado complexa ou ambígua.")
         remaining = MAX_XML
+        nodes = 0
 
-        def elements(path, tag):
+        def read(path):
             nonlocal remaining
             info = archive.getinfo(path)
+            if info.flag_bits & 1 or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                raise ValueError("Documento protegido ou compressão não suportada.")
             remaining -= info.file_size
             if remaining < 0:
                 raise ValueError("O conteúdo descomprimido do documento ultrapassa 32 MiB.")
-            xml = archive.read(info)
+            return archive.read(info)
+
+        def elements(path, tags):
+            nonlocal nodes
+            xml = read(path)
             if b"\x00" in xml or b"<!DOCTYPE" in xml or b"<!ENTITY" in xml:
                 raise ValueError("O documento contém XML não suportado.")
-            for _, item in ET.iterparse(io.BytesIO(xml), events=("end",)):
-                if item.tag.split("}")[-1] == tag:
+            tags = {tags} if isinstance(tags, str) else tags
+            depth = 0
+            for event, item in ET.iterparse(io.BytesIO(xml), events=("start", "end")):
+                if event == "start":
+                    nodes += 1
+                    depth += 1
+                    if depth > 128 or nodes > 500_000:
+                        raise ValueError("O documento contém XML demasiado complexo.")
+                    continue
+                depth -= 1
+                if item.tag.split("}")[-1] in tags:
                     yield item
                     item.clear()
 
         def strings(item):
             return "".join(el.text or "" for el in item.iter() if el.tag.split("}")[-1] == "t")
 
-        if kind == "docx":
+        if kind in readers.ARCHIVES:
+            readers.archive(kind, names, elements, read, add)
+        elif kind == "docx":
             for p in elements("word/document.xml", "p"):
                 for el in p.iter():
                     tag = el.tag.split("}")[-1]
@@ -222,16 +260,18 @@ def _read(fd, cap):
 
 def _extract(raw, kind):
     try:
-        if kind in TEXT:
+        if kind in TEXT or kind in readers.READ_TEXT:
             text = _decode(raw)
         elif kind == "pdf":
             text = _pdf(raw)
-        elif kind in ("docx", "xlsx"):
-            text = _office(raw, kind)
+        elif kind == "rtf":
+            text = _rtf(raw)
+        elif kind in DOCS:
+            text = _document(raw, kind)
         else:
-            raise ValueError("Formato não suportado. Escolhe texto, código, CSV, PDF, DOCX ou XLSX.")
+            raise ValueError("Formato não suportado. Experimenta texto, código, PDF, RTF, DOCX, XLSX, PPTX, OpenDocument, EPUB ou EML.")
     except (UnicodeError, ET.ParseError, KeyError, zipfile.BadZipFile, RuntimeError,
-            LookupError, OverflowError, NotImplementedError):
+            LookupError, OverflowError, NotImplementedError, zlib.error, EOFError, email.errors.MessageError):
         raise ValueError("Não consegui ler o documento. Verifica o formato e se está protegido.") from None
     if len(text) > MAX_TEXT:
         raise ValueError(TOO_LONG)
@@ -413,7 +453,7 @@ def _listing(fd):
             if stat.S_ISDIR(info.st_mode):
                 entries.append(name + "/")
             elif (stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and
-                  (_kind(name) in TEXT | DOCS and info.st_size <= MAX_INPUT or _kind(name) == "zip")):
+                  (_kind(name) in READABLE and info.st_size <= MAX_INPUT or _kind(name) == "zip")):
                 entries.append(name)
     if not entries:
         return "Não encontrei ficheiros ou subpastas legíveis nesta pasta."

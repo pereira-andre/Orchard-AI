@@ -1,0 +1,88 @@
+  const check=(ok,message)=>{if(!ok)throw Error(message)}
+  // tests/window.sh usa uma base temporária. Recusar mantém o ensaio sem rede e sem modelo.
+  const prompt='/web Percursos a pé no litoral e no interior da ilha de São Miguel nos Açores'
+  set('#prompt',prompt)
+  a('send')
+  await wait(()=>modal.open&&busy?.proposal?.kind==='web_search')
+  a('decline')
+  await wait(()=>!busy&&!modal.open)
+  const first=cid, original=pid, match=turns[0].id
+  check(!turns.at(-1).meta.sources,'Era apenas uma proposta de pesquisa')
+  click('#chatMenu');a('libPin')
+  await wait(()=>chat(first).pinned)
+  click('#chatMenu');a('rename');set('#name','Percursos a pé');a('submit')
+  await wait(()=>!modal.open&&chat(first).title==='Percursos a pé')
+  click('#chatMenu');a('libArchive')
+  await wait(()=>!cid&&chat(first).archived)
+  check(!$('#chats [data-a=chat]'),'Conversa arquivada visível no projeto')
+  a('archives')
+  await wait(()=>modal.open&&$('#results [data-a=libRestore]'))
+  a('libRestore')
+  await wait(()=>!chat(first).archived&&!$('#results .result'))
+  check(chat(first).pinned,'Arquivar perdeu a fixação')
+  a('close')
+  a('addProject');set('#pname','Outro projeto');a('submit')
+  await wait(()=>!modal.open&&pid!==original)
+  const other=pid
+  a('search')
+  set('#query','expr')
+  set('#query','acores')
+  await wait(()=>$('#results .librarySnippet mark'))
+  check($('#results .librarySnippet mark').textContent==='Açores','Falta a correspondência acentuada')
+  a('libCurrent')
+  await wait(()=>$('#results .placeholder'))
+  a('libCurrent')
+  await wait(()=>$('#results .result'))
+  await shot('library-search')
+  click('#results .result')
+  await wait(()=>!modal.open&&pid===original&&cid===first&&$('.highlightHit'))
+  check($('.highlightHit').dataset.turn===match,'A pesquisa não abriu a mensagem correspondente')
+
+  // Intercetar apenas a folha nativa de gravação. Os dados vêm do serviço local.
+  const rpcBefore=rpc, exported=[]
+  try{
+    rpc=async(op,req)=>{
+      if(op!=='exportChat')return rpcBefore(op,req)
+      exported.push(req)
+      return false
+    }
+    click('#chatMenu');a('libPDF')
+    await wait(()=>exported.length===1)
+    click('#chatMenu');a('libMD')
+    await wait(()=>exported.length===2)
+  }finally{rpc=rpcBefore}
+  check(exported[0].format==='pdf'&&exported[1].format==='md','Faltam opções de exportação')
+  check(exported.every(r=>r.title===chat(first).title&&r.text.includes(prompt)&&r.text.includes(turns[1].text)),
+        'Faltam mensagens na exportação')
+
+  const settingsBefore=state.prefs.instructions
+  a('settings');set('#instructions','Não guardar este rascunho.');a('close')
+  check((await rpc('init')).prefs.instructions===settingsBefore,'Cancelar gravou as definições')
+  a('settings');a('memories')
+  await wait(()=>modal.open&&$('#memoryPanel .memoryEmpty'))
+  set('#memoryText','Texto literal <script>exemplo</script>')
+  a('libMemorySave')
+  await wait(()=>$('.memoryItem')&&!$('#memoryText').disabled)
+  check(!$('#memoryList script')&&$('#memoryList').textContent.includes('<script>'),'Conteúdo da memória interpretado como HTML')
+  check(!(await rpc('memories',{pid:other})).length,'Memória visível noutro projeto')
+  a('libMemoryEdit')
+  set('#memoryText','Prefiro respostas em português europeu.')
+  set('#memoryScope','global')
+  a('libMemorySave')
+  await wait(()=>$('#memoryList').textContent.includes('português europeu')&&!$('#memoryText').disabled)
+  check((await rpc('memories',{pid:other})).length===1,'Falta a memória global')
+  set('#memoryText','Nas viagens, privilegio percursos a pé.')
+  a('libMemorySave')
+  await wait(()=>$$('.memoryItem').length===2)
+  await shot('library-memories')
+  a('libMemoryToggle')
+  await wait(()=>!state.prefs.memoryEnabled&&!$('#memoryText').disabled)
+  check((await rpc('memories',{pid})).length===2,'Desativar apagou memórias')
+  a('libMemoryToggle')
+  await wait(()=>state.prefs.memoryEnabled&&!$('#memoryText').disabled)
+  a('libMemoryAsk');a('libMemoryKeep')
+  check($$('.memoryItem').length===2,'Cancelar apagou uma memória')
+  a('libMemoryAsk');a('libMemoryDelete')
+  await wait(()=>$$('.memoryItem').length===1)
+  check((await rpc('memories',{pid}))[0].pid===null,'Apagou a memória errada')
+  a('close')

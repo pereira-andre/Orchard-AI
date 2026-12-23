@@ -10,6 +10,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import devtools_local
+import vision_local
 from model_catalog import BASE, PATHS, installed
 INPUT_LIMIT = 8192
 # A cache de atenção conserva o pedido e os tokens recentes da resposta.
@@ -257,6 +258,7 @@ class Engine:
         # A edição só de texto do 9B usa o nome qwen3_5_text. O MLX local
         # suporta estes pesos na implementação Qwen3.5 integrada.
         config = json.loads((path / "config.json").read_text())
+        self.path,self.config=path,config
         if config["model_type"] not in ("qwen3_5", "qwen3_5_text"):
             raise RequestError("Configuração de modelo incompatível.")
         self.model, self.tokenizer = load(str(path), model_config={"model_type": "qwen3_5"},
@@ -265,13 +267,13 @@ class Engine:
         self.prefix = []
         self.cache = None
 
-    def prefill(self, tokens, emit):
+    def prefill(self, tokens, emit, vectors=None):
         import mlx.core as mx
         from mlx_lm.models.cache import make_prompt_cache, KVCache, RotatingKVCache
 
         # A Qwen3.5 tem camadas recorrentes. Reutiliza só prefixos exatos.
         # A sequência final de geração muda no histórico do turno seguinte.
-        prefix = tokens[:-12]
+        prefix = tokens[:-1] if vectors is not None else tokens[:-12]
         if self.cache is None or prefix[:len(self.prefix)] != self.prefix:
             self.prefix = []
             self.cache = make_prompt_cache(self.model)
@@ -281,7 +283,10 @@ class Engine:
             emit("prefill", done=0, total=total)
         for start in range(begin, len(prefix), 512):
             part = mx.array([prefix[start:start + 512]])
-            self.model(part, cache=self.cache)
+            if vectors is None:
+                self.model(part, cache=self.cache)
+            else:
+                self.model(part, cache=self.cache, input_embeddings=vectors[:,start:start+part.shape[1]])
             mx.eval([layer.state for layer in self.cache])
             mx.clear_cache()
             if total > 512:
@@ -301,85 +306,97 @@ class Engine:
         return tokens[len(prefix):], cache
 
     def answer(self, request):
-        from mlx_lm import stream_generate
-        from mlx_lm.sample_utils import make_sampler
-
         def emit(kind, **fields):
             send(kind, id=request["id"], **fields)
 
         agent = request.get("agent") is True
         thinking = request.get("thinking") is True
-        continuous = continuous_output(request["messages"])
         programmer = agent and request.get("programmer") is True
+        pictures=request.get('pictures',[])
+        if len(pictures)>6:
+            raise RequestError("Demasiadas imagens.")
         tokens, trimmed = prompt_for(self.tokenizer, request["messages"], agent, thinking=thinking,
+                                     limit=INPUT_LIMIT-vision_local.cost(pictures),
                                      programmer=programmer, read_only=request.get("readOnly") is True)
         if trimmed:
             emit("notice", text="Usei apenas parte do histórico ou dos documentos para caber na memória.")
-        suffix, cache = self.prefill(tokens, emit)
-        output = Output(thinking)
-        sample = make_sampler(temp=0 if agent or request.get("web") else 0.55, top_p=0.9, top_k=20)
-        sampler = sample
-        if thinking:
-            import mlx.core as mx
-            end, = self.tokenizer.encode("</think>", add_special_tokens=False)
-            sampled = 0
-            # MLX calcula um token de avanço. Reserva espaço para a resposta
-            # mesmo quando o modelo não termina o raciocínio espontaneamente.
-            def sampler(logprobs):
-                nonlocal sampled
-                sampled += 1
-                if sampled == THINK_LIMIT + 1 and output.hidden:
-                    return mx.array([end], dtype=mx.uint32)
-                return sample(logprobs)
-            emit("thinking", seconds=0)
-            started = time.monotonic()
-            last_tick = 0
-        reasoning_tokens = 0
-        # MLX termina no token de fim do Qwen. Um único fluxo mantém o mesmo
-        # descodificador, o contexto e os delimitadores das ferramentas.
-        previous_limit = 450 if request.get("web") else 2048
-        stream = stream_generate(self.model, self.tokenizer, suffix, prompt_cache=cache,
-                                 sampler=sampler, max_tokens=-1 if continuous else previous_limit + (THINK_LIMIT+1 if thinking else 0))
-        repetition = RepetitionGuard()
-        try:
-            for chunk in stream:
-                text = output.feed(chunk.text)
-                if thinking and not reasoning_tokens:
-                    elapsed = time.monotonic() - started
-                    if not output.hidden:
-                        reasoning_tokens = chunk.generation_tokens
-                        emit("thought", seconds=round(elapsed, 1))
-                    elif int(elapsed) > last_tick:
-                        last_tick = int(elapsed)
-                        emit("thinking", seconds=last_tick)
-                if text:
-                    emit("delta", text=text)
-                if output.closed:
-                    break
-                if not continuous and chunk.generation_tokens >= previous_limit + reasoning_tokens:
-                    if chunk.finish_reason != "stop":
-                        emit("notice", text="A extensão automática está desativada neste contexto por indícios de ataque informático ou furto de credenciais.")
-                    break
-                if not output.hidden and repetition.add(chunk.token):
-                    if output.call is not None:
-                        raise RequestError("O modelo repetiu a mesma ação sem a concluir. Não foi executada.")
-                    emit("notice", text="Interrompi a resposta porque o modelo entrou num ciclo de repetição.")
-                    break
-        finally:
-            stream.close()
-        trailing = output.finish()
-        if trailing:
-            emit("delta", text=trailing)
-        if output.call is not None:
-            if not agent:
-                raise RequestError("Abre o modo de agente para trabalhar com ficheiros.")
-            if not output.closed:
-                raise RequestError("A ação ficou incompleta. Tenta um pedido mais curto.")
-            emit("tool", **parse_call(output.call, programmer))
-            return
-        if not output.visible:
-            raise RequestError("O modelo não gerou uma resposta. Experimenta reformular o pedido.")
-        emit("done", tps=round(chunk.generation_tps, 1), tokens=chunk.generation_tokens)
+        if pictures:
+            with vision_local.visual_prompt(self,tokens,pictures,emit) as prepared:
+                return _stream_answer(self,request,emit,*prepared)
+        return _stream_answer(self,request,emit,*self.prefill(tokens,emit))
+
+
+def _stream_answer(engine,request,emit,suffix,cache):
+    from mlx_lm import stream_generate
+    from mlx_lm.sample_utils import make_sampler
+    agent = request.get("agent") is True
+    programmer = agent and request.get("programmer") is True
+    thinking = request.get("thinking") is True
+    continuous = continuous_output(request["messages"])
+    output = Output(thinking)
+    sample = make_sampler(temp=0 if agent or request.get("web") else 0.55, top_p=0.9, top_k=20)
+    sampler = sample
+    if thinking:
+        import mlx.core as mx
+        end, = engine.tokenizer.encode("</think>", add_special_tokens=False)
+        sampled = 0
+        # MLX calcula um token de avanço. Reserva espaço para a resposta
+        # mesmo quando o modelo não termina o raciocínio espontaneamente.
+        def sampler(logprobs):
+            nonlocal sampled
+            sampled += 1
+            if sampled == THINK_LIMIT + 1 and output.hidden:
+                return mx.array([end], dtype=mx.uint32)
+            return sample(logprobs)
+        emit("thinking", seconds=0)
+        started = time.monotonic()
+        last_tick = 0
+    reasoning_tokens = 0
+    # MLX termina no token de fim do Qwen. Um único fluxo mantém o mesmo
+    # descodificador, o contexto e os delimitadores das ferramentas.
+    previous_limit = 450 if request.get("web") else 2048
+    stream = stream_generate(engine.model, engine.tokenizer, suffix, prompt_cache=cache,
+                             sampler=sampler, max_tokens=-1 if continuous else previous_limit + (THINK_LIMIT+1 if thinking else 0))
+    repetition = RepetitionGuard()
+    try:
+        for chunk in stream:
+            text = output.feed(chunk.text)
+            if thinking and not reasoning_tokens:
+                elapsed = time.monotonic() - started
+                if not output.hidden:
+                    reasoning_tokens = chunk.generation_tokens
+                    emit("thought", seconds=round(elapsed, 1))
+                elif int(elapsed) > last_tick:
+                    last_tick = int(elapsed)
+                    emit("thinking", seconds=last_tick)
+            if text:
+                emit("delta", text=text)
+            if output.closed:
+                break
+            if not continuous and chunk.generation_tokens >= previous_limit + reasoning_tokens:
+                if chunk.finish_reason != "stop":
+                    emit("notice", text="A extensão automática está desativada neste contexto por indícios de ataque informático ou furto de credenciais.")
+                break
+            if not output.hidden and repetition.add(chunk.token):
+                if output.call is not None:
+                    raise RequestError("O modelo repetiu a mesma ação sem a concluir. Não foi executada.")
+                emit("notice", text="Interrompi a resposta porque o modelo entrou num ciclo de repetição.")
+                break
+    finally:
+        stream.close()
+    trailing = output.finish()
+    if trailing:
+        emit("delta", text=trailing)
+    if output.call is not None:
+        if not agent:
+            raise RequestError("Abre o modo de agente para trabalhar com ficheiros.")
+        if not output.closed:
+            raise RequestError("A ação ficou incompleta. Tenta um pedido mais curto.")
+        emit("tool", **parse_call(output.call, programmer))
+        return
+    if not output.visible:
+        raise RequestError("O modelo não gerou uma resposta. Experimenta reformular o pedido.")
+    emit("done", tps=round(chunk.generation_tps, 1), tokens=chunk.generation_tokens)
 
 
 def main():

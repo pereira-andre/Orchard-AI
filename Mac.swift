@@ -1,10 +1,15 @@
 import AppKit
 import AVFoundation
+import CoreText
 import Foundation
+import ImageIO
+import PDFKit
 import Speech
+import UniformTypeIdentifiers
+import Vision
 import WebKit
 
-private typealias Message = [String: Any]
+typealias Message = [String: Any]
 private let resources = Bundle.main.resourceURL!
 private let indexPage = resources.appendingPathComponent("ui/index.html")
 
@@ -26,8 +31,10 @@ private let indexPage = resources.appendingPathComponent("ui/index.html")
 // Entrega caminhos escolhidos no Finder, impedindo a navegação ao largar um ficheiro.
 @MainActor private final class OrchardView: WKWebView {
     var onDrop: (([String]) -> Void)?
+    var onImage: ((Data) -> Void)?
+    static let imageTypes: [NSPasteboard.PasteboardType] = [.png, .tiff, .init("public.jpeg")]
     private func accepts(_ sender: NSDraggingInfo) -> Bool {
-        sender.draggingPasteboard.availableType(from: [.fileURL]) != nil
+        sender.draggingPasteboard.availableType(from: [.fileURL] + Self.imageTypes) != nil
     }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         accepts(sender) ? .copy : []
@@ -39,10 +46,20 @@ private let indexPage = resources.appendingPathComponent("ui/index.html")
         accepts(sender)
     }
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let files = sender.draggingPasteboard.readObjects(
-            forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]
-        ) as? [URL], !files.isEmpty else { return false }
-        onDrop?(files.filter(\.isFileURL).map(\.path))
+        takeAttachment(sender.draggingPasteboard)
+    }
+
+    func takeAttachment(_ board: NSPasteboard) -> Bool {
+        if board.availableType(from: [.fileURL]) != nil,
+           let files = board.readObjects(forClasses: [NSURL.self],
+                                         options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           !files.isEmpty {
+            onDrop?(files.filter(\.isFileURL).map(\.path))
+            return true
+        }
+        guard let type = board.availableType(from: Self.imageTypes),
+              let data = board.data(forType: type) else { return false }
+        onImage?(data)
         return true
     }
 }
@@ -252,7 +269,10 @@ private final class Recording: @unchecked Sendable {
     }
 }
 
-@main @MainActor private final class OrchardApp: NSObject, NSApplicationDelegate, NSWindowDelegate,
+#if !ORCHARD_MEDIA_TESTS
+@main
+#endif
+@MainActor private final class OrchardApp: NSObject, NSApplicationDelegate, NSWindowDelegate,
         WKScriptMessageHandler, WKNavigationDelegate, @preconcurrency AVSpeechSynthesizerDelegate {
     private var window: OrchardWindow!
     private var web: OrchardView!
@@ -262,6 +282,8 @@ private final class Recording: @unchecked Sendable {
     private var recording: Recording?
     private var microphonePending = false
     private var chosenFiles = Set<String>()
+    private var clipboardImages = [String: Data]()
+    private let imaging = DispatchQueue(label: "local.orchardworks.orchard-ai.imaging", qos: .userInitiated)
     private var sourceLinks = Set<String>()
     private func registerSources(_ message: Message) {
         if let rows = message["sources"] as? [Message] {
@@ -314,7 +336,7 @@ private final class Recording: @unchecked Sendable {
         edit.addItem(.separator())
         edit.addItem(withTitle: "Cortar", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         edit.addItem(withTitle: "Copiar", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "Colar", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Colar", action: #selector(pasteItem(_:)), keyEquivalent: "v").target = self
         edit.addItem(withTitle: "Selecionar tudo", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         let windows = menu("Janela")
         windows.addItem(withTitle: "Minimizar", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
@@ -327,6 +349,12 @@ private final class Recording: @unchecked Sendable {
 
     @objc private func newConversation() { showWindow(); emit(["event": "new"]) }
     @objc private func settings() { showWindow(); emit(["event": "settings"]) }
+
+    @objc private func pasteItem(_ sender: Any) {
+        if NSApp.keyWindow === window, window.attachedSheet == nil,
+           web.takeAttachment(.general) { return }
+        NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: sender)
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenu()
@@ -356,10 +384,22 @@ private final class Recording: @unchecked Sendable {
         web = OrchardView(frame: frame, configuration: config)
         web.underPageBackgroundColor = window.backgroundColor
         web.navigationDelegate = self
-        web.registerForDraggedTypes([.fileURL])
+        web.registerForDraggedTypes([.fileURL] + OrchardView.imageTypes)
         web.onDrop = { [weak self] paths in
             self?.chosenFiles.formUnion(paths)
             self?.emit(["event": "drop", "paths": paths])
+        }
+        web.onImage = { [weak self] bytes in
+            guard let self else { return }
+            // A colagem mantém-se em memória até a interface aceitar o anexo.
+            let name = "Colagem-" + UUID().uuidString.prefix(8) + ".png"
+            if clipboardImages.count < 6 && bytes.count <= Media.maxBytes {
+                clipboardImages[name] = bytes
+            }
+            emit(["event": "drop", "paths": [name]])
+            DispatchQueue.main.asyncAfter(deadline: .now()+10) { [weak self] in
+                self?.clipboardImages.removeValue(forKey: name)
+            }
         }
         service.emit = { [weak self] message in
             if let result = message["result"] as? Message, let projects = result["projects"] as? [Message] {
@@ -393,6 +433,7 @@ private final class Recording: @unchecked Sendable {
 
     func windowWillClose(_ notification: Notification) {
         stopVoice()
+        clipboardImages.removeAll()
         if let mic = recording {
             mic.stop()
             recording = nil
@@ -418,6 +459,8 @@ private final class Recording: @unchecked Sendable {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         stopVoice()
+        clipboardImages.removeAll()
+        chosenFiles.removeAll()
         recording?.stop()
         recording = nil
         web.loadFileURL(indexPage, allowingReadAccessTo: indexPage.deletingLastPathComponent())
@@ -461,14 +504,9 @@ private final class Recording: @unchecked Sendable {
         case "stopSpeak": stopVoice(); ok(id)
         case "record": startRecording(id)
         case "stopRecord": stopRecording(id)
+        case "exportChat", "saveImage": export(obj, id: id)
         case "attach":
-            #if !DEBUG
-            guard let path = obj["path"] as? String, chosenFiles.remove(path) != nil else {
-                fail(id, "Escolhe o anexo no Finder ou arrasta-o para esta janela.")
-                return
-            }
-            #endif
-            service.send(obj)
+            attach(obj["path"] as? String ?? "", id: id)
         case "project":
             #if !DEBUG
             if let folder = obj["folder"] as? String, !folder.isEmpty {
@@ -625,4 +663,304 @@ private final class Recording: @unchecked Sendable {
         }
     }
     #endif
+}
+
+// Nenhuma operação interpreta caminhos fornecidos pelo modelo. Só chegam aqui
+// ficheiros escolhidos explicitamente na janela e colagens iniciadas no Mac.
+enum Media {
+    static let maxBytes = 20 * 1024 * 1024
+    static let images: Set<String> = ["png", "jpg", "jpeg", "jpe", "gif", "webp", "heic",
+        "heif", "tiff", "tif", "bmp", "avif", "ico", "icns"]
+
+    struct Failure: LocalizedError {
+        let message: String
+        init(_ value: String) { message = value }
+        var errorDescription: String? { message }
+    }
+
+    static func read(_ path: String) throws -> Data {
+        guard path.hasPrefix("/"), !path.utf8.contains(0) else { throw Failure("Caminho inválido.") }
+        let fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW)
+        guard fd >= 0 else { throw Failure("Não foi possível abrir o anexo.") }
+        let input = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? input.close() }
+        var before = stat(), after = stat()
+        guard fstat(fd, &before) == 0, (before.st_mode & S_IFMT) == S_IFREG else {
+            throw Failure("Escolhe um ficheiro regular.")
+        }
+        guard before.st_size <= maxBytes else { throw Failure("O anexo ultrapassa 20 MiB.") }
+        guard let data = try input.read(upToCount: maxBytes + 1), data.count == before.st_size,
+              fstat(fd, &after) == 0, before.st_size == after.st_size,
+              before.st_mtimespec.tv_sec == after.st_mtimespec.tv_sec,
+              before.st_mtimespec.tv_nsec == after.st_mtimespec.tv_nsec else {
+            throw Failure("O anexo está vazio ou mudou durante a leitura.")
+        }
+        return data
+    }
+
+    private static func context(width: Int, height: Int) throws -> CGContext {
+        let info = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.noneSkipLast.rawValue
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                  bytesPerRow: width * 4, space: space, bitmapInfo: info) else {
+            throw Failure("Não consegui preparar a imagem.")
+        }
+        ctx.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        ctx.interpolationQuality = .high
+        return ctx
+    }
+
+    private static func scaled(_ image: CGImage, edge: Int, align: Int = 1) throws -> CGContext {
+        let scale = min(1.0, Double(edge) / Double(max(image.width, image.height)))
+        func length(_ dimension: Int) -> Int {
+            max(1, Int((Double(dimension) * scale / Double(align)).rounded())) * align
+        }
+        let w = length(image.width), h = length(image.height)
+        let ctx = try context(width: w, height: h)
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return ctx
+    }
+
+    private static func jpeg(_ image: CGImage, edge: Int) throws -> String {
+        let bytes = NSMutableData()
+        guard let bitmap = try scaled(image, edge: edge).makeImage(),
+              let dest = CGImageDestinationCreateWithData(bytes, UTType.jpeg.identifier as CFString, 1, nil)
+        else { throw Failure("Não consegui preparar a pré-visualização.") }
+        CGImageDestinationAddImage(dest, bitmap, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
+        guard CGImageDestinationFinalize(dest) else { throw Failure("Erro ao converter a imagem.") }
+        return bytes.base64EncodedString()
+    }
+
+    private static func recognize(_ image: CGImage, level: VNRequestTextRecognitionLevel) throws -> String {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = level
+        request.recognitionLanguages = ["pt-BR", "en-US"]
+        request.automaticallyDetectsLanguage = level == .accurate
+        request.usesLanguageCorrection = false
+        try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+    }
+
+    static func picture(_ bytes: Data) throws -> Message {
+        // ImageIO aplica a orientação, escolhe a primeira imagem e descarta os
+        // metadados. O modelo recebe uma grelha RGB independente do JPEG.
+        let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 2880]
+        guard bytes.count <= maxBytes,
+              let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int,
+              let h = props[kCGImagePropertyPixelHeight] as? Int,
+              w > 0, h > 0, w <= 80_000_000 / h,
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, opts as CFDictionary)
+        else { throw Failure("Não consegui abrir esta imagem. Tenta uma versão em PNG ou JPEG até 80 megapíxeis.") }
+        let ctx = try scaled(image, edge: 640, align: 32)
+        guard let src = ctx.data?.assumingMemoryBound(to: UInt8.self) else {
+            throw Failure("Não foi possível obter os píxeis da imagem.")
+        }
+        let count = ctx.width * ctx.height
+        var rgb = Data(count: count * 3)
+        rgb.withUnsafeMutableBytes { (out: UnsafeMutableRawBufferPointer) in
+            for i in 0..<count {
+                out[i*3] = src[i*4]
+                out[i*3+1] = src[i*4+1]
+                out[i*3+2] = src[i*4+2]
+            }
+        }
+        // A pré-visualização e o modelo visual não têm de esperar pela
+        // preparação dos modelos de OCR de maior precisão.
+        let text = (try? recognize(image, level: .fast)) ?? ""
+        return ["nativeText": text, "ocr": !text.isEmpty,
+                "image": try jpeg(image, edge: 1152), "thumb": try jpeg(image, edge: 180),
+                "rgb": rgb.base64EncodedString(), "rgbWidth": ctx.width, "rgbHeight": ctx.height]
+    }
+
+    private static func scan(_ page: PDFPage) throws -> String {
+        guard let reference = page.pageRef else { throw Failure("Página ilegível.") }
+        let bounds = page.bounds(for: .cropBox)
+        guard bounds.width.isFinite, bounds.height.isFinite, bounds.width > 0, bounds.height > 0 else {
+            throw Failure("Dimensão de página inválida.")
+        }
+        let longest = max(bounds.width, bounds.height)
+        let w = max(1, Int((bounds.width / longest * 2000).rounded()))
+        let h = max(1, Int((bounds.height / longest * 2000).rounded()))
+        let ctx = try context(width: w, height: h)
+        let rect = CGRect(x: 0, y: 0, width: w, height: h)
+        ctx.concatenate(reference.getDrawingTransform(.cropBox, rect: rect, rotate: 0,
+                                                       preserveAspectRatio: true))
+        ctx.drawPDFPage(reference)
+        guard let image = ctx.makeImage() else { throw Failure("Página ilegível.") }
+        if let text = try? recognize(image, level: .accurate), !text.isEmpty { return text }
+        return try recognize(image, level: .fast)
+    }
+
+    static func pdf(_ bytes: Data) throws -> Message? {
+        // Sem resultado nativo, conserva-se a extração de PDF do serviço.
+        guard let doc = PDFDocument(data: bytes), !doc.isLocked, doc.allowsCopying,
+              doc.pageCount <= 600 else { return nil }
+        var sections: [String] = []
+        var scanned = 0, length = 0
+        for index in 0..<doc.pageCount {
+            let item = try autoreleasepool { () throws -> String in
+                guard let page = doc.page(at: index) else { throw Failure("Página ilegível.") }
+                let text = page.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if !text.isEmpty { return text }
+                scanned += 1
+                guard scanned <= 32 else {
+                    throw Failure("O PDF tem mais de 32 páginas sem texto. Divide-o em partes para usar OCR.")
+                }
+                return try scan(page)
+            }
+            guard !item.isEmpty else { continue }
+            let section = "[Página \(index+1)]\n" + item
+            length += section.utf16.count + 2
+            guard length <= 600_000 else { throw Failure("O PDF ultrapassa 600 000 caracteres.") }
+            sections.append(section)
+        }
+        guard !sections.isEmpty else { return nil }
+        return ["nativeText": sections.joined(separator: "\n\n"), "ocr": scanned > 0]
+    }
+}
+
+private extension OrchardApp {
+    func attach(_ path: String, id: Any) {
+        let pasted = clipboardImages.removeValue(forKey: path)
+        let chosen = chosenFiles.remove(path) != nil
+        #if !DEBUG
+        guard pasted != nil || chosen else {
+            fail(id, path.hasPrefix("Colagem-") ? "Volta a colar a imagem. Cada anexo admite até 20 MiB."
+                 : "Escolhe o anexo no Finder ou arrasta-o para esta janela.")
+            return
+        }
+        #endif
+        let request: Message = ["action": "attach", "path": path, "id": id]
+        let ext = (path as NSString).pathExtension.lowercased()
+        guard pasted != nil || ext == "pdf" || Media.images.contains(ext) else {
+            service.send(request)
+            return
+        }
+        imaging.async { [weak self] in
+            do {
+                let bytes = try pasted ?? Media.read(path)
+                let fields: Message
+                if ext == "pdf" {
+                    do { fields = try Media.pdf(bytes) ?? [:] }
+                    catch let error as Media.Failure { throw error }
+                    catch { fields = [:] }
+                } else {
+                    fields = try Media.picture(bytes)
+                }
+                let obj = request.merging(fields) { first, _ in first }
+                DispatchQueue.main.async { [weak self] in self?.service.send(obj) }
+            } catch {
+                DispatchQueue.main.async { [weak self] in self?.fail(id, error.localizedDescription) }
+            }
+        }
+    }
+
+    func export(_ obj: Message, id: Any) {
+        guard window.attachedSheet == nil else {
+            fail(id, "Fecha o painel atual antes de guardar.")
+            return
+        }
+        let format = obj["action"] as? String == "saveImage" ? "png" : obj["format"] as? String
+        guard let format, ["png", "pdf", "md"].contains(format) else {
+            fail(id, "Formato de exportação inválido.")
+            return
+        }
+        let title = obj["title"] as? String ?? "Orchard AI"
+        let safe = title.components(separatedBy: CharacterSet(charactersIn: "/:").union(.controlCharacters))
+            .joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: format) ?? .plainText]
+        panel.nameFieldStringValue = String((safe.isEmpty ? "Orchard AI" : safe).prefix(50)) + "." + format
+        panel.prompt = "Guardar"
+        panel.canCreateDirectories = true
+        panel.beginSheetModal(for: window) { [weak self] result in
+            guard let self else { return }
+            guard result == .OK, let url = panel.url else { ok(id, false); return }
+            imaging.async { [weak self] in
+                do {
+                    let bytes = try DocumentExport.data(obj, format: format)
+                    try bytes.write(to: url, options: .atomic)
+                    DispatchQueue.main.async { [weak self] in self?.ok(id) }
+                } catch {
+                    DispatchQueue.main.async { [weak self] in self?.fail(id, error.localizedDescription) }
+                }
+            }
+        }
+    }
+}
+
+enum DocumentExport {
+    static func data(_ obj: Message, format: String) throws -> Data {
+        if format == "png" {
+            var value = obj["image"] as? String ?? ""
+            let prefix = "data:image/png;base64,"
+            if value.hasPrefix(prefix) { value.removeFirst(prefix.count) }
+            guard value.utf8.count <= 28_000_000, let bytes = Data(base64Encoded: value),
+                  bytes.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]),
+                  let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+                  CGImageSourceGetCount(source) > 0 else {
+                throw Media.Failure("A imagem PNG não é válida.")
+            }
+            return bytes
+        }
+        guard let text = obj["text"] as? String, !text.isEmpty, text.utf8.count <= 8 * 1024 * 1024 else {
+            throw Media.Failure("A conversa está vazia ou excede o limite de exportação de 8 MiB.")
+        }
+        return try format == "pdf" ? document(text) : Data(text.utf8)
+    }
+
+    private static func document(_ text: String) throws -> Data {
+        let error = Media.Failure("Não consegui criar o PDF. Experimenta exportar em Markdown.")
+        let bytes = NSMutableData()
+        var paper = CGRect(x: 0, y: 0, width: 595, height: 842)
+        guard let consumer = CGDataConsumer(data: bytes as CFMutableData),
+              let ctx = CGContext(consumer: consumer, mediaBox: &paper, nil) else { throw error }
+        let accent = CGColor(srgbRed: 0.12, green: 0.35, blue: 0.24, alpha: 1)
+        let fontKey = NSAttributedString.Key(kCTFontAttributeName as String)
+        let colorKey = NSAttributedString.Key(kCTForegroundColorAttributeName as String)
+        let body = CTFontCreateWithName("Helvetica" as CFString, 11, nil)
+        let bold = CTFontCreateWithName("Helvetica-Bold" as CFString, 13, nil)
+        let title = CTFontCreateWithName("Helvetica-Bold" as CFString, 19, nil)
+        let code = CTFontCreateWithName("Menlo" as CFString, 9.5, nil)
+        let article = NSMutableAttributedString(string: "")
+        var fenced = false
+        text.enumerateLines { value, _ in
+            if value.hasPrefix("```") { fenced.toggle(); return }
+            let heading = !fenced && (value.hasPrefix("# ") || value.hasPrefix("## "))
+            var line = value
+            var attributes: [NSAttributedString.Key: Any] = [fontKey: fenced ? code : body]
+            if heading {
+                let primary = value.hasPrefix("# ")
+                line = String(value.dropFirst(primary ? 2 : 3))
+                attributes[fontKey] = primary ? title : bold
+                attributes[colorKey] = accent
+            }
+            article.append(NSAttributedString(string: line + "\n", attributes: attributes))
+        }
+        let formatter = CTFramesetterCreateWithAttributedString(article)
+        let rect = paper.insetBy(dx: 48, dy: 56)
+        let path = CGPath(rect: rect, transform: nil)
+        var at = 0, page = 1
+        repeat {
+            let frame = CTFramesetterCreateFrame(formatter, CFRange(location: at, length: 0), path, nil)
+            let count = CTFrameGetVisibleStringRange(frame).length
+            guard count > 0, page <= 2000 else { throw error }
+            ctx.beginPDFPage(nil)
+            ctx.textMatrix = .identity
+            CTFrameDraw(frame, ctx)
+            let label = NSAttributedString(string: "Orchard AI  ·  \(page)",
+                                           attributes: [fontKey: body, colorKey: accent])
+            ctx.textPosition = CGPoint(x: 48, y: 28)
+            CTLineDraw(CTLineCreateWithAttributedString(label), ctx)
+            ctx.endPDFPage()
+            at += count
+            page += 1
+        } while at < article.length
+        ctx.closePDF()
+        return bytes as Data
+    }
 }

@@ -21,7 +21,7 @@ function toolState(d){
   $('#compose').classList.toggle('shell',cmd)
   box.placeholder=web?'O que queres pesquisar na Internet?':cmd?'Comando zsh, por exemplo, ls -lh':'Escreve uma mensagem ou arrasta um ficheiro…'
   const note=web?'Vais rever a pesquisa antes do envio.':cmd?'Confirma o comando antes de executar.':''
-  $('#toolsNote').textContent=note
+  $('#toolsNote').textContent=note+(note&&d.docs.length?' Esta ação não usa os anexos.':'')
   $('#toolsNote').hidden=!note
   if(note)$('#hint').textContent=cmd?'Terminal · Sem rede · '+(project().folder||'Escolhe uma pasta'):'O Qwen usa os excertos da pesquisa para responder.'
   if(mic)$('#compose').classList.add('speaking')
@@ -75,12 +75,13 @@ function reviewAction(p){
   modal.querySelector('[data-a="decline"]').focus({preventScroll:true})
 }
 function fileDialog(){
+  if(programmer)throw Error('Muda para Conversa ou Agente para organizar os ficheiros da pasta original.')
   if(!project().folder)return projectDialog(pid,'files')
   form('Organizar ficheiros',`<small class="value">${esc(project().folder)}</small><label for="operation">Operação</label>
     <select id="operation"><option value="/pasta">Criar pasta</option><option value="/copiar">Copiar ficheiro</option><option value="/mover">Mover ou mudar o nome</option><option value="/lixo">Mover para o Lixo</option></select>
     <label for="fromPath" id="fromLabel">Nome da nova pasta</label><input id="fromPath" autofocus placeholder="Ex. Relatórios">
     <div hidden id="destination"><label for="toPath">Caminho e nome de destino</label><input id="toPath" placeholder="Ex. Relatórios/novo.txt"></div>
-    <small>Usa caminhos relativos à pasta do projeto. Podes rever a operação antes de a autorizar.</small>
+    <small>Esta operação afeta a pasta original. Usa caminhos relativos e confere o destino antes de autorizar.</small>
     ${bar('submit','Rever operação')}`,async()=>{
       const from=$('#fromPath').value.trim(),to=$('#toPath').value.trim(),op=$('#operation').value
       if(!from||(!$('#destination').hidden&&!to))throw Error('Indica os caminhos da operação.')

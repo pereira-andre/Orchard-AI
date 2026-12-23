@@ -1,4 +1,10 @@
 const symbols={
+pin:'<path d="m15 3 6 6-4 1-4 5-1 5-8-8 5-1 5-4zM8 16l-5 5"/>',
+archive:'<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8m-9 4h4"/>',
+download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
+brain:'<path d="M12 5a3 3 0 0 0-5.8 0A4 4 0 0 0 4 11a4 4 0 0 0 1.4 7A3.5 3.5 0 0 0 12 19V5a3 3 0 0 1 5.8 0A4 4 0 0 1 20 11a4 4 0 0 1-1.4 7A3.5 3.5 0 0 1 12 19M8 9q0 3-3 3m11-3q0 3 3 3M8 16q0-2 4-2t4 2"/>',
+image:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 18 5-5 3 3 4-5 5 5"/>',
+wand:'<path d="m4 20 11-11-2-2L2 18l2 2Zm6-10 2 2M6 3v4M4 5h4m10 8v6m-3-3h6M18 2v5m-2.5-2.5h5"/>',
 bulb:'<path d="M9 17c0-3-4-3.5-4-9a7 7 0 0 1 14 0c0 5.5-4 6-4 9H9Zm0 3h6m-5 2.5h4M9 9l3 3 3-3m-3 3v5"/>',
 globe:'<circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.3" ry="9.5"/><path d="M3 12h18"/>',
 terminal:'<rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="m6.5 9 3 3-3 3m6 0h4"/>',
