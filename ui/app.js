@@ -69,10 +69,11 @@ function composer(){
   $('#mode').classList.toggle('agent',agent)
   $('#mode').innerHTML=icon(agent?'agent':'chat',16)+(agent?'Agente':'Conversa')+icon('chev',13)
   $('#hint').innerHTML=`<span class="local"></span>`+(agent?'Agente · Confirma cada alteração antes de gravar':'A correr neste Mac')
+  toolState(d)
   const go=$('#send'), running=current()
   go.innerHTML=icon(running?'stop':'send',20)
   go.title=running?'Parar (Esc)':'Enviar (↵)'
-  go.disabled=sending||(!running&&(!!busy||!!mic||(!d.text.trim()&&!d.docs.length)||d.docs.some(f=>!f.id)))
+  go.disabled=sending||(!running&&(!!busy||!!mic||(!d.text.trim()&&(!!d.entry||!d.docs.length))||d.docs.some(f=>!f.id)))
   $('#mode').disabled=!!busy||sending
   if(busy&&!running)$('#hint').innerHTML='<button data-a="ongoing">Ver resposta em curso ↗</button>'
   $('#mic').classList.toggle('listening',mic?.state==='recording')
@@ -93,16 +94,17 @@ function turnHTML(t,index){
   }
   const live=!!t.live
   const tool=(a,i,label,cls='')=>`<button title="${label}" class="icon ${cls}" data-a="${a}" data-id="${t.id}">${icon(i,16)}</button>`
-  const steps=m.steps?.length?`<details class="steps"><summary>${m.steps.length===1?'1 operação':m.steps.length+' operações'} no projeto</summary>${m.steps.map(s=>`<p>${esc(s)}</p>`).join('')}</details>`:''
+  const steps=m.steps?.length?`<details class="steps"><summary>${m.steps.length===1?'1 operação':m.steps.length+' operações'}</summary>${m.steps.map(s=>`<p>${esc(s)}</p>`).join('')}</details>`:''
   let actions=''
   if(!live){
     const voice=speaking===t.id
     if(t.text)actions+=tool('copy','copy','Copiar resposta')+tool('speak',voice?'stop':'audio',voice?'Parar leitura':'Ouvir resposta',voice?'playing':'')
-    if(index===turns.length-1&&!m.written&&!busy)actions+=tool('retry','retry','Gerar de novo')
+    if(index===turns.length-1&&!m.written&&!m.terminal&&!busy)actions+=tool('retry','retry','Gerar de novo')
     if(t.text&&state.prefs.webhook)actions+=tool('automate','n8n','Enviar para o n8n')
-    actions+=`<span class="metrics" title="${Number(m.tokens||0)} tokens">Qwen3.5 ${esc(m.model)}B${m.tps?' · '+Number(m.tps).toLocaleString('pt-PT')+' tokens/s':''}</span>`
+    const thought=m.thoughtSeconds==null?'':' · Raciocinou '+(m.thoughtSeconds<1?'menos de 1':Math.round(m.thoughtSeconds))+' s'
+    actions+=`<span class="metrics" title="${Number(m.tokens||0)} tokens">Qwen3.5 ${esc(m.model)}B${thought}${m.tps?' · '+Number(m.tps).toLocaleString('pt-PT')+' tokens/s':''}</span>`
   }
-  return `<article class="assistant" ${live?'id="live"':''}><img class="avatar" alt="Orchard AI" src="mark.svg"><div>${steps}<div class="markdown">${renderMarkdown(t.text)}</div>${live&&!t.text?`<div class="progress">${esc(t.status)}</div>`:''}${live&&busy.proposal?'<button data-a="review" class="secondary">Rever alteração</button>':''}${m.stopped?'<div class="notice">Resposta interrompida.</div>':''}${m.error?`<div class="error">${esc(m.error)}</div>`:''}${(m.notes||[]).map(n=>`<div class="notice">${esc(n)}</div>`).join('')}<div class="actions">${actions}</div></div></article>`
+  return `<article class="assistant" data-turn="${esc(t.id)}" ${live?'id="live"':''}><img class="avatar" alt="Orchard AI" src="mark.svg"><div>${steps}${commandView(m.terminal,live)}<div class="markdown">${renderMarkdown(t.text)}</div>${live&&!t.text?`<div class="progress">${esc(t.status)}</div>`:''}${live&&busy.proposal?'<button data-a="review" class="secondary">Rever pedido</button>':''}${m.stopped?'<div class="notice">Resposta interrompida.</div>':''}${m.error?`<div class="error">${esc(m.error)}</div>`:''}${(m.notes||[]).map(n=>`<div class="notice">${esc(n)}</div>`).join('')}${sourcesView(m)}<div class="actions">${actions}</div></div></article>`
 }
 function goEnd(){
   scrolling=true
@@ -157,16 +159,20 @@ async function attach(paths){
     })
   }
 }
-async function send(retry=false){
+async function send(retry=false,operation=''){
   if(busy||sending||mic)return
   const d=draft()
-  if(!retry&&(!d.text.trim()&&!d.docs.length||d.docs.some(v=>!v.id)))return
+  if(!operation&&!retry&&(!d.text.trim()&&(d.entry||!d.docs.length)||d.docs.some(v=>!v.id)))return
+  if(!project().folder&&!operation&&!retry&&(d.entry===RUN||(!d.entry&&/^\/(terminal|cmd|lixo|pasta|mover|copiar)\s/i.test(d.text.trim()))))return projectDialog(pid,'folder')
   const model=state.prefs.model, old=cid||'new'+pid
   sending=true
   box.disabled=true
   try{
-    const res=await rpc('send',{model,cid,pid,text:d.text,docs:retry?[]:d.docs.map(f=>f.id),agent,retry})
-    if(!retry)drafts.delete(old)
+    const res=await rpc('send',{model,cid,pid,text:operation||d.text,entry:operation?'':(d.entry||''),docs:retry||operation?[]:d.docs.map(f=>f.id),agent,retry})
+    if(!retry){
+      drafts.delete(old)
+      if(operation)drafts.set(res.cid,d)
+    }
     state=res.state;cid=res.cid;turns=res.turns
     busy={cid,live:true,text:'',status:'A iniciar…',meta:{model,agent,steps:[]}}
   }finally{sending=false;box.disabled=false;render(true);box.focus()}
@@ -200,7 +206,26 @@ function receiveEvent(e){
         if(el){$('#live .progress')?.remove();el.innerHTML=renderMarkdown(busy.text);if(scrolling)goEnd()}
       }
       return
+    case 'working':
+    case 'evidence':
+      busy.proposal=null
+      if(modal.open&&modal.dataset.kind==='review')modal.close()
+      Object.assign(busy.meta,e.records)
+      busy.status=e.text||'A preparar a resposta…'
+      break
+    case 'output':{
+      const t=busy.meta.terminal
+      if(t)t.output+=e.text
+      const area=$('#live .output')
+      if(current()&&area&&t){
+        area.textContent=t.output
+        area.scrollTop=area.scrollHeight
+        if(scrolling)goEnd()
+      }
+      return
+    }
     case 'proposal':
+      busy.text=''
       busy.proposal=e.proposal
       busy.status='A aguardar a tua confirmação'
       if(current()&&!modal.open)review()
@@ -262,13 +287,15 @@ function projectDialog(id,activate=false){
     <label for="notes">Instruções do projeto</label><textarea rows="4" id="notes" placeholder="O que deve o Qwen ter em conta em todas as conversas deste projeto?" maxlength="1800">${esc(p.notes)}</textarea>
     ${bar('submit',id?'Guardar':'Criar projeto',false,del)}`,async()=>{
       const folder=$('#folder').value
-      if(activate&&!folder)throw Error('Escolhe uma pasta para ativar o Agente.')
+      if(activate&&!folder)throw Error('Escolhe a pasta de trabalho do projeto.')
       const res=await rpc('project',{pid:id||null,name:$('#pname').value,notes:$('#notes').value,folder})
       state=res;modal.close()
       if(res.prefs.project!==pid)await openChat(null,res.prefs.project)
       if(!folder)agent=false
-      if(activate)agent=true
+      if(activate===true)agent=true
       render();box.focus()
+      if(activate==='terminal')chooseEntry(RUN)
+      if(activate==='files')fileDialog()
     },'project')
 }
 function settings(){
@@ -303,15 +330,17 @@ function search(){
   field.oninput=()=>perform(find); perform(find)
 }
 function review(){
-  const p=busy.proposal
-  const diff=esc(p.diff).split('\n').map(l=>`<b class="${l.startsWith('+')?'add':l.startsWith('-')?'del':''}">${l||' '}</b>`).join('')
-  dialog(p.exists?'Rever alteração':'Criar ficheiro',`<p><b>${esc(p.path)}</b><small>${esc(project().folder)}</small></p><pre class="review">${p.exists?diff:esc(p.content)}</pre>
-    <small>${p.exists?'Será guardada uma cópia do original antes da substituição.':'O ficheiro só será criado se confirmares.'}</small><div class="bar"><button class="secondary" data-a="decline">Recusar</button><button class="primary" data-a="approve">${p.exists?'Aplicar alteração':'Criar ficheiro'}</button></div>`,'review',true)
+  if(current()&&busy.proposal)reviewAction(busy.proposal)
 }
 async function decide(accept){
-  if(!busy?.proposal)return
-  await rpc('decide',{cid:busy.cid,accept})
-  if(modal.open)modal.close()
+  if(!busy?.proposal||busy.deciding)return
+  const turn=busy
+  turn.deciding=true
+  try{
+    await rpc('decide',{cid:turn.cid,token:turn.proposal.token,accept})
+    if(modal.open&&modal.dataset.kind==='review')modal.close()
+    if(busy===turn)turn.proposal=null
+  }finally{turn.deciding=false}
 }
 async function toggleMic(){
   if(!mic){
@@ -341,6 +370,7 @@ async function toggleMic(){
   }
 }
 function suggest(text){
+  draft().entry=''
   if(!draft().text)draft().text=text
   composer();box.focus();box.setSelectionRange(box.value.length,box.value.length)
 }
@@ -404,10 +434,25 @@ async function action(a,id,el){
     case 'model':
       menu(el,[['4','Mais rápido · uso diário'],['9','Mais detalhe · maior uso de memória']].map(([m,t])=>['chooseModel','cpu','Qwen3.5 '+m+'B',m,t,state.prefs.model===m]));break
     case 'chooseModel':await prefs({model:id});box.focus();break
+    case 'thinking':
+      await prefs({thinking:!state.prefs.thinking})
+      composer();box.focus();break
     case 'mode':
-      menu(el,[['chatMode','chat','Conversa','','Usar mensagens e anexos',!agent],['agentMode','agent','Agente','',project().folder?'Ler a pasta e propor alterações':'Associar uma pasta para começar',agent]],true);break
-    case 'chatMode':agent=false;composer();box.focus();break
+      menu(el,[['chatMode','chat','Conversa','','Usar mensagens e anexos',!agent],['agentMode','agent','Agente','',project().folder?'Ficheiros, terminal e pesquisa com autorização':'Associar uma pasta para começar',agent],['files','folder','Organizar ficheiros','','Criar pasta, copiar, mover ou pôr no Lixo']],true);break
+    case 'chatMode':agent=false;draft().entry='';composer();box.focus();break
+    case 'web':return chooseEntry(WEB)
+    case 'terminal':return chooseEntry(RUN)
+    case 'files':return fileDialog()
+    case 'copyOutput':await rpc('copy',{text:el.closest('.console').querySelector('.output').textContent});showToast('Saída copiada');break
+    case 'visit':{
+      const owner=el.closest('.assistant')
+      const row=owner.id==='live'?busy:turns.find(t=>t.id===owner.dataset.turn)
+      const src=row?.meta?.sources?.[Number(id)]
+      if(src)await rpc('openSource',{url:src.url})
+      break
+    }
     case 'agentMode':
+      draft().entry=''
       if(!project().folder)projectDialog(pid,true)
       else{agent=true;composer();box.focus()}
       break
@@ -459,6 +504,7 @@ document.onkeydown=e=>{
   if(e.key==='Escape'){
     if(!popup.hidden){hidePopup();return}
     if(modal.open)return
+    if(!busy&&draft().entry){chooseEntry('');return}
     if(mic?.state==='recording')perform(toggleMic)
     else if(current())perform(stop)
   }
@@ -480,6 +526,7 @@ document.onmousedown=e=>{
 document.onclick=e=>{
   const el=e.target.closest('button[data-a]')
   if(!el||el.disabled)return
+  if(['approve','visit'].includes(el.dataset.a)&&!e.isTrusted&&!window.webkit.messageHandlers.test)return
   if(popup.contains(el))hidePopup()
   perform(()=>action(el.dataset.a,el.dataset.id,el))
 }
@@ -487,7 +534,7 @@ window.onresize=()=>{hidePopup();if(state)fit()}
 window.onblur=hidePopup
 $$('[data-i]').forEach(i=>i.innerHTML=icon(i.dataset.i))
 perform(async()=>{
-  state=await rpc('init')
+  state=await rpc('init',{newWindow:true})
   pid=state.prefs.project
   applyTheme()
   render(true);box.focus()

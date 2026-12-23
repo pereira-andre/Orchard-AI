@@ -174,3 +174,45 @@ dialog .line>input{flex:1;min-width:0}
 :root[data-theme=dark] #tools #send:not(:disabled){background:#89c999;color:#19291e}
 :root[data-theme=dark] #tools #send:not(:disabled):hover{background:#a6e5ad}
 #tools #send:disabled{background:#acc5b3}
+/* Ferramentas com autorização individual */
+#tools .sep{height:17px;width:1px;background:var(--line);margin:0 2px}
+#tools .shortcut{color:var(--sub);padding:0 8px;gap:6px;border-radius:10px;font-size:13px;font-weight:450}
+#tools .shortcut svg{width:16px;height:16px}
+#tools .shortcut[aria-pressed=true]{color:var(--focus);background:var(--tint);font-weight:550}
+#toolsNote{padding:10px 18px 0;color:var(--focus);font-size:12px}
+#compose.shell #prompt{font:14px/22px ui-monospace,Menlo,monospace;white-space:pre-wrap}
+#compose.speaking .shortcut span{display:none}
+#hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#popup small{white-space:normal;max-width:235px;line-height:1.35}
+.reviewLabel,.sourceTitle{display:flex;align-items:center;color:var(--focus);font-weight:550;gap:7px;font-size:13px}
+.fieldname{font-size:12px;color:var(--sub);display:block;margin:10px 0 3px}
+.value{white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text;cursor:text;line-height:1.55}
+.exact,.value{unicode-bidi:isolate}
+.exact{font-size:14px}
+.consentNote{border-top:1px solid var(--line);margin-top:17px;padding-top:13px;color:var(--sub);font-size:13px;line-height:1.5;display:flex;gap:9px}
+.consentNote svg{margin-top:1px;color:var(--focus)}
+.console{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:var(--code);margin:5px 0 12px}
+.console .codehead{gap:9px;font-size:12px}
+.cmdline,.console .output{font:13px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.cmdline{padding:12px 15px 3px;color:var(--focus)}
+.cmdline b{font-weight:bold;opacity:.8}
+.console .output{max-height:215px;overflow:auto;margin:0;padding:4px 15px 10px}
+.console small{padding:2px 15px 9px}
+.sources{border:1px solid var(--line);border-radius:12px;margin:17px 0 13px;padding:8px 11px;overflow:hidden}
+.sourceTitle{padding:4px 4px 9px;font-size:12px}
+.source{position:relative;border-top:1px solid var(--line);padding:3px 0}
+.source .visit{max-width:calc(100% - 25px);width:100%;padding:5px 5px 5px 2px;font-size:13.5px;line-height:1.6;gap:7px}
+.source .idx{flex:none;display:inline-flex;font-size:11px;color:var(--focus);background:var(--tint);width:20px;height:20px;align-items:center;justify-content:center;border-radius:6px;font-weight:550}
+.source .ell{flex:1}
+.source .visit small{font-size:11.5px;margin:0;max-width:28%;text-overflow:ellipsis;overflow:hidden}
+.source .visit svg{color:var(--sub)}
+.source details{font-size:13px;line-height:1.55;color:var(--sub)}
+.source details>div{padding:1px 14px 6px 29px;overflow-wrap:anywhere}
+.source summary{position:absolute;right:0;top:5px;height:25px;width:25px;display:grid;place-items:center;list-style:none;border-radius:5px}
+.source summary::-webkit-details-marker{display:none}
+.source summary:hover{background:var(--hover)}
+.source details[open] svg{transform:rotate(180deg)}
+#compose{container-type:inline-size}
+@container (max-width:605px){#tools .shortcut span{display:none}#tools .shortcut[aria-pressed=true] span{display:inline}#compose.speaking #tools .shortcut span{display:none}}
+@container (max-width:548px){#tools .shortcut[aria-pressed=true] span{display:none}}
+.console .codehead span:last-of-type{white-space:nowrap;flex-shrink:0}

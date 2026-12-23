@@ -5,10 +5,12 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 
 BASE = Path.home() / "Library/Application Support/Orchard Works/Pilotagem/v4"
 INPUT_LIMIT = 8192
 OUTPUT_LIMIT = 4096
+THINK_LIMIT = 1024
 
 
 def tool(name, description, required, **properties):
@@ -27,6 +29,15 @@ TOOLS = [
     tool("write_file", "Abre uma pré-visualização para criar ou substituir um ficheiro. Não grava. Chama diretamente para apresentar a proposta ao utilizador.",
          ["path", "content"], path=PATH,
          content={"type": "string", "description": "Texto completo, sem delimitadores de código."}),
+    tool("web_search", "Propõe uma pesquisa na Internet para responder com informação atual. Envia só termos públicos e sem dados privados.",
+         ["query"], query={"type":"string","description":"Termos da pesquisa."}),
+    tool("run_command", "Propõe um comando zsh na pasta do projeto. Usa para terminal e testes. Para apagar, usa trash_file.",
+         ["command"], command={"type":"string","description":"Comando local exato, uma só linha, sem rede e sem sudo."}),
+    tool("trash_file", "Propõe mover um ficheiro da pasta do projeto para o Lixo, incluindo ficheiros ZIP.",
+         ["path"], path=PATH),
+    tool("manage_file", "Cria uma pasta (mkdir), copia um ficheiro (copy) ou move/muda o nome de um ficheiro (move).",
+         ["operation","path"], operation={"type":"string","enum":["mkdir","copy","move"]},path=PATH,
+         destination={"type":"string","description":"Caminho relativo completo do destino. Omite para mkdir."}),
 ]
 NAMES = {t["function"]["name"] for t in TOOLS}
 
@@ -67,7 +78,7 @@ def prepare(messages):
     return result
 
 
-def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT):
+def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False):
     """Preserva as instruções, o pedido e os pares de ferramenta e resultado."""
     rows = prepare(messages)
     first = int(bool(rows and rows[0]["role"] == "system"))
@@ -77,7 +88,7 @@ def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT):
 
     def render(parts):
         return tokenizer.apply_chat_template(
-            parts, add_generation_prompt=True, enable_thinking=False, tokenize=True,
+            parts, add_generation_prompt=True, enable_thinking=thinking, tokenize=True,
             tools=TOOLS if agent else None,
         )
 
@@ -142,7 +153,7 @@ def parse_call(raw):
         args["start_line"] = int(args["start_line"])
     schema = next(t["function"]["parameters"] for t in TOOLS if t["function"]["name"] == name)
     if (args.keys() - schema["properties"].keys() or set(schema["required"]) - args.keys()
-            or not args["path"].strip()):
+            or any(not str(args[k]).strip() for k in schema["required"])):
         raise invalid
     return {"name": name, "arguments": args}
 
@@ -151,8 +162,9 @@ class Output:
     """Trata delimitadores mesmo quando divididos entre vários tokens."""
     markers = ("<think>", "</think>", "<tool_call>", "</tool_call>", "<|im_end|>", "<|im_start|>")
 
-    def __init__(self):
-        self.hidden = False
+    def __init__(self, thinking=False):
+        # Com raciocínio, a abertura de <think> já vem no prompt Qwen.
+        self.hidden = thinking
         self.pending = ""
         self.call = None
         self.closed = False
@@ -242,21 +254,51 @@ class Engine:
             send(kind, id=request["id"], **fields)
 
         agent = request.get("agent") is True
+        thinking = request.get("thinking") is True
         limit = min(OUTPUT_LIMIT, max(1, int(request.get("max_tokens", 1536))))
-        tokens, trimmed = prompt_for(self.tokenizer, request["messages"], agent)
+        tokens, trimmed = prompt_for(self.tokenizer, request["messages"], agent, thinking=thinking)
         if trimmed:
             emit("notice", text="Usei apenas parte do histórico ou dos documentos para caber na memória.")
         suffix, cache = self.prefill(tokens, emit)
-        output = Output()
+        output = Output(thinking)
+        sample = make_sampler(temp=0 if agent or request.get("web") else 0.55, top_p=0.9, top_k=20)
+        sampler = sample
+        budget = 0
+        if thinking:
+            import mlx.core as mx
+            end, = self.tokenizer.encode("</think>", add_special_tokens=False)
+            budget = THINK_LIMIT
+            sampled = 0
+            # MLX calcula um token de avanço. Reserva espaço para a resposta
+            # mesmo quando o modelo não termina o raciocínio espontaneamente.
+            def sampler(logprobs):
+                nonlocal sampled
+                sampled += 1
+                if sampled == budget + 1 and output.hidden:
+                    return mx.array([end], dtype=mx.uint32)
+                return sample(logprobs)
+            emit("thinking", seconds=0)
+            started = time.monotonic()
+            last_tick = 0
+        reasoning_tokens = 0
         stream = stream_generate(self.model, self.tokenizer, suffix, prompt_cache=cache,
-                                 sampler=make_sampler(temp=0 if agent else 0.55, top_p=0.9, top_k=20),
-                                 max_tokens=limit)
+                                 sampler=sampler, max_tokens=min(OUTPUT_LIMIT, limit + budget + int(thinking)))
         try:
             for chunk in stream:
                 text = output.feed(chunk.text)
+                if thinking and not reasoning_tokens:
+                    elapsed = time.monotonic() - started
+                    if not output.hidden:
+                        reasoning_tokens = chunk.generation_tokens
+                        emit("thought", seconds=round(elapsed, 1))
+                    elif int(elapsed) > last_tick:
+                        last_tick = int(elapsed)
+                        emit("thinking", seconds=last_tick)
                 if text:
                     emit("delta", text=text)
                 if output.closed:
+                    break
+                if reasoning_tokens and chunk.generation_tokens >= reasoning_tokens + limit:
                     break
         finally:
             stream.close()
@@ -272,7 +314,7 @@ class Engine:
             return
         if not output.visible:
             raise RequestError("O modelo não gerou uma resposta. Experimenta reformular o pedido.")
-        if chunk.finish_reason == "length":
+        if chunk.finish_reason == "length" or (reasoning_tokens and not chunk.finish_reason):
             emit("notice", text="A resposta atingiu o limite. Podes pedir para continuar.")
         emit("done", tps=round(chunk.generation_tps, 1), tokens=chunk.generation_tokens)
 

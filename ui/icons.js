@@ -1,4 +1,11 @@
 const symbols={
+bulb:'<path d="M9 17c0-3-4-3.5-4-9a7 7 0 0 1 14 0c0 5.5-4 6-4 9H9Zm0 3h6m-5 2.5h4M9 9l3 3 3-3m-3 3v5"/>',
+globe:'<circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.3" ry="9.5"/><path d="M3 12h18"/>',
+terminal:'<rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="m6.5 9 3 3-3 3m6 0h4"/>',
+external:'<path d="M8 16 19 5M9 5h10v10"/>',
+arrow:'<path d="M3 12h17m-7-7 7 7-7 7"/>',
+safety:'<path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5Z"/><path d="m8 12 3 3 5-6"/>',
+
 sidebar:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
 new:'<path d="M11 4H6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-6M17 3.5a2.5 2.5 0 0 1 3.5 3.6L12 15l-4 1 1-4Z"/>',
 search:'<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',

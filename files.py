@@ -413,7 +413,7 @@ def _listing(fd):
             if stat.S_ISDIR(info.st_mode):
                 entries.append(name + "/")
             elif (stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and
-                  _kind(name) in TEXT | DOCS and info.st_size <= MAX_INPUT):
+                  (_kind(name) in TEXT | DOCS and info.st_size <= MAX_INPUT or _kind(name) == "zip")):
                 entries.append(name)
     if not entries:
         return "Não encontrei ficheiros ou subpastas legíveis nesta pasta."

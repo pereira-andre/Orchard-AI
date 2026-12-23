@@ -1,6 +1,6 @@
-# Orchard AI 1.0
+# Orchard AI 1.1
 
-Conversa com Qwen3.5 4B e 9B, projetos, documentos, ditado e leitura em voz alta. O Agente permite rever e aprovar alterações aos ficheiros.
+Raciocínio opcional, pesquisa na Internet mediante autorização, terminal isolado e organização de ficheiros com confirmação.
 
 Mac com Apple Silicon e macOS 26 ou posterior. É necessária a instalação local de Python, MLX e modelos Qwen. Os pacotes não incluem os pesos dos modelos, as conversas ou os dados pessoais.
 
@@ -8,6 +8,7 @@ Mac com Apple Silicon e macOS 26 ou posterior. É necessária a instalação loc
 
 | Release | Destaque | Pacote para Mac |
 |---|---|---|
+| [1.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.1) | Raciocínio e ferramentas | [Orchard-AI-1.1.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.1/Orchard-AI-1.1.zip) |
 | [1.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.0) | Primeira versão local | [Orchard-AI-1.0.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.0/Orchard-AI-1.0.zip) |
 
 ## Recuperar uma versão
@@ -21,4 +22,6 @@ As aplicações têm assinatura local. Se o macOS impedir a abertura de um pacot
 
 ## Código desta versão
 
-O ZIP contém a aplicação original completa. O código disponível nesta etiqueta inclui Python, a interface web e os recursos recuperados. O ficheiro Swift original não estava no pacote, pelo que esta etiqueta não permite recompilar a aplicação nativa.
+Recuperei Python, interface e recursos da aplicação original e usei Mac.swift e build.sh da versão 1.3. A recompilação reproduziu todos os ficheiros da app original, byte a byte. A bateria de testes da época não estava no arquivo.
+
+Com as ferramentas de compilação do Xcode instaladas, executa `./build.sh` na raiz do projeto. A aplicação compilada fica em `build/Orchard AI.app`.
