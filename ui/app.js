@@ -26,6 +26,10 @@ function failure(e){ showToast(e?.message||String(e)) }
 async function perform(fn){try{await fn()}catch(err){failure(err)}}
 function project(id=pid){return state.projects.find(p=>p.id===id)}
 function chat(id=cid){return state.chats.find(c=>c.id===id)}
+function modelLabel(id){
+  return state.catalog?.[id]?.label||(/^[49]$/.test(id)?'Qwen3.5 '+id+'B':id||'Qwen3.5')
+}
+function modelDetail(id){return state.catalog?.[id]?.detail||''}
 function current(){return busy&&busy.cid===cid}
 function draft(){
   const key=cid||'new'+pid
@@ -55,8 +59,11 @@ function navigation(){
   $('#crumb').innerHTML=icon('folder',16)+`<span class="ell">${esc(p.name)}</span>`
   $('#chatTitle').textContent=c?.title||'Nova conversa'
   $('#chatMenu').hidden=!c
-  $('#model').innerHTML=icon('cpu',16)+`Qwen3.5 ${state.prefs.model}B`+icon('chev',14)
-  $('#model').disabled=!!busy||sending
+  const model=$('#model'), id=state.prefs.model
+  const label=state.models.length?modelLabel(id):'Sem modelos'
+  model.innerHTML=icon('cpu',16)+`<span class="ell">${esc(label)}</span>`+icon('chev',14)
+  model.title=state.models.length?[label,modelDetail(id)].filter(Boolean).join(' · '):'Nenhum modelo instalado'
+  model.disabled=!!busy||sending||!state.models.length
 }
 function fit(){
   box.style.height='0px'
@@ -102,7 +109,7 @@ function turnHTML(t,index){
     if(index===turns.length-1&&!m.written&&!m.terminal&&!busy)actions+=tool('retry','retry','Gerar de novo')
     if(t.text&&state.prefs.webhook)actions+=tool('automate','n8n','Enviar para o n8n')
     const thought=m.thoughtSeconds==null?'':' · Raciocinou '+(m.thoughtSeconds<1?'menos de 1':Math.round(m.thoughtSeconds))+' s'
-    actions+=`<span class="metrics" title="${Number(m.tokens||0)} tokens">Qwen3.5 ${esc(m.model)}B${thought}${m.tps?' · '+Number(m.tps).toLocaleString('pt-PT')+' tokens/s':''}</span>`
+    actions+=`<span class="metrics" title="${Number(m.tokens||0)} tokens">${esc(modelLabel(m.model))}${thought}${m.tps?' · '+Number(m.tps).toLocaleString('pt-PT')+' tokens/s':''}</span>`
   }
   return `<article class="assistant" data-turn="${esc(t.id)}" ${live?'id="live"':''}><img class="avatar" alt="Orchard AI" src="mark.svg"><div>${steps}${commandView(m.terminal,live)}<div class="markdown">${renderMarkdown(t.text)}</div>${live&&!t.text?`<div class="progress">${esc(t.status)}</div>`:''}${live&&busy.proposal?'<button data-a="review" class="secondary">Rever pedido</button>':''}${m.stopped?'<div class="notice">Resposta interrompida.</div>':''}${m.error?`<div class="error">${esc(m.error)}</div>`:''}${(m.notes||[]).map(n=>`<div class="notice">${esc(n)}</div>`).join('')}${sourcesView(m)}<div class="actions">${actions}</div></div></article>`
 }
@@ -302,9 +309,10 @@ function settings(){
   const p=state.prefs
   form('Definições',`
     <div class="line">
-      <div class="fill"><label for="pmodel">Modelo local</label><select id="pmodel">${['4','9'].map(m=>`<option value="${m}" ${m===p.model?'selected':''}>Qwen3.5 ${m}B</option>`).join('')}</select></div>
+      <div class="fill modelField"><label for="pmodel">Modelo local</label><select id="pmodel" aria-describedby="modelDetail" ${state.models.length?'':'disabled'}>${state.models.map(m=>`<option value="${esc(m)}" ${m===p.model?'selected':''}>${esc(modelLabel(m))}</option>`).join('')||'<option value="">Sem modelos</option>'}</select></div>
       <div class="fill"><label for="theme">Aspeto</label><select id="theme">${[['system','Sistema'],['light','Claro'],['dark','Escuro']].map(([id,t])=>`<option value="${id}" ${p.theme===id?'selected':''}>${t}</option>`).join('')}</select></div>
     </div>
+    <small id="modelDetail"></small>
     <label for="instructions">Instruções pessoais</label><textarea id="instructions" maxlength="1600" rows="3" placeholder="Ex. Responde em português europeu e usa exemplos curtos.">${esc(p.instructions)}</textarea>
     <small>Aplicam-se a todas as conversas neste Mac.</small>
     <label for="hook">Automatização local com n8n · opcional</label>
@@ -314,9 +322,14 @@ function settings(){
     <small>O histórico e o texto dos anexos ficam em ~/Library/Application Support/Orchard AI. O modelo é libertado após 5 minutos de inatividade.</small>
     ${bar('submit','Guardar',false,'<button data-a="unload" class="secondary" '+(busy?'disabled':'')+'>Libertar memória</button><div class="fill"></div>')}`,
     async()=>{
-      await prefs({model:$('#pmodel').value,theme:$('#theme').value,webhook:$('#hook').value,instructions:$('#instructions').value})
+      const fields={theme:$('#theme').value,webhook:$('#hook').value,instructions:$('#instructions').value}
+      if(!$('#pmodel').disabled)fields.model=$('#pmodel').value
+      await prefs(fields)
       modal.close();render();box.focus()
     },'settings')
+  const selector=$('#pmodel')
+  selector.onchange=()=>{$('#modelDetail').textContent=modelDetail(selector.value)}
+  selector.onchange()
 }
 function search(){
   dialog('Pesquisar conversas','<input autofocus id="query" placeholder="Pesquisar em todos os projetos…" maxlength="250"><div id="results"></div>','search')
@@ -432,7 +445,7 @@ async function action(a,id,el){
         else navigation()
       },true);break
     case 'model':
-      menu(el,[['4','Mais rápido · uso diário'],['9','Mais detalhe · maior uso de memória']].map(([m,t])=>['chooseModel','cpu','Qwen3.5 '+m+'B',m,t,state.prefs.model===m]));break
+      menu(el,state.models.map(m=>['chooseModel','cpu',esc(modelLabel(m)),m,esc(modelDetail(m)),state.prefs.model===m]));break
     case 'chooseModel':await prefs({model:id});box.focus();break
     case 'thinking':
       await prefs({thinking:!state.prefs.thinking})

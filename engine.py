@@ -7,7 +7,8 @@ import re
 import sys
 import time
 
-BASE = Path.home() / "Library/Application Support/Orchard Works/Pilotagem/v4"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from model_catalog import BASE, PATHS, installed
 INPUT_LIMIT = 8192
 OUTPUT_LIMIT = 4096
 THINK_LIMIT = 1024
@@ -218,7 +219,14 @@ class Output:
 class Engine:
     def __init__(self, path):
         from mlx_lm import load
-        self.model, self.tokenizer = load(str(path), tokenizer_config={"trust_remote_code": False})
+        # A edição só de texto do 9B usa o nome qwen3_5_text. O MLX local
+        # suporta estes pesos na implementação Qwen3.5 integrada.
+        config = json.loads((path / "config.json").read_text())
+        if config["model_type"] not in ("qwen3_5", "qwen3_5_text"):
+            raise RequestError("Configuração de modelo incompatível.")
+        self.model, self.tokenizer = load(str(path), model_config={"model_type": "qwen3_5"},
+                                          tokenizer_config={"trust_remote_code": False},
+                                          trust_remote_code=False)
         self.prefix = []
         self.cache = None
 
@@ -322,14 +330,11 @@ class Engine:
 def main():
     os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
                       HF_HUB_DISABLE_TELEMETRY="1", TOKENIZERS_PARALLELISM="false")
-    if len(sys.argv) != 2 or sys.argv[1] not in ("4", "9"):
-        send("error", id=None, error="Seleciona o Qwen 4B ou 9B.")
+    if len(sys.argv) != 2 or not installed(sys.argv[1]):
+        send("error", id=None, error="Seleciona um dos modelos locais instalados.")
         return 1
     try:
-        path = BASE / ("qwen" + sys.argv[1])
-        if not (path / "model.safetensors.index.json").is_file():
-            raise FileNotFoundError
-        engine = Engine(path)
+        engine = Engine(PATHS[sys.argv[1]])
     except Exception:
         send("error", id=None, error="Não consegui carregar o Qwen. Verifica a instalação local do MLX e do modelo.")
         return 1

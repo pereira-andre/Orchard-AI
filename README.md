@@ -1,6 +1,6 @@
-# Orchard AI 1.1
+# Orchard AI 1.2
 
-Raciocínio opcional, pesquisa na Internet mediante autorização, terminal isolado e organização de ficheiros com confirmação.
+Catálogo com as variantes 4B Heretic e 9B Abliterated, deteção dos modelos instalados e indicação do modelo usado em cada resposta.
 
 Mac com Apple Silicon e macOS 26 ou posterior. É necessária a instalação local de Python, MLX e modelos Qwen. Os pacotes não incluem os pesos dos modelos, as conversas ou os dados pessoais.
 
@@ -8,6 +8,7 @@ Mac com Apple Silicon e macOS 26 ou posterior. É necessária a instalação loc
 
 | Release | Destaque | Pacote para Mac |
 |---|---|---|
+| [1.2](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.2) | Quatro modelos locais | [Orchard-AI-1.2.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.2/Orchard-AI-1.2.zip) |
 | [1.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.1) | Raciocínio e ferramentas | [Orchard-AI-1.1.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.1/Orchard-AI-1.1.zip) |
 | [1.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.0) | Primeira versão local | [Orchard-AI-1.0.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.0/Orchard-AI-1.0.zip) |
 

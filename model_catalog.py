@@ -1,0 +1,36 @@
+"""Modelos locais do Orchard. O cliente só pode escolher um identificador conhecido."""
+from pathlib import Path
+
+SUPPORT = Path.home() / "Library/Application Support"
+BASE = SUPPORT / "Orchard Works/Pilotagem/v4"
+EXTRA = SUPPORT / "Orchard AI/Models"
+CATALOG = {
+    "4": dict(label="Qwen3.5 4B", detail="Original · Respostas rápidas"),
+    "9": dict(label="Qwen3.5 9B", detail="Original · Mais detalhe"),
+    "4-heretic": dict(label="Qwen3.5 4B Heretic", detail="McG-221 · Menos restrições"),
+    "9-abliterated": dict(label="Qwen3.5 9B Abliterated", detail="lukey03 · Menos restrições"),
+}
+PATHS = {
+    "4": BASE / "qwen4",
+    "9": BASE / "qwen9",
+    "4-heretic": EXTRA / "4-heretic",
+    "9-abliterated": EXTRA / "9-abliterated",
+}
+
+
+def installed(model):
+    root = PATHS.get(model)
+    if root is None:
+        return False
+    files = ("config.json", "tokenizer.json", "tokenizer_config.json",
+             "chat_template.jinja", "model.safetensors.index.json")
+    weights = ("model-00001-of-00002.safetensors", "model-00002-of-00002.safetensors") if model == "9" else ("model.safetensors",)
+    try:
+        return all((root / name).is_file() and (root / name).stat().st_size > 0
+                   for name in files + weights)
+    except OSError:
+        return False
+
+
+def available():
+    return [model for model in CATALOG if installed(model)]
