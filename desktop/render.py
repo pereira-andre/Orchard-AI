@@ -7,7 +7,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 PC = ROOT / 'desktop'
-VERSION = '2.3.0'
+VERSION = '2.4.0'
 
 
 def render(target):
@@ -15,7 +15,7 @@ def render(target):
     shutil.copytree(ROOT / 'ui', ui, dirs_exist_ok=True)
     for name in ('main.cjs', 'preload.cjs'):
         shutil.copyfile(PC / name, target / name)
-    for name in ('bridge.js','desktop.css'):
+    for name in ('bridge.js','setup.js','desktop.css'):
         shutil.copyfile(PC / name, ui / name)
     with Image.open(ROOT / 'Orchard.icns') as icon:
         icon.thumbnail((256,256))
@@ -33,17 +33,22 @@ def render(target):
         file.write_text(text,encoding='utf-8')
 
     replace('index.html', ('<script defer src="app.js">',
-            '<link rel="stylesheet" href="desktop.css">\n  <script defer src="bridge.js"></script>\n  <script defer src="app.js">'))
+            '<link rel="stylesheet" href="desktop.css">\n  <script defer src="bridge.js"></script>\n  <script defer src="setup.js"></script>\n  <script defer src="app.js">'))
     replace('app.js', ("model.disabled=!!busy||sending||!state.models.length","model.disabled=!!busy||sending"),
         ("case 'model':", """case 'desktopModels':return desktopModels()
+    case 'setupOpen':return pcSetup.open()
     case 'model':
-      if(!state.models.length){settings();settingsTab('models');return}"""),
+      if(!state.models.length)return pcSetup.open()"""),
+        ("state.prefs.model===m]));break", "state.prefs.model===m]).concat([['setupOpen','cpu','Modelos e componentes']]));break"),
         ("const vision=['4','9'].includes(state.prefs.model)", "const vision=!!state.prefs.model"),
         ("Imagens e texto · Análise local","Imagens · A análise visual depende do modelo local"),
         ("Este modelo usa apenas o texto reconhecido. Escolhe o 4B ou 9B original para ver as imagens.","Escolhe um modelo com visão."),
         ("id||'Qwen3.5'","id||'Local'"), ("e.metaKey","e.ctrlKey"))
-    replace('vault.js', ('Não encontrei os modelos locais. Verifica a pasta dos modelos Qwen.',
-            'Para configurar o Ollama, escolhe «Sem modelos» no canto superior direito.'))
+    replace('vault.js', ("""if(!state.models.length)showToast('Não encontrei os modelos locais. Verifica a pasta dos modelos Qwen.')""",
+            """if(!state.models.length){
+    if(!state.prefs.pcWelcome&&!modal.open)await pcSetup.open(true)
+    else showToast('Para configurar o Ollama, escolhe «Sem modelos» no canto superior direito.')
+  }"""))
     replace('tools.js', ('Comando zsh','Comando'), ('Terminal · zsh',"${esc(p.engine||'Terminal')}"),
         ("warning='Sem rede nem privilégios", "warning=esc(p.warning)||'Sem rede nem privilégios"),
         ("o Lixo do Mac. Podes recuperá-lo no Finder enquanto estiver no Lixo.", "o Lixo do sistema e pode ser recuperado enquanto lá estiver."))
@@ -53,9 +58,9 @@ def render(target):
     replace('studio.js', ('Orchard AI 2.2.1','Orchard AI '+VERSION),
         ('~/Library/Application Support/Orchard AI',data.replace('\\','\\\\')),
         ('<small id="modelDetail"></small>', '''<small id="modelDetail"></small>
-      <div class="desktopGuide"><small>Abre o Ollama neste computador. Para instalar um modelo, usa o terminal do sistema.</small>
-      <code>ollama pull qwen3.5:4b</code>
-      <button class="secondary" data-a="desktopModels">Atualizar modelos locais</button></div>'''),
+      <div class="desktopGuide"><small>Compara modelos de acordo com o teu computador e configura as ferramentas locais.</small>
+      <div class="line"><button class="secondary" data-a="setupOpen">Modelos e componentes</button>
+      <button class="secondary" data-a="desktopModels">Atualizar lista</button></div></div>'''),
         ('Os modelos originais 4B e 9B analisam imagens. As variantes de texto recebem o texto reconhecido no Mac.',
          'Usa um modelo com visão para interpretar imagens. O Tesseract permite extrair texto localmente.'),
         ('O Orchard liberta o modelo após 5 minutos de inatividade e antes de gerar imagens.',

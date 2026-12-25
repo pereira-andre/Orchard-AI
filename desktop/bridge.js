@@ -89,6 +89,7 @@
     }).catch(e=>window.receive({id:d.id,error:e.message}))
   }}}}
   window.orchard.listen(row=>{
+    if(row.event==='setupProgress'){pcSetup.progress(row);return}
     if(row.event==='speechEnded'&&row.failed)showToast('Verifica se tens uma voz local instalada.')
     window.receive(row)
   })
@@ -115,15 +116,20 @@ async function desktopModels() {
   if (button)button.disabled=true
   try {
     state=await rpc('refreshModels')
-    navigation()
-    const field=$('#pmodel')
-    if(field) {
-      field.replaceChildren(...state.models.map(m=>new Option(modelLabel(m),m)))
-      field.disabled=!state.models.length
-      if(!field.disabled)field.value=state.prefs.model
-      else field.add(new Option('Sem modelos',''))
-      field.onchange()
-    }
+    refreshDesktopModels()
     showToast(state.models.length?'Lista atualizada.':'Abre o Ollama e instala um modelo local.')
   } finally {if(button)button.disabled=false}
+}
+
+function refreshDesktopModels(){
+  navigation()
+  const field=$('#pmodel')
+  if(field) {
+    field.replaceChildren(...state.models.map(m=>new Option(modelLabel(m),m)))
+    field.disabled=!state.models.length
+    if(!field.disabled)field.value=state.prefs.model
+    else field.add(new Option('Sem modelos',''))
+    field.onchange()
+  }
+  composer()
 }

@@ -1,0 +1,80 @@
+'use strict'
+// Ensaio integral opt-in. Só em máquinas descartáveis, com um perfil novo e sem Ollama.
+const {_electron} = require('playwright')
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const os = require('node:os')
+const fs = require('node:fs/promises')
+const net = require('node:net')
+const {setTimeout: delay} = require('node:timers/promises')
+
+function listening(){
+  return new Promise(resolve=>{
+    const socket=net.connect({host:'127.0.0.1',port:11434})
+    socket.setTimeout(5000)
+    socket.once('connect',()=>{socket.destroy();resolve(true)})
+    socket.once('timeout',()=>{socket.destroy();resolve(true)})
+    socket.once('error',e=>resolve(e.code!=='ECONNREFUSED'))
+  })
+}
+async function run(){
+  assert.equal(process.env.GITHUB_ACTIONS,'true')
+  assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted')
+  assert.equal(await listening(),false)
+  const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'orchard-live-'))
+  let expected
+  try {
+    for(const fresh of [true,false]){
+      const app=await _electron.launch({
+        executablePath:path.resolve(process.argv[2]),
+        args:['--user-data-dir='+path.join(tmp,'profile')],
+        env:{...process.env,HOME:tmp,USERPROFILE:tmp,APPDATA:tmp,LOCALAPPDATA:tmp,
+          XDG_DATA_HOME:tmp,XDG_CONFIG_HOME:tmp},
+        timeout:40000,chromiumSandbox:true
+      })
+      const page=await app.firstWindow()
+      try {
+        page.setDefaultTimeout(35000)
+        page.on('pageerror',e=>console.error(e.message))
+        await page.locator('#projects .row').first().waitFor()
+        if(fresh){
+          await page.locator('#pcSetup[open] .pcCard').first().waitFor()
+          await page.locator('[data-mode=fast]').check()
+          expected=await page.locator('[data-mode=fast]').inputValue()
+          assert.match(expected,/^qwen3\.5:(0\.8|2|4)b$/)
+          assert.equal(await page.locator('#pcSetup input[type=checkbox]:checked').count(),0)
+          await app.evaluate(({dialog},model)=>{
+            dialog.showMessageBox=async(_,options)=>{
+              const detail=options.detail
+              const ok=options.defaultId===0 && detail.includes('github.com/ollama/ollama') && detail.includes(model)
+              return {response:ok?1:0}
+            }
+          },expected)
+          await page.locator('#pcNext').click()
+          await page.locator('#pcDone, #pcSetup #pcSkip').first().waitFor({timeout:420000})
+          if(!await page.locator('#pcDone').count()) throw Error(await page.locator('#pcSetup').innerText())
+          await page.locator('#pcDone').click()
+        }
+        assert.equal(await page.locator('#pcSetup[open]').count(),0)
+        assert.equal(await page.locator('#model').innerText(),expected)
+        assert.ok(await listening())
+        if(!fresh){
+          await page.locator('#prompt').fill('Quanto é 2 + 2? Responde só com o número.')
+          await page.locator('#send').click()
+          await page.waitForFunction(()=>!busy&&turns.length>=2,null,{timeout:150000})
+          const answer=await page.evaluate(()=>turns.at(-1))
+          assert.equal(answer.role,'assistant')
+          assert.ok(!answer.meta.error&&answer.text.trim(),JSON.stringify(answer).slice(0,250))
+        }
+        console.log('PASS',fresh?'Instalação pelo assistente':'Reabertura e conversa real',expected)
+      }catch(e){
+        console.error((await page.locator('body').innerText().catch(()=>'' )).slice(-950))
+        throw e
+      }finally{await app.close()}
+      for(let i=0;i<30&&await listening();i++)await delay(400)
+      assert.equal(await listening(),false,'O processo privado continuou ativo após o fecho.')
+    }
+  }finally{await fs.rm(tmp,{recursive:true,force:true,maxRetries:5,retryDelay:500})}
+}
+
+run().catch(e=>{console.error(e);process.exitCode=1})

@@ -1,16 +1,16 @@
 # Orchard AI
 
-Assistente pessoal com projetos, conversas e pesquisa em documentos no teu computador. [Windows e Linux 2.3.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.3.0) · [Mac 2.2.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.2.1)
+Assistente pessoal com projetos, conversas e pesquisa em documentos no teu computador. [Windows e Linux 2.4.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.4.0) · [Mac 2.2.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.2.1)
 
 | Sistema | Transferência | Primeiros passos |
 |---|---|---|
 | macOS 26 ou posterior · Apple Silicon | [ZIP para Mac](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.2.1/Orchard-AI-2.2.1-Mac-arm64.zip) | [Atualização do Mac](#atualizar-o-mac-para-a-versão-221) |
-| Windows x64 | [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.3.0/Orchard-AI-2.3.0-Windows-x64.zip) | Extrai a pasta e abre **OrchardAI.exe** |
-| Linux x64 | [TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.3.0/Orchard-AI-2.3.0-Linux-x64.tar.gz) | Extrai a pasta e executa `./OrchardAI/OrchardAI` |
+| Windows x64 | [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.4.0/Orchard-AI-2.4.0-Windows-x64.zip) | Extrai a pasta e abre **OrchardAI.exe** |
+| Linux x64 | [TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.4.0/Orchard-AI-2.4.0-Linux-x64.tar.gz) | Extrai a pasta e executa `./OrchardAI/OrchardAI` |
 
 ### Windows e Linux
 
-A [edição para PC](desktop/README.md) abre numa janela própria e usa os modelos locais do Ollama. Partilha com o Mac a interface, a biblioteca e as referências, o cofre opcional, o Agente e o Programador. O ditado em português vem incluído. A visão depende do modelo. O OCR, a geração de imagens, alguns comandos e os testes isolados usam componentes locais opcionais. A compilação dos pacotes é feita em cada sistema. Consulta o [guia de instalação e atualização](desktop/README.md) para veres os requisitos.
+A [edição para PC](desktop/README.md) abre numa janela própria e usa os modelos locais do Ollama. No primeiro arranque, o assistente verifica o computador, sugere modelos para rapidez, equilíbrio ou qualidade e pede autorização para instalar o que falta. Partilha com o Mac a interface, a biblioteca e as referências, o cofre opcional, o Agente e o Programador. O ditado em português vem incluído. A visão depende do modelo. O OCR, a geração de imagens, alguns comandos e os testes isolados usam componentes locais opcionais. A compilação dos pacotes é feita em cada sistema. Consulta o [guia de instalação e atualização](desktop/README.md) para veres os requisitos.
 
 ### Mac
 

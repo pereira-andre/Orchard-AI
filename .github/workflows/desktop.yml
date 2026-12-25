@@ -14,33 +14,10 @@ permissions:
   contents: read
 
 jobs:
-  setup:
-    name: Instalação limpa em ${{ matrix.os }}
-    if: github.ref == 'refs/heads/build/desktop-setup-e2e' || inputs.live_setup == true
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 18
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2022, ubuntu-22.04]
-    env:
-      PYTHONUTF8: '1'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
-        with:
-          python-version: '3.12'
-          architecture: x64
-      - run: |
-          python -m pip install --only-binary=:all: -r desktop/requirements-build.txt
-      - run: python desktop/setup_live.py
   desktop:
-    if: github.ref != 'refs/heads/build/desktop-setup-e2e'
     name: ${{ matrix.os }} x64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 16
+    timeout-minutes: 24
     strategy:
       fail-fast: false
       matrix:
@@ -85,6 +62,15 @@ jobs:
           else
             ./check/OrchardAI/resources/backend/OrchardService --self-test
             xvfb-run -a python desktop/window_test.py check/OrchardAI/OrchardAI
+          fi
+      - name: Validar instalação real, segundo arranque e conversa com o modelo
+        if: github.ref == 'refs/heads/build/desktop-setup-e2e' || inputs.live_setup == true
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            node desktop/setup_live.cjs check/OrchardAI/OrchardAI.exe
+          else
+            xvfb-run -a node desktop/setup_live.cjs check/OrchardAI/OrchardAI
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

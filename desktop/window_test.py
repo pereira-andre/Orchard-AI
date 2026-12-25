@@ -8,7 +8,7 @@ import sys
 import tempfile
 import threading
 
-MODEL = 'qwen3.5:4b'
+from pc_recommend import MODELS
 
 
 class Ollama(BaseHTTPRequestHandler):
@@ -21,12 +21,19 @@ class Ollama(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
+        if self.path=='/api/version':
+            return self.reply(version='0.40.26')
         assert self.path=='/api/tags'
-        self.reply(models=[dict(name=MODEL,size=2400000000)])
+        self.reply(models=[dict(name=name,size=MODELS[name]) for name in self.server.pulled])
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-        assert request['model']==MODEL+':local'
+        if self.path=='/api/pull':
+            assert request['model'] in MODELS and not self.server.pulled
+            assert set(request)=={'model','stream'} and request['stream'] is True
+            self.server.pulled.append(request['model'])
+            return self.reply(status='success')
+        assert request['model']==self.server.pulled[0]+':local'
         if self.path=='/api/show':
             self.reply(capabilities=['completion','tools','vision'],model_info={'qwen.context_length':16384})
             return
@@ -37,6 +44,7 @@ class Ollama(BaseHTTPRequestHandler):
 
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',11434),Ollama) as server:
+        server.pulled=[]
         worker=threading.Thread(target=server.serve_forever,daemon=True)
         worker.start()
         folder=Path(tmp).resolve()
@@ -45,6 +53,7 @@ if __name__=='__main__':
         try:
             subprocess.run(['node',str(Path(__file__).with_name('uitest.cjs')),str(folder),*sys.argv[1:]],
                            check=True,env=env,timeout=125)
+            assert len(server.pulled)==1
         finally:
             server.shutdown()
             worker.join()

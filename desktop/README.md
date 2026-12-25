@@ -1,4 +1,4 @@
-# Orchard AI 2.3.0 para Windows e Linux
+# Orchard AI 2.4.0 para Windows e Linux
 
 O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, ditar e trabalhar com ficheiros sem abrir um navegador. Quando escolhes uma ligação externa, o Orchard pede ao sistema que a abra no navegador habitual.
 
@@ -11,10 +11,31 @@ Descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executá
 
 Antes de atualizar, fecha o Orchard e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
 
+## Configuração inicial
+
+Quando ainda não existem modelos disponíveis, o Orchard abre o assistente **Preparar o Orchard**. Se já tens um Ollama a funcionar com modelos locais, podes continuar a usá-los. Abre o assistente no menu do modelo ou em **Definições → Modelos → Modelos e componentes**.
+
+1. Compara **Rapidez**, **Equilíbrio** e **Qualidade**. Vê a memória, os processadores lógicos, a placa gráfica quando identificada e o espaço livre. O perfil equilibrado vem selecionado numa instalação nova. Podes escolher só o motor e decidir o modelo mais tarde.
+2. Abre **Componentes opcionais** se quiseres OCR, leitura em voz alta ou isolamento de comandos. Os extras começam desmarcados. Só aparecem opções de instalação compatíveis com o sistema detetado.
+3. Escolhe **Rever e autorizar**. Confirma os componentes, a origem, o tamanho estimado, as permissões e o arranque local na janela de confirmação. **Agora não** permite usar a biblioteca e adiar a configuração. Podes cancelar uma transferência. Componentes já instalados mantêm-se e uma operação do gestor do sistema em curso pode ter de terminar.
+4. Com a configuração concluída, o modelo selecionado fica ativo. Podes mudar a escolha sem remover os outros modelos.
+
+O Orchard consulta o Ollama em `127.0.0.1:11434`. Se o serviço estiver parado, procura uma instalação habitual e pede autorização antes de o iniciar. Se faltar, transfere o pacote oficial do [Ollama 0.40.26](https://github.com/ollama/ollama/releases/tag/v0.40.26) para Windows ou Linux x64. Confirma o tamanho e o SHA-256 antes de extrair. A instalação privada fica na pasta de dados do Orchard, em `Ollama-v0.40.26`, e os seus modelos em `Models`. Não requer privilégios de administrador nem cria serviços de sistema. As instalações existentes usam a localização de modelos do Ollama. Nesse caso, se os modelos estiverem noutra unidade, verifica também o espaço nessa unidade.
+
+A deteção inicial é local. Para instalar, o Orchard precisa de Internet para os componentes em falta e o Ollama obtém o modelo escolhido do seu registo. O pacote do motor tem cerca de 1,8 GB, além do modelo. Durante a instalação é necessário espaço temporário para a descompressão. Os modelos, ficheiros do motor e componentes do sistema ficam fora do cofre. O serviço iniciado pelo Orchard acompanha a aplicação e termina quando a fechas ou bloqueias o cofre. Podes desativar o arranque automático no assistente. Um serviço já ativo antes da abertura do Orchard fica sob o teu controlo.
+
+### Como interpretar as recomendações
+
+As sugestões comparam os tamanhos da [família Qwen3.5](https://ollama.com/library/qwen3.5/tags) entre 0,8B e 27B. O Orchard estima a margem para o sistema e o contexto de conversa. Usa o paralelismo do processador e a memória gráfica dedicada disponível para ajustar os perfis. Se os recursos forem limitados, dois ou três perfis podem sugerir o mesmo modelo. O tamanho da transferência pode variar com a versão e os ficheiros já existentes. A velocidade e a qualidade reais dependem da tarefa e dos controladores.
+
+### Componentes opcionais
+
+No Windows, o assistente usa o WinGet para instalar o Tesseract quando o Instalador de Aplicações estiver disponível. No Linux, procura um gestor suportado (APT, DNF ou pacman) e autorização gráfica via polkit para o Tesseract, espeak-ng e bubblewrap. O sistema pode pedir privilégios de administrador. O Orchard não recebe a palavra-passe. Se o gestor não estiver disponível, segue as instruções manuais abaixo. Docker, imagens de contentor e o gerador de imagens com os respetivos pesos continuam a ser instalações à parte.
+
 ## Conversar e consultar fontes
 
-1. Instala ou atualiza o [Ollama](https://ollama.com/download) e confirma que está a correr. Se ainda não tens um modelo local, podes obter o [Qwen3.5 4B](https://ollama.com/library/qwen3.5:4b) com `ollama pull qwen3.5:4b`. A transferência precisa de Internet e espaço adicional no disco.
-2. Em **Definições → Modelos**, clica em **Atualizar modelos locais** e escolhe um modelo instalado. O Orchard contacta o Ollama em `127.0.0.1:11434` e acrescenta `:local` aos pedidos de execução. Se o serviço estiver parado, abre o Ollama ou corre `ollama serve`. Se o serviço recusar o sufixo, atualiza o Ollama.
+1. Se preferires gerir o motor por tua conta, instala ou atualiza o [Ollama](https://ollama.com/download) e confirma que está a correr. Podes obter um modelo manualmente com `ollama pull qwen3.5:4b`.
+2. Em **Definições → Modelos**, clica em **Atualizar lista** e escolhe um modelo instalado. O Orchard acrescenta `:local` aos pedidos de execução. Se o serviço recusar o sufixo, atualiza o Ollama.
 3. Em **Biblioteca → Adicionar documentos**, escolhe uma nota ou um PDF. Experimenta «Quais são as datas importantes? Cita as fontes.» Abre a referência **D1** para verificar o excerto e a página. A pesquisa manual na biblioteca funciona mesmo sem modelo.
 
 O raciocínio, a visão e a utilização de ferramentas dependem das capacidades do modelo. Os modelos MLX do Mac não são incluídos nos pacotes para PC. Podes guardar uma conversa como Markdown ou PDF.
@@ -24,7 +45,7 @@ O raciocínio, a visão e a utilização de ferramentas dependem das capacidades
 - Cada documento pode ter até 20 MiB e 600 000 caracteres. O Orchard lê texto, código, CSV, RTF, DOCX, XLSX, PPTX, OpenDocument, EPUB, EML, IPYNB e PDF sem encriptação e com cópia permitida. Um PDF pode ter até 600 páginas, com OCR até 32 páginas digitalizadas.
 - As fotografias podem ter até 80 megapíxeis e 16 384 píxeis por lado. Os formatos incluem PNG, JPEG, WebP, HEIC, HEIF, AVIF, GIF, TIFF, BMP, ICO e ICNS. Para imagens animadas, só é usado o primeiro fotograma. Uma fotografia anexada pode ser analisada por um modelo com visão. A biblioteca guarda apenas o texto reconhecido na imagem.
 - Para reconhecer texto em imagens e digitalizações, instala o [Tesseract OCR](https://tesseract-ocr.github.io/tessdoc/Installation.html) e os dados de português (`por`) ou inglês (`eng`). Em Debian ou Ubuntu, os pacotes são `tesseract-ocr`, `tesseract-ocr-por` e `tesseract-ocr-eng`. No Windows usa a pasta habitual `Tesseract-OCR` em `Program Files`. Também podes colocar a instalação completa na subpasta `OCR` dos dados do Orchard, com `tesseract.exe` ou `tesseract` e a pasta `tessdata`. Confere as transcrições com o original, sobretudo números e nomes.
-- O ditado em português usa o Vosk incluído. Autoriza o microfone e dita em excertos de até 27 segundos. Para ouvir as respostas, o Windows usa a síntese de voz local e dá preferência a uma voz portuguesa instalada. No Linux instala `espeak-ng`.
+- O ditado em português usa o Vosk incluído. Autoriza o microfone e dita em excertos de até 25 segundos. Para ouvir as respostas, o Windows usa a síntese de voz local e dá preferência a uma voz portuguesa instalada. No Linux instala `espeak-ng`.
 
 ## Criar imagens offline
 

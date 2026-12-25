@@ -5,7 +5,47 @@ kbd{font:11px system-ui;letter-spacing:0}
 .collapsed header{padding-left:17px}
 #starters{flex-wrap:wrap}
 .desktopGuide{margin:12px 0 16px}
-.desktopGuide code{display:block;color:var(--focus);background:var(--code);padding:10px;border-radius:8px;cursor:text;user-select:text;margin:6px 0 12px}
+.desktopGuide .line{margin-top:8px;flex-wrap:wrap}
 #model span{max-width:min(32vw,310px)}
 #modelDetail{overflow-wrap:anywhere}
 #programFolder{overflow:hidden;text-overflow:ellipsis}
+#pcSetup{width:min(685px,94vw);padding:24px 26px;max-height:92vh;color:var(--txt);background:var(--bg);border:1px solid var(--line);box-shadow:0 12px 70px #11251926}
+#pcSetup[open]{display:flex;flex-direction:column}
+#pcSetup :is(h2,p,small){margin:0}
+.pcHeading,.pcDevice,.pcLine,.pcOther,.pcFoot{display:flex;align-items:center;gap:10px}
+.pcHeading{margin-bottom:18px}
+.pcHeading img{width:30px}
+.pcHeading h2{font-size:20px;letter-spacing:-.4px;font-weight:570}
+.pcBody{overflow:auto;min-height:0;padding:2px;margin:-2px;overscroll-behavior:contain}
+.pcDevice{background:var(--side);border-radius:11px;padding:12px 14px;color:var(--sub);font-size:13px}
+#pcSetup .pcDevice small{padding-top:2px;overflow-wrap:anywhere}
+.pcDevice svg,.pcLine svg,.pcOther svg{color:var(--focus);flex:none}
+#pcSetup p{margin:14px 0;font-size:14px}
+.pcCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#pcSetup label{margin:0;text-transform:none;letter-spacing:normal;color:var(--txt);font-weight:450}
+#pcSetup .pcCard{display:flex;flex-direction:column;cursor:pointer;border:1px solid var(--rim);border-radius:14px;padding:14px;gap:5px}
+#pcSetup .pcCard:hover,.pcOther:has(input):hover{background:var(--hover)}
+#pcSetup .pcCard:has(input:checked){background:color-mix(in srgb,var(--tint) 48%,var(--bg));border-color:var(--focus);box-shadow:0 0 0 .4px var(--focus)}
+#pcSetup .pcCard:has(input:disabled){opacity:.62;cursor:default}
+.pcLine{font-size:13px;font-weight:540;gap:6px}
+#pcSetup input{width:15px;height:15px;flex:none;margin:0;accent-color:var(--btn);cursor:pointer}
+#pcSetup .pcLine input{margin-left:auto}
+.pcCard strong{font-weight:590;font-size:17px;margin-top:8px;letter-spacing:-.3px}
+.pcBytes{font-size:12px;color:var(--focus);font-weight:530}
+#pcSetup small,.pcNote{display:block;color:var(--sub);line-height:1.45;font-size:12.5px}
+#pcSetup .pcNote{margin:10px 0}
+#pcSetup .pcOther{padding:10px 6px;font-size:13px;border-radius:8px;align-items:flex-start}
+.pcOther:has(input){cursor:pointer}
+#pcSetup .pcOther input,.pcOther svg{margin-top:2px}
+#pcSetup .pcOther small{padding-top:2px;overflow-wrap:anywhere}
+#pcSetup details{margin-top:8px;border-top:1px solid var(--line);padding-top:12px}
+#pcSetup summary,#pcAuto{cursor:pointer;color:var(--focus);font-size:13px;font-weight:510}
+#pcAuto{margin-top:10px}
+#pcSetup #pcTotal{border-top:1px solid var(--line);padding-top:13px;margin:14px 0 0}
+.pcFoot{margin-top:16px}
+#pcStatus:not(:empty){font-size:13px;color:var(--txt);margin-top:8px}
+.pcWork{padding-top:10px}
+.pcWork progress{width:100%;height:14px;accent-color:var(--btn);margin:14px 0 6px}
+@media(max-width:640px){.pcCards{grid-template-columns:1fr}.pcCard strong{margin-top:2px}}
+#pcSetup:focus{outline:none}
+#pcSetup input:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
