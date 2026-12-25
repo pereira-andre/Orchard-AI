@@ -56,9 +56,11 @@ def _known_binary():
 
 def _probe():
     """São permitidas apenas consultas GET locais antes da confirmação."""
-    conn = http.client.HTTPConnection('127.0.0.1',11434,timeout=2)
+    conn = http.client.HTTPConnection('127.0.0.1',11434,timeout=5)
     try:
         conn.connect()
+        if conn.sock:
+            conn.sock.settimeout(2)
         conn.request('GET','/api/version')
         with conn.getresponse() as res:
             if res.status == 200:
@@ -299,7 +301,7 @@ class Setup:
 
     def take(self, token):
         plan,self.plan = self.plan,None
-        if not plan or not isinstance(token,str) or not secrets.compare_digest(plan.token,token) or time.monotonic()>plan.expires:
+        if not plan or not isinstance(token,str) or not token.isascii() or not secrets.compare_digest(plan.token,token) or time.monotonic()>plan.expires:
             raise ValueError(_EXPIRED)
         self.info = None
         self.cancel.clear()

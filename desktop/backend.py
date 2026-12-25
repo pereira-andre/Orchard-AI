@@ -100,7 +100,7 @@ class Desktop(service.Orchard):
         try:
             service.catalog.refresh()
             changes = {}
-            if self.setup.managed:
+            if self.setup.managed and data.get('launched'):
                 changes['pcLaunch'] = self.setup.managed
             if 'error' not in data:
                 changes['pcWelcome'] = True
@@ -159,6 +159,7 @@ class Desktop(service.Orchard):
                 result = dict(model=self.setup.apply(plan,report))
             except Exception as exc:
                 result = dict(error=service.clean_error(exc))
+            result['launched'] = plan.source in ('install','private','system')
             self.inbox.put(('request',_SetupEvent(req,result)))
 
         worker = threading.Thread(target=run,daemon=True)
