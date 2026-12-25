@@ -37,7 +37,18 @@ def _ram():
         status.length = c.sizeof(status)
         return status.physical if c.windll.kernel32.GlobalMemoryStatusEx(c.byref(status)) else 0
     pages, size = os.sysconf('SC_PHYS_PAGES'), os.sysconf('SC_PAGE_SIZE')
-    return max(0, pages) * max(0, size)
+    physical = max(0, pages) * max(0, size)
+    if sys.platform == 'linux':
+        # Em ambientes com um limite de memória, a RAM do anfitrião pode
+        # exceder o permitido à aplicação. 'max' indica ausência de limite.
+        for limit in ('/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/memory/memory.limit_in_bytes'):
+            try:
+                cap = int(Path(limit).read_text())
+                if cap > 0:
+                    physical = min(physical, cap)
+            except (OSError, ValueError):
+                continue
+    return physical
 
 
 def _windows_gpus():
@@ -47,7 +58,7 @@ def _windows_gpus():
                     ('vram', c.c_size_t), ('system', c.c_size_t * 2),
                     ('luid', c.c_uint32 * 2), ('flags', c.c_uint)]
 
-    # Índices dos métodos em dxgi.h. A primeira entrada é sempre o próprio objeto.
+    # Índices de dxgi.h. O primeiro argumento de cada método é o próprio objeto.
     ptr = c.c_void_p
 
     def call(obj, slot, *args):
@@ -160,10 +171,15 @@ def recommend(hw: dict, installed: list[str]) -> list[dict]:
     candidates = usable or memory or [next(iter(MODELS))]
     # A opção intermédia deixa margem para o modelo de qualidade. Sem aceleração
     # provável e com pouco paralelismo, preferir uma alternativa mais leve.
-    ceiling = 3 if threads >= 8 or vram >= 10 * _GIB else 2 if threads >= 4 or vram >= 6 * _GIB else 1
+    if threads >= 8 or vram >= 10 * _GIB:
+        ceiling = 3
+    elif threads >= 4 or vram >= 6 * _GIB:
+        ceiling = 2
+    else:
+        ceiling = 1
     balanced = max(0, min(len(candidates) - 2, ceiling))
     profiles = [
-        ('fast', candidates[max(0, balanced - 1)], 'Menos espera em perguntas curtas e tarefas simples.'),
+        ('fast', candidates[max(0, balanced - 1)], 'Opção leve para perguntas curtas e tarefas simples.'),
         ('balanced', candidates[balanced], 'Compromisso entre rapidez e qualidade para o dia a dia.'),
         ('quality', candidates[-1], 'Mais capacidade para código e análise. Pode demorar mais.'),
     ]
@@ -180,6 +196,8 @@ def recommend(hw: dict, installed: list[str]) -> list[dict]:
                 reason = 'O espaço livre limita a escolha a este modelo.'
             else:
                 reason = 'Com os recursos disponíveis, o perfil rápido também é o mais equilibrado.'
+        elif mode == 'quality' and tag == 'qwen3.5:27b' and vram < 22 * _GIB:
+            reason = 'A RAM permite tentar o 27B. Pode ser muito lento sem aceleração gráfica.'
         rows.append(dict(mode=mode, model=tag, bytes=MODELS[tag], installed=tag in local,
                          fits=tag in usable, reason=reason))
     return rows

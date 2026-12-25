@@ -92,6 +92,14 @@ class Hardware(unittest.TestCase):
         self.assertGreaterEqual(hw['threads'], 1)
         self.assertFalse(any(row['fits'] for row in rec.recommend(hw, [])))
 
+    @unittest.skipUnless(hasattr(rec.os, 'sysconf'), 'sysconf indisponível')
+    def test_linux_memory_limit(self):
+        for limit, expected in [('max', 32), ('0', 32), (str(8 * GIB), 8), (str(64 * GIB), 32)]:
+            with patch.object(rec.sys, 'platform', 'linux'), \
+                    patch.object(rec.os, 'sysconf', side_effect=[32 * GIB // 4096, 4096]), \
+                    patch.object(Path, 'read_text', side_effect=[limit, FileNotFoundError]):
+                self.assertEqual(rec._ram(), expected * GIB)
+
     def test_largest_gpu_only(self):
         with patch.object(rec.sys, 'platform', 'linux'), \
                 patch.object(rec, '_linux_gpus', return_value=[

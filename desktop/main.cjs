@@ -10,6 +10,7 @@ const url = pathToFileURL(home).href
 const windows = process.platform === 'win32'
 const partition = 'orchard'
 const folders = new Map()
+let review = null
 let selected = '', win, child, voice, quitting = false
 
 function send(data) {
@@ -91,8 +92,9 @@ function backend() {
   readline.createInterface({input:child.stdout,crlfDelay:Infinity}).on('line',line=>{
     try {
       const row = JSON.parse(line)
+      if (row.result?.setupReview) review = row.result.setupReview
       const state = row.result?.state || row.result
-      if (state?.vault?.locked) { folders.clear(); selected=''; silence() }
+      if (state?.vault?.locked) { folders.clear(); selected=''; review=null; silence() }
       if (Array.isArray(state?.projects)) {
         folders.clear()
         for (const p of state.projects) folders.set(p.id,p.folder)
@@ -103,7 +105,21 @@ function backend() {
 }
 
 async function dispatch(d) {
+  if (['init','setupPlan','setupCancel','setupSkip','setupInfo'].includes(d.action)) review=null
   switch(d.action) {
+    case 'setupApply': {
+      const plan = review
+      review = null
+      if (!plan || d.token!==plan.token) throw Error('Revê a configuração antes de continuar.')
+      const answer = await dialog.showMessageBox(win,{
+        type:'question',title:'Orchard AI',message:'Autorizar esta configuração?',
+        detail:plan.detail,buttons:['Cancelar',plan.install?'Autorizar e instalar':'Autorizar'],
+        defaultId:0,cancelId:0,noLink:true
+      })
+      if (answer.response!==1) return {declined:true}
+      d = {action:'setupApply',id:d.id,token:plan.token,confirmed:true}
+      break
+    }
     case 'pickFolder': {
       const r = await dialog.showOpenDialog(win,{properties:['openDirectory','createDirectory']})
       selected = r.canceled?'':r.filePaths[0]

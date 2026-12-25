@@ -1,7 +1,9 @@
 """Orchard para PC. Uma fila e uma sessão SQLite por aplicação."""
+from dataclasses import dataclass
 import threading
 import time
 
+import pc_setup
 import pc_files
 import pc_shell
 import pc_media
@@ -16,6 +18,7 @@ from service import require
 # As ações nativas da janela e o instalador do macOS não fazem parte deste protocolo.
 ALLOWED = frozenset("""
     vaultStatus vaultEnable vaultDisable vaultChange vaultLock vaultUnlock
+    setupInfo setupPlan setupApply setupCancel setupSkip setupAuto
     unload healthy restoreCode preview imageSupport gallery art addArt deleteArt
     createImage cancelImage transcribe
     init turns prefs project deleteProject rename delete chatFlags search
@@ -51,6 +54,12 @@ def upload(request):
     return result
 
 
+@dataclass(frozen=True)
+class _SetupEvent:
+    request: str
+    event: dict
+
+
 class Desktop(service.Orchard):
     def __init__(self, base, emit):
         # O executável corre com uma única instância por perfil.
@@ -60,7 +69,102 @@ class Desktop(service.Orchard):
         pc_files.install(base)
         pc_shell.install()
         pc_media.install(base)
+        self.setup = pc_setup.Setup(base)
+        self.setup_job = None
         super().__init__(base)
+
+    def _open(self,password=None):
+        super()._open(password)
+        source = self.prefs.get('pcLaunch')
+        if source:
+            self.setup.resume(source)
+            service.catalog.refresh()
+
+    def process_inbox(self):
+        try:
+            super().process_inbox()
+        finally:
+            self.setup.close()
+            if self.setup_job:
+                self.setup_job[1].join(3)
+
+    def _setup_event(self, message):
+        if not self.setup_job or self.setup_job[0] != message.request:
+            return
+        data = message.event
+        if 'text' in data:
+            service.emit(event='setupProgress',**data)
+            return
+        self.setup_job = None
+        self.workers.discard(message.request)
+        try:
+            service.catalog.refresh()
+            changes = {}
+            if self.setup.managed:
+                changes['pcLaunch'] = self.setup.managed
+            if 'error' not in data:
+                changes['pcWelcome'] = True
+                if data.get('model'):
+                    require(service.catalog.installed(data['model']), 'O modelo deixou de estar disponível.')
+                    changes['model'] = data['model']
+            with self.db:
+                self.preferences(**changes)
+            service.emit(id=message.request,result=dict(state=self.snapshot(),problem=data.get('error','')))
+        except Exception as exc:
+            service.emit(id=message.request,error=service.clean_error(exc))
+
+    def _config(self, d):
+        op, req = d['action'],d['id']
+        if op=='setupCancel':
+            self.setup.cancel.set()
+            self.setup.plan = None
+            service.emit(id=req,result=True)
+            return
+        require(not self.active and not self.art_job and not self.setup_job,'Termina primeiro a tarefa em curso.')
+        if op=='setupInfo':
+            require(not self.workers,'Aguarda a conclusão da tarefa anterior.')
+            self.background(req,self.setup.inspect)
+            return
+        if op=='setupSkip':
+            self.setup.plan = self.setup.info = None
+            with self.db:
+                self.preferences(pcWelcome=True)
+            service.emit(id=req,result=True)
+            return
+        if op=='setupAuto':
+            require(d.get('enabled') is False, 'Usa a configuração para autorizar o arranque.')
+            with self.db:
+                self.preferences(pcLaunch='')
+            service.emit(id=req,result=True)
+            return
+        require(not self.workers,'Aguarda a conclusão da tarefa anterior.')
+        if op=='setupPlan':
+            review = self.setup.preview(d.get('model'),d.get('extras'))
+            service.emit(id=req,result=dict(setupReview=review))
+            return
+        require(op=='setupApply' and d.get('confirmed') is True,'Confirma primeiro a configuração.')
+        plan = self.setup.take(d.get('token'))
+        self.release()
+
+        def run():
+            last,stage = 0,''
+            def report(text,n=0,total=0):
+                nonlocal last,stage
+                now = time.monotonic()
+                if stage==text and now-last<0.15 and n!=total:
+                    return
+                last,stage = now,text
+                self.inbox.put(('request',_SetupEvent(req,dict(text=text,completed=n,total=total))))
+            try:
+                result = dict(model=self.setup.apply(plan,report))
+            except Exception as exc:
+                result = dict(error=service.clean_error(exc))
+            self.inbox.put(('request',_SetupEvent(req,result)))
+
+        worker = threading.Thread(target=run,daemon=True)
+        self.setup_job = (req,worker)
+        self.workers.add(req)
+        worker.start()
 
     def snapshot(self):
         if self.db is None:
@@ -77,10 +181,24 @@ class Desktop(service.Orchard):
 
     def handle(self, d):
         try:
+            if isinstance(d,_SetupEvent):
+                return self._setup_event(d)
             op = d['action']
             require(op in ALLOWED, 'Esta função não está disponível na edição para PC.')
             if self.db is None or op.startswith('vault'):
-                return super().handle(d)
+                super().handle(d)
+                if self.db is None:
+                    self.setup.info = self.setup.plan = None
+                    self.setup.stop()
+                return
+            if op.startswith('setup'):
+                return self._config(d)
+            if op=='init' and d.get('newWindow'):
+                self.setup.plan = None
+                if self.setup_job:
+                    self.setup.cancel.set()
+            if op in ('refreshModels','send','createImage'):
+                require(not self.setup_job,'Aguarda o fim da configuração.')
             if op == 'healthy':
                 service.emit(id=d['id'], result=True)
                 return
@@ -111,7 +229,7 @@ class Desktop(service.Orchard):
                 service.emit(id=d['id'], result=self.snapshot())
                 return
             super().handle(d)
-        except (ValueError, KeyError, TypeError, OSError) as e:
+        except Exception as e:
             service.emit(id=d.get('id'), error=str(e) if isinstance(e, ValueError) else 'Pedido inválido.')
 
     def release(self):
