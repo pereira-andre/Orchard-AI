@@ -1,0 +1,4 @@
+# Python 3.12 x64. Instalar num ambiente virtual limpo no sistema de destino.
+PyInstaller==6.22.3
+pypdf==7.4.2
+certifi==2026.11.20

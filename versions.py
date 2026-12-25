@@ -5,7 +5,6 @@ recuperação pertence ao diretório exato da app nova. Um arranque de teste, o 
 da versão antiga e um supervisor atrasado não podem confirmar ou repor outra cópia.
 """
 import ctypes
-import fcntl
 import hashlib
 import json
 import os
@@ -41,7 +40,7 @@ CHANGED = "A aplicação mudou. Volta a compilar e a rever a proposta."
 UNAVAILABLE = "A versão anterior não está disponível ou foi alterada."
 MODULE = Path(__file__).absolute()
 # Guardar a versão já carregada. Nunca executar o supervisor vindo da candidata.
-SUPERVISOR = MODULE.read_bytes()
+SUPERVISOR = b"" if getattr(sys, "frozen", False) else MODULE.read_bytes()
 
 
 def _check(ok, message=BAD):
@@ -123,9 +122,15 @@ def validate(app):
 def _locked(base):
     _check(base == BASE and base.resolve(strict=True) == base and TARGET.parent.resolve() == TARGET.parent,
            "A atualização só está disponível na instalação local do Orchard AI.")
-    fd = os.open(base, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+    # O cofre bloqueia a pasta base enquanto o histórico está aberto. A instalação
+    # e a recuperação precisam de um bloqueio independente, comum aos supervisores.
+    import fcntl
+    folder = base / "Versions"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    fd = os.open(folder, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
+        _check(os.path.samestat(os.fstat(fd), folder.lstat()), CHANGED)
         yield
     finally:
         os.close(fd)

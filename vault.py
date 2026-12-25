@@ -6,7 +6,6 @@ Só a imagem SQLite completa e autenticada é publicada em disco em cada commit.
 As cópias de segurança e os ficheiros exportados não fazem parte deste cofre.
 """
 import ctypes as c
-import fcntl
 import functools
 import os
 from pathlib import Path
@@ -115,6 +114,7 @@ def _path(base):
 class _Lease:
     """O bloqueio acompanha a sessão, mesmo ao substituir o inode do histórico."""
     def __init__(self, path):
+        import fcntl
         fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)

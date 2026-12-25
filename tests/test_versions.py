@@ -54,6 +54,37 @@ class Versions(unittest.TestCase):
         self.assertIn("1.3", v.previous(self.base))
         return v._record(self.base)[0]
 
+    def test_startup_with_history_open(self):
+        # Exercita o mesmo arranque que a app instalada, num processo com timeout.
+        # Um bloqueio de diretório partilhado com a sessão do cofre pararia o init.
+        folder = self.install()
+        script = """
+import sys
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+import service, versions, vault
+root = versions.BASE = Path(sys.argv[2])
+versions.TARGET = Path(sys.argv[3])
+versions.RUNNING = versions._identity(versions.TARGET)
+app = service.Orchard(root)
+try:
+    state = app.action(dict(action='init',newWindow=True))
+    assert state['previousApp'].startswith('Orchard AI 1.3')
+    assert app.action(dict(action='healthy'))
+    try:
+        vault.connect(root)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('Foi possível adquirir o bloqueio do histórico duas vezes.')
+finally:
+    app.scheduler.close()
+    app.db.close()
+"""
+        subprocess.run([sys.executable,'-I','-B','-c',script,str(Path(v.__file__).parent),
+                        str(self.base),str(self.target)],timeout=12,check=True)
+        self.assertFalse((folder/'confirmada').exists(), 'Só a aplicação real pode confirmar a instalação.')
+
     def test_validate_bundle(self):
         v.validate(self.app)
         (self.app / "Contents/Resources/ui/app.js").write_text("Nova")
@@ -126,9 +157,9 @@ class Versions(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "última"):
             v.install(self.app, self.new, self.base)
         with patch.object(v, "TIMEOUT", 0), patch.object(v.os, "kill", side_effect=[None, ProcessLookupError()]), \
-                patch.object(v.time, "sleep") as pause:
+                patch.object(v, "time", wraps=v.time) as clock, patch.object(clock, "sleep") as pause:
             v._watch(self.base, folder.name, 32)
-            pause.assert_called_once()
+            pause.assert_called_once_with(2)
         self.assertEqual(self.old, v.digest(self.target))
 
     def test_launch_confirmed(self):

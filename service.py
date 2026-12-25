@@ -318,6 +318,9 @@ class Orchard:
             request['library']=a['candidates']
             request['focused']=a['focused']
             self.status('A consultar a biblioteca…')
+        self.request_engine(request)
+
+    def request_engine(self,request):
         self.proc.stdin.write(pack(request)+'\n')
         self.proc.stdin.flush()
         self.last=time.monotonic()
@@ -910,6 +913,10 @@ class Orchard:
                 self.inbox.put(('quit',))
         signal.signal(signal.SIGTERM,lambda *_: self.inbox.put(('quit',)))
         threading.Thread(target=reader,daemon=True).start()
+        self.process_inbox()
+
+    def process_inbox(self):
+        """Serializa todas as operações SQLite, incluindo os resultados em segundo plano."""
         try:
             next_check=time.monotonic()+1
             while True:

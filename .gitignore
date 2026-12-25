@@ -17,3 +17,7 @@ Resultados/*
 !Resultados/Prompt-SDD-Orchard.txt
 !Resultados/Instalar Orchard AI 1.4.command
 /Orchard AI.png
+
+/dist/
+/artifacts/
+/node_modules/
