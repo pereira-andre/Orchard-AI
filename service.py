@@ -427,7 +427,8 @@ class Orchard:
         if programming:
             require(not entry,'Desativa as outras ferramentas antes de usar o Programador.')
         direct=None if programming else ops.explicit(text,entry,agent,focused=bool(focus))
-        if not (direct and direct[0]!=ops.WEB and getattr(catalog,'direct_offline',False)):
+        offline_command=(direct and direct[0]!=ops.WEB) or (programming and text.strip().casefold()=='/testar')
+        if not (offline_command and getattr(catalog,'direct_offline',False)):
             require(catalog.installed(model),'O modelo selecionado não está instalado.')
         if direct and direct[0]!=ops.WEB:
             require(project['folder'] and Path(project['folder']).is_dir(), 'Associa uma pasta ao projeto antes de continuar.')

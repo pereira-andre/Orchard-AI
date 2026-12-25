@@ -156,6 +156,8 @@ def main():
     (DIST / ('electron'+ext)).rename(exe)
     if windows:
         from PyInstaller.utils.win32.icon import CopyIcons
+        from PyInstaller import config
+        config.CONF['workpath'] = str(WORK)
         CopyIcons(str(exe), [str(icon)])
     resources = DIST / 'resources'
     (resources / 'default_app.asar').unlink(missing_ok=True)

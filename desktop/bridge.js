@@ -2,12 +2,18 @@
 ;(()=>{
   const files = new Map()
   let audio
-  const pack = list => [...list].slice(0,32).map(file=>{
-    const token = crypto.randomUUID()+'/'+file.name
-    if (files.size>=48) files.delete(files.keys().next().value)
-    files.set(token,file)
-    return token
-  })
+  const pack = list => {
+    if (list.length>128) {
+      showToast('Escolhe até 128 documentos de cada vez.')
+      return []
+    }
+    return [...list].map(file=>{
+      const token = crypto.randomUUID()+'/'+file.name
+      if (files.size>=256) files.delete(files.keys().next().value)
+      files.set(token,file)
+      return token
+    })
+  }
   function choose() {
     return new Promise(resolve=>{
       const input=document.createElement('input')

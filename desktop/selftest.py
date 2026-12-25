@@ -97,7 +97,9 @@ def exercise(app, events, project):
             previous = view['token']
 
         (project / 'exemplo.py').write_text('raise RuntimeError("Nao executar")', encoding='utf-8')
-        cid = rpc('send', pid=pid, model=MODEL, text='/testar', programmer=True)['cid']
+        ollama_local.discover = lambda: {}
+        check(not rpc('refreshModels')['models'], 'Simular PC sem modelos')
+        cid = rpc('send', pid=pid, model='', text='/testar', programmer=True)['cid']
         view = wait(event='proposal', cid=cid)['proposal']
         check(view['kind'] == 'program_start' and view['commands'], 'Plano do Programador')
         rpc('decide', cid=cid, token=view['token'], accept=True)

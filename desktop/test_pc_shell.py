@@ -102,6 +102,13 @@ class Terminal(unittest.TestCase):
                 self.assertTrue(r['truncated'])
                 self.assertEqual(r['output'], 'ABC\nabc\n')
 
+    def test_windows_literals_and_byte_count(self):
+        with patch.object(pc_shell.sys, 'platform', 'win32'):
+            self.assertEqual(pc_shell._local(r'Get-Content "Pasta A\file.txt"'), ('cat', [r'Pasta A\file.txt']))
+            self.assertEqual(pc_shell._local(r'Write-Output a\b'), ('echo', [r'a\b']))
+        (self.path / 'nota.txt').write_bytes(b'a\r\nb\r\n')
+        self.assertEqual(self.command('wc -c nota.txt')['output'], '6 nota.txt\n')
+
     def test_file_approval(self):
         path = self.path / 'origem.txt'
         path.write_bytes(b'Original')

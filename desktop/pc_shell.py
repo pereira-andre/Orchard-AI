@@ -48,12 +48,15 @@ def _local(command):
     """Exclusivamente argumentos literais. Operadores e expansões exigem Bash."""
     if any(c in command for c in '|&;<>()`$*?[]{}~'):
         return None
-    if sys.platform == 'win32':
-        command = command.replace('\\', '/')
-    elif '\\' in command:
+    if '\\' in command and sys.platform != 'win32':
         return None
+    lexer = shlex.shlex(command, posix=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ''
+    # No Windows a barra invertida separa pastas e é literal em Write-Output.
+    lexer.escape = ''
     try:
-        parts = shlex.split(command)
+        parts = list(lexer)
     except ValueError:
         raise ValueError('Verifica as aspas do comando.') from None
     name = parts[0].lower()

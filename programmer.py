@@ -242,7 +242,7 @@ class Program:
         for key in ('overview','review','checks'):
             records.pop(key,None)
         records['changed']=list(w.edits)
-        path=args['path']
+        path='/'.join(files._parts(args['path']))
         diff=files._diff(path,w.source.get(path,''),w.text(path),path in w.source)
         if len(diff)>3200:
             diff=diff[:1600]+'\n[… diferença parcial, usa read_file para rever …]\n'+diff[-1500:]

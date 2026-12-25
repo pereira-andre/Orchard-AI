@@ -74,14 +74,26 @@ def seal_windows(db, password, stamp):
         mirror.deserialize(db.serialize())
         mirror.row_factory = db.row_factory
         mirror._lease = db._lease
+        lease = db._lease
         sqlite3.Connection.close(db)
         try:
-            return vault._seal(mirror, password, stamp)
+            # O NTFS pode atualizar a data de escrita ao fechar o último
+            # descritor. Só aceitar a nova data após comparar todos os bytes.
+            closed = vault._stamp(lease.path.lstat())
+            if closed != stamp:
+                if closed[:3] != stamp[:3] or lease.path.read_bytes() != mirror.serialize():
+                    raise ValueError(vault._CHANGED)
+                stamp = closed
+            result = vault._seal(mirror, password, stamp)
+            db._lease = None
+            return result
         except Exception:
             # O original só é substituído depois de verificação e autenticação.
-            path = db._lease.path
+            path = lease.path
             if vault._stamp(path.lstat()) == stamp:
                 sqlite3.Connection.__init__(db, path)
+                db._lease = lease
+                db._identity = stamp[:2]
                 vault._setup(db)
                 db.row_factory = mirror.row_factory
             raise

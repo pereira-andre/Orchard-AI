@@ -181,17 +181,29 @@ def _prompt(request, limit, emit):
         emit(dict(type='notice', text='Alguns excertos da biblioteca ficaram de fora por falta de espaço.'))
 
     history = []
-    for m in reversed(messages[1:current]):
-        row = prepare(m)
-        remaining -= cost(row)
+    # Cada turno anterior inclui as chamadas e os respetivos resultados. Nunca
+    # conservar uma resposta de ferramenta sem a chamada que lhe deu origem.
+    for start, end in reversed(list(zip(users,users[1:]))):
+        turn = engine.prepare(messages[start:end])
+        size = 0
+        for i,row in enumerate(turn):
+            if row['role']=='tool':
+                calls = turn[i-1].get('tool_calls') if i else None
+                if not calls or len(calls)!=1:
+                    raise ValueError(_INVALID)
+                row['tool_name'] = calls[0]['function']['name']
+            size += cost(row)
+            if row.get('tool_calls'):
+                if i+1==len(turn) or turn[i+1]['role']!='tool':
+                    raise ValueError(_INVALID)
+                size += len(json.dumps(row['tool_calls'],ensure_ascii=False).encode())
+        remaining -= size
         if remaining < 0:
             break
-        history.append(row)
-    if history and history[-1]['role'] == 'assistant':
-        history.pop()
+        history[0:0] = turn
     if len(history) < current - 1:
         emit(dict(type='notice', text='Usei apenas o histórico mais recente que coube no contexto.'))
-    return [system, *reversed(history), last, *tail], count
+    return [system, *history, last, *tail], count
 
 
 def _tool(item, tools):

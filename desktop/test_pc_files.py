@@ -41,6 +41,21 @@ class ProjectFiles(unittest.TestCase):
         pc_files.install(self.base)
         self.root = pc_files.project_root(self.project)
 
+    def test_program_subdirectory(self):
+        import programmer
+        from types import SimpleNamespace
+        host = SimpleNamespace(active=dict(records=dict(spec=dict(criteria='Texto novo'))))
+        task = programmer.Program(host, self.root, 'Edita o ficheiro')
+        self.addCleanup(task.work.close)
+        task.work.load(threading.Event())
+        path = os.path.join('pasta','lista.txt')
+        task.work.tool('read_file',dict(path=path))
+        diff = task.change('replace_text',dict(path=path, old='segunda', new='terceira'))
+        self.assertIn('terceira',diff)
+        diff = task.change('create_file',dict(path=os.path.join('pasta','novo.py'),content='print(1)'))
+        self.assertIn('print(1)',diff)
+        self.assertFalse((self.sub/'novo.py').exists())
+
     def test_listing_read_and_scope(self):
         for hidden in ['.oculto.txt', 'credentials.json', 'senhas.txt', 'ignorar.exe']:
             (self.project / hidden).write_bytes(b'privado')

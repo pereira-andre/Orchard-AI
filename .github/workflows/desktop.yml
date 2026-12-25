@@ -40,6 +40,11 @@ jobs:
         run: |
           python -m unittest discover -s desktop -v
           python desktop/orchard.py --self-test
+      - name: Confirmar testes isolados numa cópia só de leitura
+        if: runner.os == 'Linux'
+        run: |
+          docker pull python:3.12-slim
+          ORCHARD_SANDBOX=docker ORCHARD_TEST_ISOLATION=1 python -m unittest discover -s desktop -p test_pc_shell.py -v
       - name: Gerar o pacote
         run: python desktop/build.py
       - name: Extrair e executar a distribuição

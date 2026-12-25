@@ -162,7 +162,8 @@ def fetch(url, cancel):
     until = time.monotonic() + DEADLINE
     with subprocess.Popen([sys.executable,'-I','-B',str(Path(__file__).resolve())],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL, close_fds=True) as child:
+                          stderr=subprocess.DEVNULL, close_fds=True,
+                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as child:
         try:
             while True:
                 if cancel.is_set():

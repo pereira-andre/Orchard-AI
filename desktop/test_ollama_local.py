@@ -205,6 +205,8 @@ class LocalChat(unittest.TestCase):
                     payload = self.requests[-1][2]
                     self.assertEqual({tool['function']['name'] for tool in payload['tools']}, allowed)
                     self.assertTrue(all(tool['type'] == 'function' for tool in payload['tools']))
+                    self.assertNotIn('comando zsh', str(payload['tools']))
+                    self.assertNotIn('compilar o Orchard', str(payload['tools']))
                     self.assertEqual(payload['options']['temperature'], 0)
                     self.assertEqual(payload['model'], MODEL + ':local')
                     actual = dict(path='.') if name == 'list_files' else args
@@ -224,6 +226,7 @@ class LocalChat(unittest.TestCase):
             (invocation('write_file', {'path':'a.txt'}), DONE), (invocation('run_command', {}), DONE),
             (invocation('run_command', {'command':'  '}), DONE), (invocation('run_command', '{}'), DONE),
             (invocation('unknown', {}), DONE),
+            (invocation('manage_file', dict(operation='delete',path='a.txt')), DONE),
             (dict(message=dict(content='<tool_call>')), DONE),
         ]
         for rows in cases:
@@ -248,6 +251,17 @@ class LocalChat(unittest.TestCase):
                 self.replies += [response(TOOL_META), response(invocation(name, args), DONE)]
                 self.assertRaises(ValueError, self.submit, desktopMode=True, **mode)
                 self.assertFalse(any(e['type'] in ('tool','done') for e in self.events))
+
+    def test_repair_after_tool(self):
+        from operations import tool_messages
+        self.messages += tool_messages('read_file', {'path':'demo.py'}, 'pass')
+        self.messages.append(dict(role='user',content='Agora revê a alteração.'))
+        self.replies += [response(TOOL_META), response(dict(DONE, message=dict(content='Ok')))]
+        self.submit(desktopMode=True, agent=True, programmer=True)
+        rows = self.requests[-1][2]['messages']
+        self.assertEqual(rows[-3]['tool_calls'][0]['function']['name'],'read_file')
+        self.assertEqual(rows[-2]['tool_name'],'read_file')
+        self.assertEqual(rows[-1]['role'],'user')
 
     def test_desktop_tool_history_and_vision(self):
         # O serviço usa o formato comum aos motores e envia a seguir a resposta da ferramenta.
