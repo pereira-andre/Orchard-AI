@@ -54,13 +54,13 @@ def _known_binary():
     return None
 
 
-def _probe():
+def _probe(timeout=5):
     """São permitidas apenas consultas GET locais antes da confirmação."""
-    conn = http.client.HTTPConnection('127.0.0.1',11434,timeout=5)
+    conn = http.client.HTTPConnection('127.0.0.1',11434,timeout=timeout)
     try:
         conn.connect()
         if conn.sock:
-            conn.sock.settimeout(2)
+            conn.sock.settimeout(min(timeout,2))
         conn.request('GET','/api/version')
         with conn.getresponse() as res:
             if res.status == 200:
@@ -189,12 +189,13 @@ class Setup:
             process = _spawn(exe,self.base,private)
             self.process = process
         try:
-            for _ in range(75):
+            deadline = time.monotonic()+12
+            while time.monotonic()<deadline:
                 _check(self.cancel)
                 if process.poll() is not None:
                     break
                 try:
-                    if _probe() and process.poll() is None:
+                    if _probe(timeout=.4) and process.poll() is None:
                         self.managed = 'private' if private else 'system'
                         return
                 except ValueError:
@@ -332,7 +333,7 @@ class Setup:
                 _check(self.cancel)
                 progress('A iniciar o Ollama…')
                 self._launch(exe,plan.source!='system')
-            if plan.model and plan.model not in ollama_local.discover():
+            if plan.model and plan.model not in ollama_local.discover(before_pull=plan.model):
                 if not plan.pull:
                     raise ValueError(_CHANGED)
                 progress('A preparar '+plan.model+'…')

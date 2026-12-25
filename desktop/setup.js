@@ -44,6 +44,8 @@ const pcSetup = (()=>{
     const device=['RAM '+memory(h.ramBytes),h.threads+' processadores lógicos',size(h.freeBytes)+' livres']
     const status=active?'Ollama '+version+' ativo neste computador.':source==='install'?
         'O Orchard vai instalar o Ollama na tua conta ('+size(pkg.bytes)+').':'Ollama instalado. O Orchard pode iniciá-lo por ti.'
+    const canInstallExtras=info.extras.some(e=>e.available&&!e.installed)
+    const extrasOnly=canInstallExtras&&!current&&!pref&&(active||info.reserve>h.freeBytes)
     const additional=info.extras.map(e=>{
       const control=e.installed?icon('check',16):!e.available?icon('doc',16):
         '<input type="checkbox" name="pcExtra" value="'+esc(e.id)+'">'
@@ -58,9 +60,9 @@ const pcSetup = (()=>{
       '<div class="pcCards" role="radiogroup" aria-label="Modelos recomendados">'+modelCards+'</div>'+
       '<small class="pcNote">Estimativas para este computador. O desempenho depende do modelo e das outras aplicações abertas.</small>'+
       (current?radio(current,'Manter '+label(current),'Continua com o modelo local que já tens.',true):'')+
-      (!active?radio('','Só o Ollama','Escolhe um modelo mais tarde.',!pref,info.reserve>h.freeBytes):'')+
-      (info.extras.length?'<details id="pcOptions"><summary>Componentes opcionais</summary>'+
-        additional+(!active?radio('-','Configurar apenas os extras','Não iniciar nem instalar o Ollama.',false):'')+'</details>':'')+
+      (!active?radio('','Só o Ollama','Escolhe um modelo mais tarde.',!pref&&info.reserve<=h.freeBytes,info.reserve>h.freeBytes):'')+
+      (info.extras.length?'<details id="pcOptions" '+(extrasOnly?'open':'')+'><summary>Componentes opcionais</summary>'+
+        (canInstallExtras?radio('-','Configurar apenas os extras','Manter o Ollama e os modelos como estão.',extrasOnly):'')+additional+'</details>':'')+
       (state.prefs.pcLaunch?'<button id="pcAuto">Deixar de iniciar o Ollama com o Orchard</button>':'')+
       '</div><div class="pcNote" id="pcTotal"></div><div id="pcStatus" role="status"></div>'+actions('Rever e autorizar')
     get('#pcNext').onclick=()=>perform(authorize)
@@ -82,7 +84,7 @@ const pcSetup = (()=>{
     const bytes=runtime+(o&&!o.installed?o.bytes:0)
     const total=bytes?'Transferência estimada de '+size(bytes):'Sem transferência de modelo'
     get('#pcTotal').textContent=total+(chosen?' · Extras à parte':'')+' · Só avança após a tua confirmação.'
-    get('#pcNext').disabled=!selected||(!chosen&&selected.value==='-')
+    get('#pcNext').disabled=!selected||selected.disabled||(!chosen&&selected.value==='-')
     warning('')
   }
   async function skip(){
@@ -130,7 +132,7 @@ const pcSetup = (()=>{
     }
   }
   async function authorize(){
-    if(working||!option())return
+    if(working||!option()||option().disabled)return
     working=true
     const model=option().value, ids=extras()
     get('#pcNext').disabled=true
@@ -138,6 +140,7 @@ const pcSetup = (()=>{
     let reviewing=true
     try{
       const {setupReview}=await rpc('setupPlan',{model,extras:ids})
+      const controls=[...sheet.childNodes], scroll=get('.pcBody').scrollTop
       const applying=rpc('setupApply',{token:setupReview.token})
       reviewing=false
       sheet.onchange=null
@@ -153,7 +156,11 @@ const pcSetup = (()=>{
       })
       const response=await applying
       if(response.declined){
-        choices()
+        sheet.replaceChildren(...controls)
+        sheet.onchange=update
+        get('#pcSkip').disabled=false
+        get('.pcBody').scrollTop=scroll
+        update()
         warning('Autorização recusada. Não foi feita nenhuma alteração.')
         return
       }

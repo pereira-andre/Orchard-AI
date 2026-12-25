@@ -33,8 +33,10 @@ class Models:
     vision = True
     direct_offline = True
 
-    def __init__(self):
-        self.refresh()
+    def __init__(self, *, defer=False):
+        self.CATALOG = {}
+        if not defer:
+            self.refresh()
 
     def refresh(self):
         self.CATALOG = ollama_local.discover()
@@ -64,7 +66,7 @@ class Desktop(service.Orchard):
     def __init__(self, base, emit):
         # O executável corre com uma única instância por perfil.
         service.emit = emit
-        service.catalog = Models()
+        service.catalog = Models(defer=True)
         pc_vault.install()
         pc_files.install(base)
         pc_shell.install()
@@ -78,7 +80,7 @@ class Desktop(service.Orchard):
         source = self.prefs.get('pcLaunch')
         if source:
             self.setup.resume(source)
-            service.catalog.refresh()
+        service.catalog.refresh()
 
     def process_inbox(self):
         try:

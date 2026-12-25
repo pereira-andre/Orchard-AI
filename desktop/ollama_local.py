@@ -86,27 +86,36 @@ def _response(path, body=None, stop=None):
             conn.close()
 
 
-def discover():
-    """Inventário leve. A identificação local é reconfirmada ao enviar o pedido."""
+def discover(*, before_pull=None):
+    """No arranque é permitido continuar sem servidor. Ao instalar, exigir um inventário válido."""
     result = {}
+    failure = 'Não consegui confirmar os modelos existentes. Volta a verificar antes de transferir.'
     try:
         with _response('/api/tags') as res:
             models = _decode(res.read(_MAX_JSON + 1)).get('models')
+        if not isinstance(models,list):
+            raise ValueError(_INVALID)
     except ValueError:
-        return result
-    if not isinstance(models, list):
+        if before_pull:
+            raise ValueError(failure) from None
         return result
     for item in models:
-        if not isinstance(item, dict) or _remote(item):
+        name = (item.get('model') or item.get('name')) if isinstance(item,dict) else None
+        if not isinstance(name,str) or not name.strip():
+            if before_pull:
+                raise ValueError(failure)
             continue
-        name = item.get('model') or item.get('name')
         size = item.get('size')
         capabilities = item.get('capabilities')
-        if not _local_name(name) or type(size) is not int or size <= 0:
-            continue
-        if capabilities and (not isinstance(capabilities, list) or 'completion' not in capabilities):
-            continue
-        result[name] = dict(label=name, detail=f'Ollama local · {size/1e9:.2f} GB'.replace('.', ','))
+        valid = (_local_name(name) and not _remote(item) and type(size) is int and size > 0
+                 and (not capabilities or isinstance(capabilities,list) and 'completion' in capabilities))
+        if before_pull:
+            for alias in (name,item.get('name')):
+                if isinstance(alias,str) and alias.casefold().split('/')[-1]==before_pull.casefold():
+                    if name!=before_pull or not valid:
+                        raise ValueError('Já existe um modelo com esse nome. A instalação foi interrompida para o preservar.')
+        if valid:
+            result[name] = dict(label=name, detail=f'Ollama local · {size/1e9:.2f} GB'.replace('.', ','))
     return result
 
 

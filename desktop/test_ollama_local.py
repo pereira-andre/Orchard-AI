@@ -62,6 +62,19 @@ class LocalChat(unittest.TestCase):
         self.connect.side_effect = OSError()
         self.assertEqual(local.discover(), {})
 
+    def test_inventory_must_be_verified_before_download(self):
+        for row in (None, {}, dict(models=[None]), dict(models=[dict(name=MODEL,size=0)]),
+                    dict(models=[dict(name=MODEL,remote_host='https://example.org',size=10)]),
+                    dict(models=[dict(name='library/'+MODEL,size=10)])):
+            self.replies.append(response(row))
+            self.assertRaises(ValueError,local.discover,before_pull=MODEL)
+        self.replies += [response(dict(models=[])),response(dict(models=[dict(name=MODEL,size=10)]))]
+        self.assertEqual(local.discover(before_pull=MODEL),{})
+        self.assertIn(MODEL,local.discover(before_pull=MODEL))
+        self.connect.side_effect = OSError()
+        self.assertRaises(ValueError,local.discover,before_pull=MODEL)
+        self.assertEqual(local.discover(),{})
+
     def test_local_only(self):
         for name in ('remoto:cloud','remoto:9b-cloud','qwen3:9b:cloud', 'https://server', None):
             self.assertRaises(ValueError, self.submit, name)

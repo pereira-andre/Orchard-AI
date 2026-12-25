@@ -38,7 +38,7 @@ class Configure(unittest.TestCase):
 
         stub(pc.http.client,'HTTPConnection',side_effect=AssertionError('Rede inesperada'))
         stub(pc.http.client,'HTTPSConnection',side_effect=AssertionError('Rede inesperada'))
-        stub(pc,'_probe',side_effect=lambda:self.live)
+        stub(pc,'_probe',side_effect=lambda **kw:self.live)
         stub(pc.shutil,'disk_usage',side_effect=lambda _:Mock(free=self.free))
         stub(pc.pc_runtime,'package',return_value=dict(bytes=2*pc._GIB,requiredBytes=8*pc._GIB))
         self.private = stub(pc.pc_runtime,'installed',return_value=None)
@@ -47,7 +47,7 @@ class Configure(unittest.TestCase):
         stub(pc.pc_recommend,'recommend',side_effect=lambda hw,local:[
             dict(model=MODEL,installed=MODEL in local,bytes=SIZE,fits=True),
             dict(model='qwen3.5:27b',installed=False,bytes=17*pc._GIB,fits=False)])
-        stub(pc.ollama_local,'discover',side_effect=lambda:dict(self.local))
+        stub(pc.ollama_local,'discover',side_effect=lambda **kw:dict(self.local))
         stub(pc.pc_extras,'inventory',side_effect=lambda:list(self.extra))
         self.install_extra = stub(pc.pc_extras,'install')
         self.install = stub(pc.pc_runtime,'install',return_value=self.binary)
@@ -168,6 +168,14 @@ class Configure(unittest.TestCase):
         self.local.clear()
         self.assertRaises(ValueError,self.apply,plan)
         self.no_effects()
+
+    def test_unresponsive_start_does_not_hold_the_library(self):
+        self.spawn.side_effect = None
+        self.spawn.return_value = self.process
+        with patch.object(pc.time,'monotonic',side_effect=[0,1,13]), patch.object(self.setup.cancel,'wait'):
+            self.assertRaises(ValueError,self.setup._launch,self.binary,True)
+        self.process.terminate.assert_called_once()
+        self.assertIsNone(self.setup.process)
 
     def test_existing_program_and_undiscovered_model_are_reused(self):
         self.system.return_value = self.binary
