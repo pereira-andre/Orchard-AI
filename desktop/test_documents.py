@@ -6,7 +6,8 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from pypdf import PdfWriter
+from PIL import Image
+from pypdf import PdfReader, PdfWriter
 from pypdf.constants import UserAccessPermissions
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
@@ -14,6 +15,9 @@ import bookshelf
 import citations
 import documents
 import files
+import pc_media
+
+SYNTHETIC_SECRET = 'password=' + 'x' * 15
 
 
 def upload(name, raw=b'Exemplo', **extra):
@@ -48,7 +52,7 @@ def pdf(*lines, restricted=False):
     return out.getvalue()
 
 
-class BrowserDocuments(unittest.TestCase):
+class DesktopDocuments(unittest.TestCase):
     def test_text_uploads(self):
         for name in ('Notas.md', 'dados.CSV', 'LEMBRETE.TXT', 'codigo.py', 'README'):
             with self.subTest(name=name):
@@ -142,6 +146,90 @@ class BrowserDocuments(unittest.TestCase):
         for doc in docs:
             for library in (False, True):
                 self.assertRaises(ValueError, documents.extract, doc, library=library)
+
+
+def mixed_pdf(scans=1):
+    image = BytesIO()
+    Image.new('RGB', (110, 125), 'blue').save(image, format='PDF')
+    writer = PdfWriter()
+    writer.append(PdfReader(BytesIO(pdf('Inicio', ''))))
+    page = PdfReader(BytesIO(image.getvalue())).pages[0]
+    for _ in range(scans):
+        writer.add_page(page)
+    writer.append(PdfReader(BytesIO(pdf('Fim'))))
+    out = BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+class DesktopMediaDocuments(unittest.TestCase):
+    def test_rtf_text_unicode_and_formatting(self):
+        raw = br"{\rtf1\ansi Ol\'e1\par {\b Lisboa!}\u-10179?\u-8704?}"
+        doc = upload('Texto.RTF', raw, pid='p')
+        with patch.object(files, '_convert', side_effect=AssertionError):
+            for result in (documents.rtf_text(raw),
+                           documents.extract(doc, library=False)['content'],
+                           documents.extract(doc, library=True).pages[0]['text']):
+                self.assertEqual(result, 'Olá\nLisboa!😀')
+
+    def test_rtf_rejects_malformed_and_unsafe(self):
+        for raw in (br'{\rtf1', br'{\rtf1}', br'{\rtf1\ansi \u8238?}',
+                    br'{\rtf1\ansi ' + SYNTHETIC_SECRET.encode() + b'}'):
+            with self.subTest(raw=raw):
+                self.assertRaises(ValueError, documents.extract, upload('Teste.rtf', raw), library=False)
+
+    def test_mixed_pdf_physical_numbers_and_page_raster(self):
+        doc = upload('Capitulo.pdf', mixed_pdf(), pid='p')
+        with patch.object(pc_media, 'ocr', return_value='ORCHARD [Página 21]') as ocr:
+            imported = documents.extract(doc, library=True)
+            self.assertEqual(imported.pages, [
+                dict(page=1, text='Inicio', ocr=False), dict(page=3, text='ORCHARD [Página 21]', ocr=True),
+                dict(page=4, text='Fim', ocr=False)])
+            ocr.assert_called_once()
+            self.assertLessEqual(max(ocr.call_args.args[0].size), 2001)
+            attachment = documents.extract(doc, library=False)
+            self.assertTrue(attachment['ocr'])
+            self.assertEqual(attachment['content'], '[Página 1]\nInicio\n\n[Página 3]\nORCHARD [Página 21]\n\n[Página 4]\nFim')
+            self.assertEqual(documents.pdf_text(mixed_pdf()), attachment['content'])
+
+    def test_scans_require_ocr_and_enforce_text_safety(self):
+        doc = upload('Manual.pdf', mixed_pdf(), pid='p')
+        with patch.object(pc_media, '_tesseract', return_value=None):
+            self.assertRaisesRegex(ValueError, 'Tesseract', documents.extract, doc, library=True)
+        for text in ('\u202e', SYNTHETIC_SECRET, 'X' * (files.MAX_TEXT + 1)):
+            with patch.object(pc_media, 'ocr', return_value=text):
+                self.assertRaises(ValueError, documents.extract, doc, library=True)
+                self.assertRaises(ValueError, documents.extract, doc, library=False)
+        with patch.object(pc_media, 'ocr', side_effect=AssertionError):
+            self.assertRaisesRegex(ValueError, '32 páginas', documents.pdf_text, mixed_pdf(33))
+
+    def test_ocr_image_only_text_on_shelf(self):
+        data = BytesIO()
+        Image.new('RGBA', (80, 90), 'green').save(data, format='PNG')
+        doc = upload('Exemplo.PNG', data.getvalue(), pid='p')
+        with patch.object(pc_media, 'ocr', return_value='Texto no cartaz'):
+            self.assertEqual(documents.extract(doc, library=True),
+                             citations.Import('p', 'Exemplo.PNG', [dict(page=0, text='Texto no cartaz', ocr=True)]))
+            attachment = documents.extract(doc, library=False)
+            self.assertTrue(attachment['ocr'])
+            self.assertIn('Texto no cartaz', attachment['content'])
+            self.assertIn('thumb', attachment)
+            self.assertIn('picture', attachment)
+        with patch.object(pc_media, '_tesseract', return_value=None):
+            self.assertRaisesRegex(ValueError, 'Tesseract', documents.extract, doc, library=True)
+            attachment = documents.extract(doc, library=False)
+            self.assertFalse(attachment['ocr'])
+            self.assertIn('picture', attachment)
+        with patch.object(pc_media, 'ocr', return_value=SYNTHETIC_SECRET):
+            for library in (False, True):
+                self.assertRaisesRegex(ValueError, 'credenciais', documents.extract, doc, library=library)
+
+    def test_unsupported_image_data_or_client_fields(self):
+        for doc in (upload('Exemplo.png', b'\x89PNG\r\n\x1a\n'),
+                    upload('Exemplo.jpg', b'\xff\xd8\xff'),
+                    upload('Exemplo.png', b'wrong', nativeText='fake'),
+                    upload('Exemplo.heic', b'wrong', rgbWidth=32)):
+            self.assertRaises(ValueError, documents.extract, doc, library=False)
 
 
 if __name__ == '__main__':

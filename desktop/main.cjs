@@ -1,0 +1,179 @@
+'use strict'
+const {app, BrowserWindow, Menu, dialog, ipcMain, shell, clipboard, session} = require('electron')
+const {spawn} = require('node:child_process')
+const fs = require('node:fs/promises')
+const path = require('node:path')
+const {pathToFileURL} = require('node:url')
+const readline = require('node:readline')
+const home = path.join(__dirname, 'ui', 'index.html')
+const url = pathToFileURL(home).href
+const windows = process.platform === 'win32'
+const partition = 'orchard'
+const folders = new Map()
+let selected = '', win, child, voice, quitting = false
+
+function send(data) {
+  if (!win?.isDestroyed() && win?.webContents.getURL() === url) win.webContents.send('orchard:reply', data)
+}
+
+function silence() {
+  const active = voice
+  voice = null
+  if (active) active.kill()
+}
+
+function speak(text) {
+  silence()
+  // Texto exclusivamente por stdin, sem interpolação em comandos.
+  const exe = windows ? path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe') : '/usr/bin/espeak-ng'
+  const args = windows ? ['-NoProfile','-NonInteractive','-Command',
+    'Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; '+
+    '$p=$s.GetInstalledVoices() | Where-Object {$_.Enabled -and $_.VoiceInfo.Culture.Name -like "pt-*"} | Select-Object -First 1; '+
+    'if($p){$s.SelectVoice($p.VoiceInfo.Name)}; [Console]::InputEncoding=[Text.Encoding]::UTF8; $s.Speak([Console]::In.ReadToEnd()); $s.Dispose()']
+    : ['-v','pt-pt','--stdin']
+  return new Promise((resolve,reject) => {
+    const proc = spawn(exe,args,{stdio:['pipe','ignore','ignore'],windowsHide:true})
+    voice = proc
+    proc.stdin.on('error',()=>{})
+    proc.stdin.end(text.slice(0,60000),'utf8')
+    proc.on('spawn',()=>resolve(true))
+    proc.on('error',()=>reject(Error(windows?'Ativa a voz do Windows.':'Instala o pacote espeak-ng para ouvir as respostas.')))
+    proc.on('close',code=>{
+      if (voice !== proc) return
+      voice = null
+      send({event:'speechEnded',failed:code!==0})
+    })
+  })
+}
+
+async function pdf(text) {
+  const view = new BrowserWindow({show:false,webPreferences:{partition,sandbox:true,contextIsolation:true,
+    javascript:false,nodeIntegration:false,webSecurity:true}})
+  try {
+    const content = text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+    const html = '<!doctype html><meta charset="utf-8"><style>body{white-space:pre-wrap;overflow-wrap:anywhere;font:11pt/1.55 system-ui;color:#19261e}</style><body>'+content
+    await view.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(html))
+    return await view.webContents.printToPDF({pageSize:'A4',margins:{top:0.7,left:0.7,right:0.7,bottom:0.7}})
+  } finally { view.destroy() }
+}
+
+async function save(d) {
+  const ext = d.action==='saveImage'?'png':d.format
+  if (!['md','pdf','png'].includes(ext)) throw Error('Formato inválido.')
+  const title = String(d.title||'Orchard').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').slice(0,90)
+  const {canceled,filePath} = await dialog.showSaveDialog(win,{defaultPath:title+'.'+ext,
+    filters:[{name:ext.toUpperCase(),extensions:[ext]}],properties:['showOverwriteConfirmation']})
+  if (canceled) return false
+  if (path.extname(filePath).toLowerCase()!=='.'+ext) throw Error('Mantém a extensão .'+ext+' ao guardar.')
+  const content = ext==='png'?Buffer.from(d.image,'base64'):ext==='pdf'?await pdf(d.text):Buffer.from(d.text)
+  const info = await fs.lstat(filePath).catch(e=>{if(e.code!=='ENOENT')throw e})
+  if (info && (!info.isFile() || info.nlink!==1)) throw Error('Escolhe um ficheiro normal.')
+  await fs.writeFile(filePath,content,{mode:0o600,flag:info?'w':'wx'})
+  return true
+}
+
+function backend() {
+  const dev = !app.isPackaged
+  const exe = dev ? process.env.ORCHARD_PYTHON||'python3' : path.join(process.resourcesPath,'backend',windows?'OrchardService.exe':'OrchardService')
+  const args = dev ? ['-I','-B',path.resolve(__dirname,'../../../desktop/orchard.py')] : []
+  child = spawn(exe,args,{stdio:['pipe','pipe','pipe'],windowsHide:true,cwd:__dirname})
+  child.stdin.on('error',()=>{})
+  child.stderr.resume()
+  let failed = false
+  function fail() {
+    if (quitting || failed) return
+    failed = true
+    dialog.showErrorBox('Orchard AI','O serviço local parou. Fecha outras sessões, verifica o acesso aos dados e volta a abrir a aplicação.')
+    app.quit()
+  }
+  child.on('error',fail)
+  child.on('close',fail)
+  readline.createInterface({input:child.stdout,crlfDelay:Infinity}).on('line',line=>{
+    try {
+      const row = JSON.parse(line)
+      const state = row.result?.state || row.result
+      if (state?.vault?.locked) { folders.clear(); selected=''; silence() }
+      if (Array.isArray(state?.projects)) {
+        folders.clear()
+        for (const p of state.projects) folders.set(p.id,p.folder)
+      }
+      send(row)
+    } catch { fail() }
+  })
+}
+
+async function dispatch(d) {
+  switch(d.action) {
+    case 'pickFolder': {
+      const r = await dialog.showOpenDialog(win,{properties:['openDirectory','createDirectory']})
+      selected = r.canceled?'':r.filePaths[0]
+      return selected
+    }
+    case 'project':
+      if (d.folder && d.folder!==selected && d.folder!==folders.get(d.pid))
+        throw Error('Seleciona a pasta na janela do Orchard.')
+      selected = ''
+      break
+    case 'openSource': {
+      const target = new URL(d.url)
+      if (!['https:','http:'].includes(target.protocol)||target.username||target.password) throw Error('Endereço inválido.')
+      await shell.openExternal(target.href)
+      return true
+    }
+    case 'copy': clipboard.writeText(d.text); return true
+    case 'speak': return speak(d.text)
+    case 'stopSpeak': silence(); return true
+    case 'saveImage': case 'exportChat': return save(d)
+  }
+  const line = JSON.stringify(d)
+  if (line.length>28*1024**2 || !child.stdin.writable) throw Error('Pedido demasiado grande ou serviço indisponível.')
+  child.stdin.write(line+'\n')
+}
+
+ipcMain.on('orchard:request', async (event,d) => {
+  if (!win || event.sender!==win.webContents || event.senderFrame!==win.webContents.mainFrame ||
+      event.senderFrame.url!==url || !d || typeof d.id!=='string' || typeof d.action!=='string') return
+  try {
+    const result = await dispatch(d)
+    if (result!==undefined) send({id:d.id,result})
+  } catch(e) { send({id:d.id,error:e.message}) }
+})
+
+async function start() {
+  const local = session.fromPartition(partition)
+  local.setPermissionCheckHandler((wc,p)=>wc===win?.webContents && p==='media' && wc.getURL()===url)
+  local.setPermissionRequestHandler((wc,p,reply,details)=>{
+    reply(wc===win?.webContents && wc.getURL()===url && p==='media' &&
+      details.mediaTypes?.length===1 && details.mediaTypes[0]==='audio')
+  })
+  local.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_,cb)=>cb({cancel:true}))
+  Menu.setApplicationMenu(null)
+  win = new BrowserWindow({title:'Orchard AI',width:1220,height:840,minWidth:760,minHeight:560,
+    icon:path.join(__dirname,'icon.png'),show:false,backgroundColor:'#1b221f',
+    webPreferences:{partition,preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,
+      nodeIntegration:false,webSecurity:true,webviewTag:false,spellcheck:false,devTools:!app.isPackaged}})
+  win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
+  win.webContents.on('will-navigate',e=>e.preventDefault())
+  win.webContents.on('will-attach-webview',e=>e.preventDefault())
+  win.webContents.on('render-process-gone',()=>app.quit())
+  win.on('closed',()=>app.quit())
+  win.once('ready-to-show',()=>win.show())
+  backend()
+  await win.loadFile(home)
+}
+
+app.setName('Orchard AI')
+if (windows) app.setAppUserModelId('pt.orchard.ai')
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance',()=>{if(win){win.restore();win.show();win.focus()}})
+  app.on('before-quit',()=>{
+    quitting=true
+    silence()
+    if (child) {
+      child.stdin.end()
+      setTimeout(()=>{if(child.exitCode===null)child.kill()},4000).unref()
+    }
+  })
+  app.whenReady().then(start).catch(()=>{dialog.showErrorBox('Orchard AI','Não foi possível abrir a janela.');app.quit()})
+}

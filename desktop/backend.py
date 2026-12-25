@@ -1,20 +1,23 @@
 """Orchard para PC. Uma fila e uma sessão SQLite por aplicação."""
-import json
-import queue
-from pathlib import Path
-import sqlite3
 import threading
 import time
 
+import pc_files
+import pc_shell
+import pc_media
+import pc_vault
+import pc_speech
 import documents
 import ollama_local
-import routines
 import service
 from service import require
 
 
-# Não há RPC para caminhos, consola, instalações, execução de código ou modelos remotos.
+# As ações nativas da janela e o instalador do macOS não fazem parte deste protocolo.
 ALLOWED = frozenset("""
+    vaultStatus vaultEnable vaultDisable vaultChange vaultLock vaultUnlock
+    unload healthy restoreCode preview imageSupport gallery art addArt deleteArt
+    createImage cancelImage transcribe
     init turns prefs project deleteProject rename delete chatFlags search
     memories saveMemory deleteMemory refreshModels send decide stop discard
     attach shelfImport shelfList shelfRead shelfSearch shelfToggle shelfDelete automate
@@ -24,6 +27,9 @@ ALLOWED = frozenset("""
 
 
 class Models:
+    vision = True
+    direct_offline = True
+
     def __init__(self):
         self.refresh()
 
@@ -50,70 +56,63 @@ class Desktop(service.Orchard):
         # O executável corre com uma única instância por perfil.
         service.emit = emit
         service.catalog = Models()
-        self.base = base
-        self.inbox = queue.Queue()
-        self.pending = {}
-        self.workers = set()
-        self.art_job = self.proc = self.active = self.model = None
-        self.ready = False
-        self.last = 0
-        path = base / 'Orchard.sqlite'
-        if path.is_symlink() or path.exists() and not path.is_file():
-            raise ValueError('O ficheiro da base local é inválido.')
-        self.db = sqlite3.connect(path)
-        try:
-            self._schema(self.db)
-            self.db.commit()
-            self.prefs = {**service.DEFAULT, **{k:json.loads(v) for k,v in self.db.execute('SELECT * FROM prefs')}}
-            self.scheduler = routines.Scheduler(self)
-        except Exception:
-            self.db.close()
-            raise
+        pc_vault.install()
+        pc_files.install(base)
+        pc_shell.install()
+        pc_media.install(base)
+        super().__init__(base)
 
     def snapshot(self):
+        if self.db is None:
+            return dict(vault=self._vault_state())
         models = service.catalog.available()
         if self.prefs.get('model') not in models:
             self.prefs['model'] = models[0] if models else ''
-        return dict(platform='desktop', bookCounts=service.bookshelf.counts(self.db),
-                    routines=self.scheduler.summary(),
+        return dict(platform='desktop', vault=self._vault_state(), bookCounts=service.bookshelf.counts(self.db),
+                    routines=self.scheduler.summary() if self.scheduler else None,
                     projects=self.rows('SELECT * FROM projects ORDER BY rowid'),
                     chats=service.library_local.conversations(self.db),
                     prefs=self.prefs.copy(), loaded=None, models=models,
-                    catalog=service.catalog.CATALOG, orchardSource='', previousCode='', previousApp='')
+                    catalog=service.catalog.CATALOG, orchardSource='', previousCode=service.code_history.previous(self.base), previousApp='')
 
     def handle(self, d):
         try:
             op = d['action']
             require(op in ALLOWED, 'Esta função não está disponível na edição para PC.')
+            if self.db is None or op.startswith('vault'):
+                return super().handle(d)
+            if op == 'healthy':
+                service.emit(id=d['id'], result=True)
+                return
+            if op == 'transcribe':
+                require(len(self.workers) < 3, 'Aguarda a conclusão da tarefa anterior.')
+                self.background(d['id'], pc_speech.transcribe, d['audio'])
+                return
+            if op == 'imageSupport':
+                support = pc_media.support()
+                support['translate'] = bool(self.prefs.get('model'))
+                service.emit(id=d['id'], result=support)
+                return
+            if op == 'createImage':
+                d['model'] = self.prefs.get('model')
             if op in ('shelfImport','attach'):
                 if op == 'shelfImport':
                     self.get('projects', d['pid'])
-                require(len(self.workers) < 3, 'Aguarda a conclusão da importação.')
+                require(len(self.workers) < 6, 'Aguarda a conclusão da importação.')
                 self.background(d['id'], upload, d)
                 return
-            if op == 'routinePreview':
-                require(d['item']['kind'] in ('site','reminder'), 'Tipo de agente indisponível.')
-            if op == 'project':
-                require(not d.get('folder'), 'As pastas locais estão desativadas nesta edição.')
-                d['folder'] = ''
-            if op == 'send':
-                require(not d.get('programmer') and not d.get('agent') and d.get('entry','') in ('','web_search'),
-                        'Usa a conversa ou a pesquisa na Internet.')
+            if op == 'project' and d.get('folder'):
+                d['folder'] = pc_files.project_root(d['folder'])
+            if op == 'prefs' and not service.catalog.CATALOG:
+                d['prefs'].pop('model', None)
             if op == 'refreshModels':
                 require(not self.active, 'Aguarda a resposta antes de atualizar os modelos.')
                 service.catalog.refresh()
                 service.emit(id=d['id'], result=self.snapshot())
                 return
             super().handle(d)
-        except (ValueError, KeyError, TypeError) as e:
+        except (ValueError, KeyError, TypeError, OSError) as e:
             service.emit(id=d.get('id'), error=str(e) if isinstance(e, ValueError) else 'Pedido inválido.')
-
-    def build_context(self, project, cid, agent, query):
-        rows, notes = super().build_context(project,cid,agent,query)
-        rows[0]['content'] = rows[0]['content'].replace('um assistente pessoal no Mac','um assistente pessoal local',1).replace(
-            service.CHAT, 'Estás em modo Conversa. Usa o texto, os documentos e as referências fornecidas. '
-            'Para pesquisar na Internet indica + → Pesquisar na Internet. Não tens acesso direto a pastas, programas ou comandos.',1)
-        return rows, notes
 
     def release(self):
         if self.proc is not None:
@@ -130,7 +129,12 @@ class Desktop(service.Orchard):
         self.submit()
 
     def request_engine(self, request):
-        require(not request['agent'] and not request['programmer'], 'Modo indisponível.')
+        request['desktopMode'] = True
+        messages = request['messages'].copy()
+        rules = messages[0]['content'].replace('no Mac', 'neste computador').replace('zsh', 'terminal local')
+        rules = rules.replace('O serviço testa e compila o Orchard.', 'O serviço valida a cópia e executa os testes disponíveis.')
+        messages[0] = dict(messages[0], content=rules)
+        request['messages'] = messages
         model, stop = self.model, self.proc
         self.last = time.monotonic()
 

@@ -1,0 +1,8 @@
+{
+  "name": "orchard-desktop-build",
+  "private": true,
+  "devDependencies": {
+    "electron": "45.8.2",
+    "playwright": "1.66.1"
+  }
+}

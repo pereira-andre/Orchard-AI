@@ -1,7 +1,10 @@
 """Empacotar o Orchard AI localmente no Windows x64 ou no Linux x64."""
 from importlib.metadata import distribution
 from pathlib import Path
+import hashlib
 import platform
+import urllib.request
+from render import render, VERSION
 import shutil
 import struct
 import subprocess
@@ -15,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / 'build' / 'desktop'
 DIST = ROOT / 'dist' / 'OrchardAI'
 ARTIFACTS = ROOT / 'artifacts'
-VERSION = '2.2.1'
+
 
 
 def windows_icon(source, target):
@@ -51,10 +54,18 @@ def windows_icon(source, target):
 def licenses(target):
     target.mkdir(exist_ok=True)
     shutil.copyfile(ROOT / 'ui/markdown-it-LICENSE.txt', target / 'markdown-it.txt')
-    for package in ('pypdf', 'certifi', 'PyInstaller'):
+    for package in ('pypdf', 'certifi', 'PyInstaller','pillow','pillow-heif','pypdfium2','striprtf',
+                    'PyNaCl','cffi','pycparser', *(['Send2Trash'] if sys.platform=='linux' else [])):
         dist = distribution(package)
-        license_file = next(f for f in dist.files if f.name in ('LICENSE', 'COPYING.txt'))
-        shutil.copyfile(dist.locate_file(license_file), target / f'{package}-{dist.version}.txt')
+        folder = target / f'{package}-{dist.version}'
+        folder.mkdir(exist_ok=True)
+        for f in dist.files:
+            if ('licenses' in f.parts or f.name.lower().startswith(('license','copying','notice'))) and not f.name.endswith('.py'):
+                out = folder.joinpath(*f.parts[1:])
+                out.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(dist.locate_file(f),out)
+        if not any(folder.iterdir()):
+            raise RuntimeError(f'Falta a licença de {package}.')
     folders = [Path(sys.base_prefix), Path(sysconfig.get_path('stdlib'))]
     license_file = next(folder / 'LICENSE.txt' for folder in folders if (folder / 'LICENSE.txt').is_file())
     shutil.copyfile(license_file, target / 'Python.txt')
@@ -78,6 +89,40 @@ def package(bundle, windows):
     return path
 
 
+def speech(windows, target):
+    # Os dois ficheiros de distribuição são verificados antes da extração.
+    def download(name,url,digest):
+        dest = WORK / name
+        if not dest.is_file():
+            with urllib.request.urlopen(url,timeout=90) as r, dest.open('wb') as out:
+                shutil.copyfileobj(r,out)
+        if hashlib.sha256(dest.read_bytes()).hexdigest()!=digest:
+            dest.unlink()
+            raise ValueError(f'Falha de integridade em {name}.')
+        return zipfile.ZipFile(dest)
+
+    if windows:
+        wheel = ('c0/4c/deb0861f7da9696f8a255f1731bb73e9412cca29c4b3888a3fcb2a930a59/vosk-0.3.45-py3-none-win_amd64.whl',
+                 '6994ddc68556c7e5730c3b6f6bad13320e3519b13ce3ed2aa25a86724e7c10ac')
+    else:
+        wheel = ('fc/ca/83398cfcd557360a3d7b2d732aee1c5f6999f68618d1645f38d53e14c9ff/'
+                 'vosk-0.3.45-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.whl',
+                 '25e025093c4399d7278f543568ed8cc5460ac3a4bf48c23673ace1e25d26619f')
+    target.mkdir(exist_ok=True)
+    with download('vosk.whl','https://files.pythonhosted.org/packages/'+wheel[0],wheel[1]) as archive:
+        for name in archive.namelist():
+            if name.endswith(('.dll','.so','LICENSE','COPYING')):
+                (target / Path(name).name).write_bytes(archive.read(name))
+    model = 'vosk-model-small-pt-0.3'
+    with download('pt.zip','https://alphacephei.com/vosk/models/'+model+'.zip',
+                  '6e1ce909032e1afa7a88e68a3d628ecafff302bdf195befab308826c395e93b7') as archive:
+        archive.extractall(target)
+    (target / model).rename(target / 'pt')
+    shutil.copyfile(ROOT / 'desktop/Apache-2.0.txt',target / 'Apache-2.0.txt')
+    (target / 'NOTICE.txt').write_text('Vosk API 0.3.45, vosk-model-small-pt-0.3. Alpha Cephei. '
+        'Apache License 2.0. https://alphacephei.com/vosk/models',encoding='utf-8')
+
+
 def main():
     if (sys.platform not in ('win32', 'linux') or sys.version_info[:2] != (3, 12)
             or platform.machine().lower() not in ('amd64', 'x86_64') or struct.calcsize('P') != 8):
@@ -85,13 +130,12 @@ def main():
     windows = sys.platform == 'win32'
     WORK.mkdir(parents=True, exist_ok=True)
     args = [
-        sys.executable, '-I', '-m', 'PyInstaller', '--name', DIST.name,
+        sys.executable, '-I', '-m', 'PyInstaller', '--name', 'OrchardService',
         '--onedir', '--console', '--noupx', '--noconfirm', '--clean',
-        '--specpath', str(WORK), '--workpath', str(WORK / 'work'), '--distpath', str(DIST.parent),
+        '--specpath', str(WORK), '--workpath', str(WORK / 'work'), '--distpath', str(WORK / 'service'),
         '--paths', str(ROOT), '--paths', str(ROOT / 'desktop'),
-        '--add-data', f'{ROOT / "ui"}:ui',
-        '--add-data', f'{ROOT / "desktop/bridge.js"}:desktop',
-        '--add-data', f'{ROOT / "desktop/desktop.css"}:desktop',
+        '--collect-all','pypdfium2_raw','--collect-data','pypdfium2','--collect-all','pillow_heif',
+        '--hidden-import','_pillow_heif','--hidden-import','_cffi_backend',
         '--hidden-import', 'certifi', '--collect-data', 'certifi',
     ]
     for module in ('mlx', 'mlx_lm', 'numpy', 'AppKit', 'Foundation', 'objc'):
@@ -101,13 +145,26 @@ def main():
         windows_icon(ROOT / 'Orchard.icns', icon)
         args.extend(['--icon', str(icon)])
     subprocess.run([*args, str(ROOT / 'desktop/orchard.py')], cwd=ROOT, check=True)
-    binary = DIST / ('OrchardAI.exe' if windows else 'OrchardAI')
-    resources = DIST / '_internal'
-    if not binary.is_file() or not (resources / 'certifi/cacert.pem').is_file():
-        raise RuntimeError('Falta o executável ou a lista de certificados.')
-    for file in [*ROOT.joinpath('ui').glob('*'), ROOT / 'desktop/bridge.js', ROOT / 'desktop/desktop.css']:
-        if file.is_file() and (resources / file.relative_to(ROOT)).read_bytes() != file.read_bytes():
-            raise RuntimeError(f'Recurso incorreto no pacote: {file.name}')
+    electron = ROOT / 'desktop/node_modules/electron/dist'
+    if (electron / 'version').read_text().strip()!='45.8.2':
+        raise ValueError('Verifica a instalação do Electron.')
+    if DIST.exists():
+        shutil.rmtree(DIST)
+    shutil.copytree(electron,DIST)
+    ext = '.exe' if windows else ''
+    exe = DIST / ('OrchardAI'+ext)
+    (DIST / ('electron'+ext)).rename(exe)
+    if windows:
+        from PyInstaller.utils.win32.icon import CopyIcons
+        CopyIcons(str(exe), [str(icon)])
+    resources = DIST / 'resources'
+    (resources / 'default_app.asar').unlink(missing_ok=True)
+    render(resources / 'app')
+    backend = resources / 'backend'
+    shutil.move(WORK / 'service/OrchardService',backend)
+    if not (backend / '_internal/certifi/cacert.pem').is_file():
+        raise RuntimeError('Falta a lista de certificados.')
+    speech(windows, backend / '_internal/speech')
     shutil.copyfile(ROOT / 'desktop/README.md', DIST / 'README.md')
     shutil.copyfile(ROOT / 'icon.svg', DIST / 'OrchardAI.svg')
     licenses(DIST / 'licenses')

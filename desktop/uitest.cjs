@@ -1,37 +1,48 @@
 'use strict'
-// Executar apenas contra uma base temporária e o modelo de ensaio local.
-const { chromium }=require('playwright')
-const assert=require('node:assert/strict')
-const fs=require('node:fs/promises')
+const {_electron} = require('playwright')
+const assert = require('node:assert/strict')
+const fs = require('node:fs/promises')
+const path = require('node:path')
 
-async function test(url){
-  const browser=await chromium.launch({executablePath:process.env.ORCHARD_CHROMIUM||undefined})
-  try{
-    const page=await browser.newPage({viewport:{width:1180,height:785},colorScheme:'dark'})
-    page.setDefaultTimeout(12000)
-    const errors=[]
-    const uploads=[]
-    page.on('pageerror',error=>errors.push(error.message))
-    page.on('request',req=>{
-      if(!req.url().endsWith('/rpc'))return
-      const msg=req.postDataJSON()
-      if(['shelfImport','attach'].includes(msg.action))uploads.push(msg)
-    })
+async function test(tmp,binary) {
+  const app = await _electron.launch({
+    ...(binary?{executablePath:path.resolve(binary)}:{}),
+    args:['--user-data-dir='+path.join(tmp,'profile'),...(binary?[]:[path.resolve('build/desktop/app')])],
+    env:process.env,timeout:30000,chromiumSandbox:true
+  })
+  const errors = []
+  try {
+    const page = await app.firstWindow()
+    page.setDefaultTimeout(13000)
+    page.on('pageerror',error=>{console.error(error.message);errors.push(error.message)})
+    page.on('console',msg=>{if(msg.type()==='error')console.error(msg.text().slice(0,200))})
+    assert.equal(new URL(page.url()).protocol,'file:')
+    assert.equal(await page.evaluate(()=>typeof require),'undefined')
+    const project=path.join(tmp,'Project')
+    await fs.mkdir(project)
+    await fs.writeFile(path.join(project,'Origem.txt'),'Teste local')
+    await app.evaluate(({dialog},[dir,project])=>{
+      dialog.showOpenDialog=async()=>({filePaths:[project],canceled:false})
+      dialog.showSaveDialog=async(_,options)=>({canceled:false,filePath:dir+'/Export.'+options.filters[0].extensions[0]})
+    },[tmp,project])
     const loc=selector=>page.locator(selector)
     const click=key=>loc('[data-a="'+key+'"]:visible').first().click()
     const close=()=>loc('#modal [data-a=close]').first().click()
     const shot=async label=>{
       if(process.env.ORCHARD_SHOTS)await page.screenshot({path:process.env.ORCHARD_SHOTS+'/'+label+'.png'})
     }
-    await page.goto(url)
+
     await loc('#projects .row').first().waitFor()
     assert.equal(new URL(page.url()).hash,'')
-    assert.equal(await loc('#mic:visible,#mode:visible,#terminal:visible,[data-a=gallery]:visible').count(),0)
+    assert.equal(await loc('#mic:visible,#mode:visible,[data-a=gallery]:visible').count(),3)
     await shot('welcome')
+    await click('tools')
+    await loc('[data-a=pickTerminal]').waitFor()
+    await page.keyboard.press('Escape')
     await click('settings')
     await loc('[data-id=models]').click()
-    await loc('#modal [data-desktop=refresh]').click()
-    await loc('#modal [data-desktop=refresh]:enabled').waitFor()
+    await loc('#modal [data-a=desktopModels]').click()
+    await loc('#modal [data-a=desktopModels]:enabled').waitFor()
     assert.ok((await loc('#pmodel option').count())>0)
     assert.equal(await loc('#pmodel').isEnabled(),true)
     await loc('[data-id=privacy]').click()
@@ -39,7 +50,7 @@ async function test(url){
     await close()
     await click('routines')
     await loc('[data-a=routineCreate][data-id=site]').waitFor()
-    assert.equal(await loc('[data-a=routineCreate]:visible').count(),2)
+    assert.equal(await loc('[data-a=routineCreate]:visible').count(),3)
     await click('routineCreate')
     await loc('#routineName').waitFor()
     await close()
@@ -60,19 +71,17 @@ async function test(url){
     assert.match(await loc('#bookText').innerText(),/setembro de 2029/)
     await close()
     await loc('#chatMenu').click()
-    const exporting=page.waitForEvent('download')
     await click('libMD')
-    const file=await exporting
-    assert.match(file.suggestedFilename(),/\.md$/)
-    assert.match(await fs.readFile(await file.path(),'utf8'),/setembro de 2029/)
-    await page.evaluate(()=>{window.print=()=>{
-      const printable=document.querySelector('#desktopPrint')
-      window.printed=printable?.textContent
-    }})
+    async function exported(ext) {
+      for(let i=0;i<100;i++){
+        try{return await fs.readFile(path.join(tmp,'Export.'+ext))}catch{await page.waitForTimeout(100)}
+      }
+      throw Error('Falha ao exportar '+ext)
+    }
+    assert.match((await exported('md')).toString(),/setembro de 2029/)
     await loc('#chatMenu').click()
     await click('libPDF')
-    await page.waitForFunction(()=>window.printed?.includes('setembro de 2029'))
-    assert.equal(await loc('#desktopPrint').count(),0)
+    assert.ok((await exported('pdf')).toString('ascii',0,4)==='%PDF')
     await page.reload()
     await loc('#projects .row').first().waitFor()
     assert.equal(new URL(page.url()).hash,'')
@@ -86,10 +95,46 @@ async function test(url){
     await loc('#attachments .file').nth(5).waitFor()
     await loc('#attachments .spinner').first().waitFor({state:'detached'})
     assert.equal(await loc('#attachments .file').count(),6)
-    assert.deepEqual(uploads.map(item=>item.name),['Contrato.txt',...names])
-    assert.ok(uploads.every(item=>!('path' in item)&&item.data))
+
+    assert.ok(await page.evaluate(async()=>{try{await rpc('attach',{path:'/etc/passwd'});return false}catch{return true}}))
+    await click('addProject')
+    await loc('#pname').fill('Projeto')
+    await click('folder')
+    await page.waitForFunction(()=>document.querySelector('#folder').value.endsWith('Project'))
+    await click('submit')
+    await page.waitForFunction(()=>project().name==='Projeto'&&!modal.open)
+    await loc('#prompt').fill('/terminal cp Origem.txt Copia.txt')
+    await click('send')
+    await loc('[data-a=approve]').waitFor()
+    await shot('review')
+    await page.evaluate(()=>document.querySelector('[data-a=approve]').click())
+    await click('decline')
+    await loc('#modal').waitFor({state:'hidden'})
+    await assert.rejects(fs.access(path.join(project,'Copia.txt')))
+    await page.waitForFunction(()=>!busy)
+    await loc('#prompt').fill('/terminal cp Origem.txt Copia.txt')
+    await click('send')
+    await click('approve')
+    await page.waitForFunction(()=>!busy)
+    assert.equal(await fs.readFile(path.join(project,'Copia.txt'),'utf8'),'Teste local')
+    await click('mode')
+    await click('programMode')
+    await loc('#programBar').waitFor()
+    await shot('program')
+    await page.evaluate(async()=>{
+      await rpc('vaultEnable',{newPassword:'Palavra-passe fictícia',confirmed:true})
+      await rpc('vaultLock')
+    })
+    await page.reload()
+    await loc('#vaultPass').fill('Palavra-passe fictícia')
+    await click('vaultUnlock')
+    await loc('#projects .row').first().waitFor()
+    assert.equal(await loc('#projects .row').count(),2)
     assert.deepEqual(errors,[])
-    console.log('PASS · Interface local, modelos, agentes, documentos, citações, exportação e anexos')
-  }finally{await browser.close()}
+    console.log('PASS · Janela, modelos, agentes, cofre, biblioteca, citações, exportação, anexos e aprovações')
+  }catch(e){
+    for(const w of app.windows())console.error((await w.locator('body').innerText({timeout:1500}).catch(()=>'' )).slice(-600))
+    throw e
+  }finally{await app.close()}
 }
-test(process.argv[2]).catch(e=>{console.error(e.message);process.exitCode=1})
+test(...process.argv.slice(2)).catch(e=>{console.error(e);process.exitCode=1})

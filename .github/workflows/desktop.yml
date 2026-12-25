@@ -33,28 +33,25 @@ jobs:
           node-version: '24'
       - name: Preparar o ambiente de compilação
         run: |
+          npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
+          node desktop/node_modules/electron/install.js
           python -m pip install --only-binary=:all: -r desktop/requirements-build.txt
       - name: Verificar documentos, modelo e serviço com dados de ensaio
         run: |
           python -m unittest discover -s desktop -v
           python desktop/orchard.py --self-test
-      - name: Verificar a interface em Chromium
-        shell: bash
-        run: |
-          npm install --ignore-scripts --no-audit --no-fund --no-save playwright@1.66.1
-          npx --no-install playwright install chromium --only-shell
-          python desktop/browser_test.py
       - name: Gerar o pacote
         run: python desktop/build.py
       - name: Extrair e executar a distribuição
         shell: bash
         run: |
           python -c "import shutil,pathlib; shutil.unpack_archive(str(next(pathlib.Path('artifacts').iterdir())), 'check')"
-          cd check/OrchardAI
           if [[ "$RUNNER_OS" == Windows ]]; then
-            ./OrchardAI.exe --self-test
+            ./check/OrchardAI/resources/backend/OrchardService.exe --self-test
+            python desktop/window_test.py check/OrchardAI/OrchardAI.exe
           else
-            ./OrchardAI --self-test
+            ./check/OrchardAI/resources/backend/OrchardService --self-test
+            xvfb-run -a python desktop/window_test.py check/OrchardAI/OrchardAI
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

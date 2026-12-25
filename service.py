@@ -380,7 +380,6 @@ class Orchard:
             require(project['folder'] and Path(project['folder']).is_dir(), 'Associa uma pasta acessível ao projeto para usar o Agente.')
             require(os.path.realpath(project['folder'])==project['folder'],'A pasta foi alterada. Volta a escolhê-la.')
         model=d['model']
-        require(catalog.installed(model),'O modelo selecionado não está instalado.')
         text=checked(d.get('text',''),12000)
         data=d.get('docs',[])
         require(isinstance(data,list) and len(data)<=6 and len(set(data))==len(data),'Podes anexar até seis ficheiros.')
@@ -428,6 +427,8 @@ class Orchard:
         if programming:
             require(not entry,'Desativa as outras ferramentas antes de usar o Programador.')
         direct=None if programming else ops.explicit(text,entry,agent,focused=bool(focus))
+        if not (direct and direct[0]!=ops.WEB and getattr(catalog,'direct_offline',False)):
+            require(catalog.installed(model),'O modelo selecionado não está instalado.')
         if direct and direct[0]!=ops.WEB:
             require(project['folder'] and Path(project['folder']).is_dir(), 'Associa uma pasta ao projeto antes de continuar.')
         # A validação falhada deve reverter a mensagem e o título provisórios.
@@ -442,7 +443,7 @@ class Orchard:
                 require(candidates,'A página indicada não está disponível ou não tem texto legível.')
         msgs,notes=self.build_context(project,cid,agent,text)
         pictures=[] if direct else media_local.for_turn(self.db,cid)
-        if pictures and model not in ('4','9'):
+        if pictures and model not in ('4','9') and not getattr(catalog,'vision',False):
             pictures=[]
             notes.append('Modelo de texto. Usa o Qwen3.5 4B ou 9B original para interpretar os píxeis.')
             msgs[0]['content']+='\nSó tens o texto extraído por OCR. Não inventes detalhes visuais.'

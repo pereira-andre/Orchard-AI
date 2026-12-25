@@ -131,7 +131,9 @@ class _Lease:
 
 
 def _stamp(info):
-    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid():
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or (os.name != 'nt' and info.st_uid != os.getuid())
+            or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
         raise ValueError(_CHANGED)
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
@@ -147,7 +149,7 @@ def _sidecars(path, *, plain=False):
 
 def _read(path, *, header=False):
     before = _stamp(path.lstat())
-    with open(path, 'rb', opener=lambda p, f: os.open(p, f | os.O_NOFOLLOW | os.O_NONBLOCK)) as src:
+    with open(path, 'rb', opener=lambda p, f: os.open(p, f | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))) as src:
         if _stamp(os.fstat(src.fileno())) != before:
             raise ValueError(_CHANGED)
         if header:
@@ -180,6 +182,11 @@ def _publish(lease, data, expected, *, verify=False):
                 if out.read() != data:
                     raise ValueError(_WRITE)
             new = _stamp(os.fstat(out.fileno()))
+        if os.name == 'nt':
+            closed = _stamp(os.lstat(name))
+            if closed[:3] != new[:3]:
+                raise ValueError(_CHANGED)
+            new = closed  # NTFS actualiza a data só ao fechar o último descritor.
         lease.verify()
         _sidecars(path)
         if _stamp(path.lstat()) != expected or _stamp(os.lstat(name)) != new:
@@ -300,7 +307,7 @@ def _plain(lease):
     _sidecars(path, plain=True)
     created = not os.path.lexists(path)
     if created:
-        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600))
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600))
     original = _stamp(path.lstat())
     db = sqlite3.connect(path, factory=_Connection)
     try:
@@ -393,6 +400,9 @@ def _seal(db, password, stamp):
     return new
 
 
+_seal_plain = _seal
+
+
 def enable(db, base, password):
     _ready(db, base, encrypted=False)
     _sodium()
@@ -406,7 +416,7 @@ def enable(db, base, password):
         stamp = _stamp(db._lease.path.lstat())
         if stamp[:2] != db._identity:
             raise ValueError(_CHANGED)
-        return _seal(db, password, stamp)
+        return _seal_plain(db, password, stamp)
     except Exception:
         db.rollback()
         raise

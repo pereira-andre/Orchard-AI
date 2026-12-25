@@ -131,10 +131,32 @@ def _prompt(request, limit, emit):
     O Ollama recebe também truncate=false para recusar um contexto excessivo.
     """
     messages = request['messages']
-    if (len(messages) < 2 or messages[0]['role'] != 'system' or messages[-1]['role'] != 'user'
-            or any(m['role'] not in ('user', 'assistant') for m in messages[1:])):
+    users = [i for i, row in enumerate(messages) if row['role']=='user']
+    if (not users or messages[0]['role'] != 'system' or messages[-1]['role'] not in ('user','tool')
+            or any(m['role'] not in ('user','assistant','tool') for m in messages[1:])):
         raise ValueError('A conversa local precisa de uma pergunta.')
+    current = users[-1]
     budget = limit - min(2048, limit // 4) - 128
+    if current < len(messages)-1:
+        if not request.get('desktopMode'):
+            raise ValueError(_INVALID)
+        tail = engine.prepare(messages[current+1:])
+        if len(tail) % 2:
+            raise ValueError(_INVALID)
+        for i in range(0, len(tail), 2):
+            call, reply = tail[i:i+2]
+            if (call['role']!='assistant' or len(call.get('tool_calls',[]))!=1 or reply['role']!='tool'):
+                raise ValueError(_INVALID)
+            reply['tool_name'] = call['tool_calls'][0]['function']['name']
+        dropped = False
+        while len(tail)>2 and len(json.dumps(tail,ensure_ascii=False).encode()) > budget // 2:
+            del tail[:2]
+            dropped = True
+        if dropped:
+            emit(dict(type='notice',text='Mantive os resultados mais recentes das ferramentas.'))
+        budget -= len(json.dumps(tail, ensure_ascii=False).encode())
+    else:
+        tail = []
     refs = [] if request.get('web') else request.get('library') or []
 
     def prepare(m):
@@ -144,7 +166,7 @@ def _prompt(request, limit, emit):
         return len(m['content'].encode()) + 48
 
     for count in range(len(refs), -1, -1):
-        rows = [messages[0], messages[-1]]
+        rows = [messages[0], messages[current]]
         if count:
             rows = citations.enrich(rows, refs[:count])
         system, last = map(prepare, rows)
@@ -159,7 +181,7 @@ def _prompt(request, limit, emit):
         emit(dict(type='notice', text='Alguns excertos da biblioteca ficaram de fora por falta de espaço.'))
 
     history = []
-    for m in reversed(messages[1:-1]):
+    for m in reversed(messages[1:current]):
         row = prepare(m)
         remaining -= cost(row)
         if remaining < 0:
@@ -167,12 +189,37 @@ def _prompt(request, limit, emit):
         history.append(row)
     if history and history[-1]['role'] == 'assistant':
         history.pop()
-    if len(history) < len(messages) - 2:
+    if len(history) < current - 1:
         emit(dict(type='notice', text='Usei apenas o histórico mais recente que coube no contexto.'))
-    return [system, *reversed(history), last], count
+    return [system, *reversed(history), last, *tail], count
 
 
-def _consume(res, emit, stop):
+def _tool(item, tools):
+    fn = item.get('function') if isinstance(item, dict) else None
+    if not isinstance(fn, dict) or not isinstance(fn.get('arguments'), dict):
+        raise ValueError(_INVALID)
+    name = fn.get('name')
+    schema = next((t['function']['parameters'] for t in tools if t['function']['name']==name), None)
+    if schema is None:
+        raise ValueError('A ferramenta não é permitida neste modo.')
+    args = fn['arguments'].copy()
+    if name == 'list_files':
+        args.setdefault('path', '.')
+    if (args.keys() - schema['properties'].keys() or set(schema['required']) - args.keys()
+            or any(not str(args[k]).strip() for k in schema['required'] if k != 'new')):
+        raise ValueError(_INVALID)
+    for k, v in args.items():
+        prop = schema['properties'][k]
+        if 'enum' in prop and v not in prop['enum']:
+            raise ValueError(_INVALID)
+        integer = prop['type']=='integer'
+        if (integer and (type(v)!=int or not 1<=v<=999999999)) or (not integer and not isinstance(v,str)):
+            raise ValueError(_INVALID)
+    return dict(type='tool', name=name, arguments=args)
+
+
+def _consume(res, emit, stop, tools=()):
+    call = None
     output = engine.Output()
     guard = engine.RepetitionGuard()
     start = None
@@ -185,8 +232,13 @@ def _consume(res, emit, stop):
             raise ValueError('A ligação ao Ollama terminou antes de concluir a resposta.')
         event = _decode(raw)
         msg = event.get('message', {})
-        if _remote(event) or not isinstance(msg, dict) or msg.get('tool_calls'):
+        if _remote(event) or not isinstance(msg, dict):
             raise ValueError('A resposta não corresponde a uma conversa de texto local.')
+        calls = msg.get('tool_calls')
+        if calls:
+            if call or not isinstance(calls, list) or len(calls)!=1:
+                raise ValueError('Só é possível propor uma ação de cada vez.')
+            call = _tool(calls[0], tools)
         text = msg.get('content', '')
         if not isinstance(text, str):
             raise ValueError(_INVALID)
@@ -216,6 +268,11 @@ def _consume(res, emit, stop):
             emit(dict(type='done', tokens=0, tps=0))
             return
         if done:
+            if call:
+                if event.get('done_reason') == 'length':
+                    raise ValueError('A proposta ficou incompleta. Não foi executada.')
+                emit(call)
+                return
             if event.get('done_reason') == 'length':
                 if not output.visible:
                     raise ValueError('O contexto esgotou-se. Encurta o pedido ou desliga o raciocínio.')
@@ -234,7 +291,8 @@ def stream(model, request, emit, stop):
         return
     if not _local_name(model):
         raise ValueError('Escolhe um modelo local instalado.')
-    if any(request.get(k) for k in ('agent', 'programmer', 'pictures', 'tools')):
+    if request.get('tools') or (not request.get('desktopMode') and
+            any(request.get(k) for k in ('agent', 'programmer', 'pictures'))):
         raise ValueError('Este modo só aceita mensagens de texto.')
     # O sufixo de origem é validado pelo próprio Ollama, inclusive para aliases.
     # Nunca repetir sem :local se um servidor antigo não reconhecer a sintaxe.
@@ -247,13 +305,32 @@ def stream(model, request, emit, stop):
         capabilities = info.get('capabilities')
         if _remote(info) or not isinstance(capabilities, list) or 'completion' not in capabilities:
             raise ValueError('O modelo escolhido não suporta conversas locais.')
+        tools = []
+        if request.get('agent'):
+            if 'tools' not in capabilities:
+                raise ValueError('Escolhe um modelo do Ollama com suporte para ferramentas.')
+            tools = engine.TOOLS
+            if request.get('programmer'):
+                tools = engine.devtools_local.READ_TOOLS if request.get('readOnly') else engine.devtools_local.TOOLS
         limit = _context(info)
         rows, count = _prompt(request, limit, emit)
+        if request.get('pictures'):
+            if 'vision' in capabilities:
+                last_user = next(row for row in reversed(rows) if row['role']=='user')
+                last_user['images'] = request['pictures']
+            else:
+                rows[0]['content'] = rows[0]['content'].split('\nRecebeste as imagens do último grupo')[0]
+                rows[0]['content'] += '\nSó tens o texto extraído por OCR. Não inventes detalhes visuais.'
+                emit(dict(type='notice',text='Modelo de texto. Para analisar imagens, escolhe um modelo com visão.'))
         predict = -1 if engine.continuous_output(request['messages']) else (450 if request.get('web') else 2048)
         options = dict(num_ctx=limit, num_predict=predict,
-                       temperature=0 if count or request.get('web') else 0.55)
+                       temperature=0 if tools or count or request.get('web') else 0.55)
         payload = dict(model=local, messages=rows, stream=True, options=options,
                        truncate=False, shift=False, keep_alive=0)
+        if tools:
+            payload['tools'] = json.loads(json.dumps(tools, ensure_ascii=False)
+                .replace('comando zsh', 'comando local')
+                .replace('executar os testes e compilar o Orchard', 'validar a cópia e executar os testes disponíveis'))
         thinking = request.get('thinking') is True
         if 'thinking' in capabilities:
             payload['think'] = thinking
@@ -262,7 +339,7 @@ def stream(model, request, emit, stop):
         with _response('/api/chat', payload, stop) as res:
             if count and not stop.is_set():
                 emit(dict(type='library', count=count))
-            _consume(res, emit, stop)
+            _consume(res, emit, stop, tools)
     except ValueError:
         if not stop.is_set():
             raise
