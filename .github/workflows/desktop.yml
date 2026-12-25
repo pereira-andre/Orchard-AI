@@ -2,6 +2,11 @@ name: Orchard AI para Windows e Linux
 
 on:
   workflow_dispatch:
+    inputs:
+      live_setup:
+        description: Testar transferência e arranque reais do Ollama e do modelo em máquinas descartáveis
+        type: boolean
+        default: false
   push:
     branches: ['build/desktop-*']
 
@@ -9,7 +14,29 @@ permissions:
   contents: read
 
 jobs:
+  setup:
+    name: Instalação limpa em ${{ matrix.os }}
+    if: github.ref == 'refs/heads/build/desktop-setup-e2e' || inputs.live_setup == true
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-22.04]
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - run: python -m pip install --only-binary=:all: -r desktop/requirements-build.txt
+      - run: python desktop/setup_live.py
   desktop:
+    if: github.ref != 'refs/heads/build/desktop-setup-e2e'
     name: ${{ matrix.os }} x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 16

@@ -49,7 +49,7 @@ def _response(path, body=None, stop=None):
         conn = http.client.HTTPConnection('127.0.0.1', 11434, timeout=3)
         conn.connect()
         sock = conn.sock
-        if path == '/api/chat':
+        if path in ('/api/chat','/api/pull'):
             sock.settimeout(180)
 
         def watch():

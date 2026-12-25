@@ -8,3 +8,4 @@ pypdfium2==5.16.0
 striprtf==0.0.35
 PyNaCl==1.6.2
 Send2Trash==2.2.0; sys_platform == "linux"
+zstandard==0.26.0; sys_platform == "linux"

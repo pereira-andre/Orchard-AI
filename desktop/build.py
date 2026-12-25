@@ -55,7 +55,7 @@ def licenses(target):
     target.mkdir(exist_ok=True)
     shutil.copyfile(ROOT / 'ui/markdown-it-LICENSE.txt', target / 'markdown-it.txt')
     for package in ('pypdf', 'certifi', 'PyInstaller','pillow','pillow-heif','pypdfium2','striprtf',
-                    'PyNaCl','cffi','pycparser', *(['Send2Trash'] if sys.platform=='linux' else [])):
+                    'PyNaCl','cffi','pycparser', *(['Send2Trash','zstandard'] if sys.platform=='linux' else [])):
         dist = distribution(package)
         folder = target / f'{package}-{dist.version}'
         folder.mkdir(exist_ok=True)
