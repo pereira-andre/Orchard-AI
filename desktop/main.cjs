@@ -11,7 +11,9 @@ const windows = process.platform === 'win32'
 const partition = 'orchard'
 const folders = new Map()
 let review = null
+let notificationGrant = false
 let selected = '', win, child, voice, quitting = false
+const agents = require('./agents.cjs').agents(require('electron'),send)
 
 function send(data) {
   if (!win?.isDestroyed() && win?.webContents.getURL() === url) win.webContents.send('orchard:reply', data)
@@ -94,7 +96,8 @@ function backend() {
       const row = JSON.parse(line)
       if (row.result?.setupReview) review = row.result.setupReview
       const state = row.result?.state || row.result
-      if (state?.vault?.locked) { folders.clear(); selected=''; review=null; silence() }
+      agents.receive(row)
+      if (state?.vault?.locked) { folders.clear(); selected=''; review=null; notificationGrant=false; silence() }
       if (Array.isArray(state?.projects)) {
         folders.clear()
         for (const p of state.projects) folders.set(p.id,p.folder)
@@ -107,6 +110,19 @@ function backend() {
 async function dispatch(d) {
   if (['init','setupPlan','setupCancel','setupSkip','setupInfo'].includes(d.action)) review=null
   switch(d.action) {
+    case 'routineWindow': throw Error('Apenas a janela pode indicar a sua visibilidade.')
+    case 'notificationPermission': {
+      notificationGrant=false
+      const reply=await agents.permission()
+      notificationGrant=reply.allowed && win.isVisible()
+      return reply
+    }
+    case 'prefs':
+      if(d.prefs?.routineNotifications===true && !notificationGrant)
+        throw Error('Confirma a ativação dos avisos na janela dos agentes.')
+      if(Object.hasOwn(d.prefs||{},'routineNotifications'))notificationGrant=false
+      break
+    case 'healthy': agents.healthy(); break
     case 'setupApply': {
       const plan = review
       review = null
@@ -157,9 +173,9 @@ ipcMain.on('orchard:request', async (event,d) => {
 
 async function start() {
   const local = session.fromPartition(partition)
-  local.setPermissionCheckHandler((wc,p)=>wc===win?.webContents && p==='media' && wc.getURL()===url)
+  local.setPermissionCheckHandler((wc,p)=>wc===win?.webContents && win.isVisible() && p==='media' && wc.getURL()===url)
   local.setPermissionRequestHandler((wc,p,reply,details)=>{
-    reply(wc===win?.webContents && wc.getURL()===url && p==='media' &&
+    reply(wc===win?.webContents && win.isVisible() && wc.getURL()===url && p==='media' &&
       details.mediaTypes?.length===1 && details.mediaTypes[0]==='audio')
   })
   local.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_,cb)=>cb({cancel:true}))
@@ -172,6 +188,23 @@ async function start() {
   win.webContents.on('will-navigate',e=>e.preventDefault())
   win.webContents.on('will-attach-webview',e=>e.preventDefault())
   win.webContents.on('render-process-gone',()=>app.quit())
+  win.webContents.on('before-input-event',(event,key)=>{
+    if(key.type==='keyDown' && key.control && key.key.toLowerCase()==='q' && !key.alt && !key.shift){
+      event.preventDefault()
+      app.quit()
+    }
+  })
+  const visibility=visible=>{
+    if(child?.stdin.writable)child.stdin.write(JSON.stringify({action:'routineWindow',id:'nativeWindow',visible})+'\n')
+  }
+  agents.attach(win,()=>{
+    silence()
+    send({event:'agentsHidden'})
+    notificationGrant=false
+    review=null
+  })
+  win.on('hide',()=>visibility(false))
+  win.on('show',()=>visibility(true))
   win.on('closed',()=>app.quit())
   win.once('ready-to-show',()=>win.show())
   backend()
@@ -179,12 +212,12 @@ async function start() {
 }
 
 app.setName('Orchard AI')
-if (windows) app.setAppUserModelId('pt.orchard.ai')
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance',()=>{if(win){win.restore();win.show();win.focus()}})
+  app.on('second-instance',()=>agents.restore())
   app.on('before-quit',()=>{
     quitting=true
+    agents.quit()
     silence()
     if (child) {
       child.stdin.end()

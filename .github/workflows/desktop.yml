@@ -43,6 +43,7 @@ jobs:
           python -m pip install --only-binary=:all: -r desktop/requirements-build.txt
       - name: Verificar documentos, modelo e serviço com dados de ensaio
         run: |
+          node --test desktop/agents_test.cjs
           python -m unittest discover -s desktop -v
           python desktop/orchard.py --self-test
       - name: Confirmar testes isolados numa cópia só de leitura

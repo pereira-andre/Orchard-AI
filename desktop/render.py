@@ -7,13 +7,13 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 PC = ROOT / 'desktop'
-VERSION = '2.5.0'
+VERSION = '2.6.0'
 
 
 def render(target):
     ui = target / 'ui'
     shutil.copytree(ROOT / 'ui', ui, dirs_exist_ok=True)
-    for name in ('main.cjs', 'preload.cjs'):
+    for name in ('main.cjs', 'preload.cjs', 'agents.cjs'):
         shutil.copyfile(PC / name, target / name)
     for name in ('bridge.js','setup.js','desktop.css'):
         shutil.copyfile(PC / name, ui / name)
@@ -53,7 +53,7 @@ def render(target):
     replace('programmer.js', ("folder.split('/').pop()", r"folder.split(/[\\/]/).pop()"),
         ("model.hidden=state.prefs.autoModel||!state.models.includes('9')||state.prefs.model.startsWith('9')","model.hidden=true"))
     data = r'%LOCALAPPDATA%\Orchard AI' if sys.platform=='win32' else '$XDG_DATA_HOME/orchard-ai (por omissão ~/.local/share/orchard-ai)'
-    replace('studio.js', ('Orchard AI 2.5.0','Orchard AI '+VERSION),
+    replace('studio.js', ('Orchard AI 2.6.0','Orchard AI '+VERSION),
         ('~/Library/Application Support/Orchard AI',data.replace('\\','\\\\')),
         ('<div class="modelTools">', '''<div class="modelTools">
         <button class="secondary" data-a="setupOpen">Modelos e componentes</button>

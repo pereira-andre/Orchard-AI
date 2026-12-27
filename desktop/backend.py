@@ -27,6 +27,7 @@ ALLOWED = frozenset("""
     attach shelfImport shelfList shelfRead shelfSearch shelfToggle shelfDelete automate
     routineList routinePreview routineApprove routineDiscard routinePause routinePauseAll
     routineRead routineReadAll routineRun routineDelete routineResume
+    routineDraft routineWindow
 """.split())
 
 

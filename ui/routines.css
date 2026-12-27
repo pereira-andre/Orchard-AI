@@ -20,14 +20,37 @@
 .routineColumns>div{flex:1 1 152px;min-width:0}
 .routineFields small{margin-top:5px}
 .routineFields>div:first-child>div:first-child{flex-grow:1.75}
-.routineTemplate,.routineRow{border-top:1px solid var(--line);border-radius:0;padding:11px 0}
-.routineTemplate{width:100%;padding:14px 10px;white-space:normal;gap:14px}
-.routineTemplate>span:nth-child(2){flex:1}
-.routineTemplate>svg{color:var(--sub)}
+.routineTemplates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.routineTemplate,.routineDescribe,.routineSettings{width:100%;white-space:normal;gap:12px;padding:14px;border:1px solid var(--line);border-radius:12px}
+.routineTemplate{align-items:flex-start}
+.routineTemplate>span:nth-child(2),.routineDescribe>span{flex:1}
+.routineDescribe{background:var(--tint);margin:0 0 12px;color:var(--focus);border-color:transparent;padding:14px 20px}
+.routineSettings{color:var(--sub);padding:11px 6px;margin-top:12px;font-size:13px;border-color:transparent;gap:8px}
+.routineSettings>span{flex:1}
+#routinePanel .routineSettings small{font-size:12px;margin:0}
+.routineExamples{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
+.routineExamples small{margin:0 0 5px 8px}
+.routineExample{padding:7px 8px;white-space:normal;width:100%;color:var(--sub);font-size:13px}
+.routineExample svg{color:var(--focus)}
+.routineSwitch{gap:20px;align-items:flex-start}
+.routineSwitch+.routineSwitch{padding:16px 0 0;border-bottom:0}
+.routineSwitch button{margin-top:3px}
+#routinePermissionStatus:empty{display:none}
+#routinePermissionStatus{margin-top:12px}
+.routineOptions{margin-top:14px;background:var(--side);border-radius:11px;padding:11px 13px;font-size:13px}
+.routineOptions summary,.routineDiff summary{cursor:pointer;color:var(--focus);font-weight:550}
+#routinePanel .routineOptions input[type=checkbox]{width:16px;height:16px;padding:0;min-height:0;flex:none;margin:1px 0 0;cursor:pointer}
+#routinePanel .routineOptions input[type=checkbox]:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+.routineOptions>label{display:flex;align-items:flex-start;gap:9px;cursor:pointer}
+.routineOptions>label small{font-weight:400;margin:1px 0}
+#routineFollow{border-top:1px solid var(--line);padding-top:10px;margin-top:10px;display:flex;gap:0 8px;align-items:center;flex-wrap:wrap}
+#routineFollow label{margin:0}
+#routinePanel #routineFollowMinutes{width:100px;padding:5px 8px;min-height:32px}
+#routineFollow small{flex:1 1 100%}
 .routineMark{display:inline-flex;flex:none;width:36px;height:36px;align-items:center;justify-content:center;background:var(--tint);color:var(--focus);border-radius:11px}
 #routineScroll{max-height:42vh;overflow-y:auto;overscroll-behavior:contain}
 #routineScroll .placeholder{margin:16px 0;font-size:13px}
-.routineRow{gap:7px;padding:3px 4px 3px 0}
+.routineRow{border-top:1px solid var(--line);gap:7px;padding:3px 4px 3px 0}
 .routineRow>button:first-child{flex:1;min-width:0;gap:11px;padding:9px}
 .routineRow .routineIntro{flex:1;min-width:0}
 .routineRow .secondary{font-size:12.5px;padding:5px 9px}
@@ -40,5 +63,15 @@
 .routinePermission .value{color:var(--sub);margin-top:5px}
 .routineLog{align-items:baseline;border-top:1px solid var(--line);font-size:13px;gap:18px;padding:9px 5px}
 .routineLog small{flex:none}
+.routineRecord{flex:1;min-width:0}
+.routineDiff{margin:4px 0}
+.routineDiff summary{font-size:12.5px}
+.routineDiff>div{border-radius:6px;padding:6px 9px;margin-top:5px}
+.routineDiff strong{font-size:12px}
+.routineBefore{background:#cc63631c}
+.routineBefore strong{color:var(--red)}
+.routineAfter{background:var(--tint)}
+.routineAfter strong,.routinePrice{color:var(--focus)}
+.routinePrice{font-variant-numeric:tabular-nums}
 #routinePanel:has(.routineLog) #routineScroll{max-height:24vh}
-@media(max-width:650px){.routineState,.routineRow .routineMark{display:none}.routineLog{display:block}}
+@media(max-width:650px){.routineState,.routineRow .routineMark,.routineSettings small{display:none}.routineLog{display:block}.routineTemplates{grid-template-columns:1fr}}

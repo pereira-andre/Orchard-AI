@@ -1,4 +1,4 @@
-# Orchard AI 2.5.0 para Mac
+# Orchard AI 2.6.0 para Mac
 
 Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.md).
 
@@ -24,21 +24,31 @@ Cada projeto admite até 128 documentos e oito milhões de caracteres. Aplicam-s
 
 ## Agentes e agendamentos
 
-Abre **Agentes** na barra lateral. Na primeira utilização escolhe uma das três opções. A seguir, usa **Novo agente**. Cada agente pertence a um projeto, tem uma tarefa específica e só começa depois de **Rever autorização → Autorizar e ativar**. A proposta expira em três minutos e só pode ser usada uma vez.
+Abre **Agentes** na barra lateral. Se já tiveres agentes, escolhe **Novo agente**. Podes preencher o formulário de uma das quatro tarefas ou usar **Descrever tarefa**. Experimenta «Resumo semanal à sexta-feira às 18:00» e clica em **Preparar proposta**. O Orchard interpreta frases simples em português neste computador, sem usar o modelo nem consultar o destino.
+
+Confere o projeto, o horário, as condições e os acessos. Corrige o formulário se necessário. Só **Rever autorização → Autorizar e ativar** inicia a tarefa. Cada autorização vale para um agente. A proposta expira em três minutos e só pode ser usada uma vez.
 
 | Tarefa | Exemplo | Resultado |
 | --- | --- | --- |
 | Vigiar um site | Avisar quando aparecer «Inscrições abertas» | A expressão é procurada no Mac. Recebes um aviso se já existir na primeira leitura, se aparecer mais tarde ou se desaparecer. |
 | Vigiar um ficheiro | Acompanhar `Notas/agenda.md` na pasta do projeto | Compara o conteúdo de um ficheiro de texto ou código com a última leitura concluída. |
 | Criar lembrete | Rever as despesas às sextas-feiras às 18h | Mostra um aviso local com a mensagem escolhida. |
+| Resumir atividade | Receber um balanço diário às 19h | Conta verificações, avisos, falhas e lembretes dos outros agentes do projeto desde a ativação ou o último resumo. |
 
 **Experimentar sem rede.** Cria um lembrete para amanhã. Confirma o horário, abre a atividade do agente e escolhe **Executar agora**. Uma execução manual substitui o disparo de uma tarefa pontual. Verifica o aviso e escolhe **Revogar e apagar** para remover o teste.
 
+### Segundo plano e notificações
+
+Em **Agentes → Segundo plano e notificações** tens duas opções independentes. Ambas vêm desligadas e aplicam-se a todos os projetos.
+
+- **Continuar ao fechar a janela** mantém os agentes autorizados em execução. Usa a folha na barra de menus ou o ícone da Dock para voltar. Com a opção desligada, fechar a janela suspende novas execuções até voltares a abri-la. Podes minimizar a janela sem interromper os agentes.
+- **Notificações do sistema** pede permissão ao macOS para mostrar um aviso genérico quando a janela está em segundo plano. A entrega depende das definições do sistema. Consulta **Agentes → Por ler** mesmo que não recebas uma notificação. A Dock e a barra lateral também indicam avisos.
+
+O Mac tem de estar acordado e o cofre desbloqueado. Sair com **⌘Q** interrompe os agentes. O Orchard não inicia automaticamente com o Mac. Ao retomar, uma tarefa vencida corre uma vez, mesmo que já tenham passado vários intervalos. Evita usar lembretes como alarme crítico.
+
 ### Horários e atividade
 
-- Podes escolher uma data e hora, um horário diário ou semanal, ou um intervalo de 15 a 10 080 minutos. Os intervalos começam logo após a autorização. Os horários usam a hora local do Mac.
-- O Mac precisa de estar acordado e o Orchard em execução, com o cofre desbloqueado. A janela pode estar minimizada. Sair com ⌘Q suspende todas as tarefas. Ao reabrir, uma tarefa vencida é executada uma vez, mesmo que já tenham passado vários intervalos. Não há serviço a arrancar com o Mac.
-- Há um indicador na barra lateral e uma contagem de avisos na Dock. O conteúdo fica na app. Consulta **Agentes → Por ler**. Não uses estes lembretes como alarme crítico.
+- Podes escolher uma data e hora, um horário diário ou semanal, ou um intervalo de 15 a 10 080 minutos. Os intervalos começam logo após a autorização. Os horários usam a hora local. Os resumos são diários ou semanais.
 - Podes ter até 32 agentes. O Orchard mantém as últimas 20 entradas por agente e faz uma verificação de cada vez. Os lembretes podem surgir durante uma consulta. Em caso de erro, aumenta a espera entre verificações por intervalo. Após três falhas seguidas numa tarefa recorrente, o agente fica em pausa.
 - Escolhe **Pausar** ou **Pausar todos** para impedir novas verificações e interromper as que estão em curso. Um pedido já enviado pode chegar ao site. O Orchard descarta o resultado de uma tarefa cancelada. **Retomar** pede confirmação.
 - **Editar** pede uma nova autorização e reinicia a referência e o histórico. **Revogar e apagar** remove a tarefa e os registos. Apagar o projeto apaga também os seus agentes. Mudar ou retirar a pasta suspende as respetivas verificações de ficheiros.
@@ -49,13 +59,22 @@ Uma autorização para sites permite pedidos de leitura ao endereço HTTPS públ
 
 A leitura aceita texto ou HTML simples até 1 MiB e tem um prazo de cerca de 20 segundos. Páginas que exigem JavaScript, autenticação ou respostas comprimidas podem falhar. A pesquisa ignora diferenças de maiúsculas e espaços repetidos. Sem expressão, a primeira leitura estabelece uma referência. Uma alteração na data, num anúncio ou no rodapé pode gerar um aviso. Para detetar mudanças num único evento, escolhe uma expressão estável.
 
-Os agentes guardam a configuração, o estado de comparação e registos breves. Não arquivam a página nem o conteúdo do ficheiro monitorizado. Nenhum destes agendamentos usa o Qwen, executa comandos, grava nos ficheiros do projeto ou envia dados ao n8n. O modo **Agente** da conversa continua a pedir aprovação para cada operação.
+**Alertas de preço.** Em **Vigiar um site**, preenche **Preço abaixo de (€)**. O Orchard guarda o preço observado no histórico e avisa se o primeiro valor for inferior ao limite ou se voltar a descer abaixo dele. A página tem de indicar um preço inequívoco em euros (€ ou EUR). Se houver vários, indica uma expressão que apareça até 80 caracteres antes do preço pretendido. Uma leitura sem preço claro conta como falha.
+
+### Comparar texto e voltar a avisar
+
+Nos sites e ficheiros, abre **Comparar texto e voltar a avisar**. As duas opções são facultativas.
+
+- **Guardar excertos para ver alterações** permite guardar localmente até 4096 caracteres de referência e até 320 de cada versão por alteração nas últimas 20 entradas. Os excertos podem incluir dados pessoais ou omitir uma mudança fora da amostra. Sem esta opção, o Orchard guarda apenas a configuração, o estado de comparação e registos breves, incluindo o preço quando aplicável.
+- **Voltar a avisar após** permite receber um lembrete adicional 15 a 10 080 minutos depois de um aviso de alteração ou de uma condição atingida. Só está disponível em verificações recorrentes. Cada agente admite um lembrete pendente. Colocá-lo em pausa cancela esse lembrete.
+
+Nenhum destes agendamentos usa o Qwen, executa comandos, grava nos ficheiros do projeto ou envia dados ao n8n. O modo **Agente** da conversa continua a pedir aprovação para cada operação.
 
 ## Cofre local
 
 A encriptação é opcional. A atualização não escolhe uma palavra-passe nem altera a proteção por iniciativa própria.
 
-1. Confirma que o Orchard 2.2.1 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
+1. Confirma que o Orchard 2.6.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
 2. Em **Definições → Privacidade → Ativar encriptação**, escolhe uma palavra-passe única de pelo menos 12 caracteres. Guarda-a num local seguro. **Não existe recuperação da palavra-passe.**
 3. Usa **⇧⌘L** ou o cadeado para bloquear. Guarda primeiro os rascunhos. O bloqueio descarta mensagens ainda não enviadas e anexos pendentes. Os agentes só retomam ao desbloquear. Minimizar ou fechar a janela não equivale a bloquear o cofre.
 4. Para mudar a palavra-passe ou desativar a encriptação, confirma a palavra-passe atual em **Definições → Privacidade**. Desativa o cofre antes de voltares a uma versão anterior sem suporte para o formato.

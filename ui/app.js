@@ -311,6 +311,17 @@ function receiveEvent(e){
   if(e.event==='routine'){if(state)routineEvent(e);return}
   if(e.event==='backendError'){busy=null;sending=false;if(state)render();showToast(e.error);return}
   if(!state)return
+  if(e.event==='notificationError'){
+    const hint=$('#routinePermissionStatus')
+    if(modal.open&&hint)hint.textContent=e.message
+    else if(!modal.open)showToast(e.message)
+    return
+  }
+  if(e.event==='openRoutines'||e.event==='showRoutineSettings'){
+    if(!modal.open&&!document.querySelector('dialog[open]')&&!mic&&!busy?.proposal)
+      perform(()=>openRoutines(e.event==='showRoutineSettings'?'settings':'unread'))
+    return
+  }
   if(e.event==='idle'){state.loaded=null;return}
   if(e.event==='new'||e.event==='settings'){
     if(!modal.open&&!modelTests.visible())perform(()=>action(e.event));return

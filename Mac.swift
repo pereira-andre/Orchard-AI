@@ -6,6 +6,7 @@ import ImageIO
 import PDFKit
 import Speech
 import UniformTypeIdentifiers
+import UserNotifications
 import Vision
 import WebKit
 
@@ -72,6 +73,7 @@ private let indexPage = resources.appendingPathComponent("ui/index.html")
     private let writer = DispatchQueue(label: "local.orchardworks.orchard-ai.input")
     private var pending: [String: Any] = [:]
     private var isClosing = false
+    private var windowVisible = true
     var emit: ((Message) -> Void)?
     private static let unavailable = "Não foi possível iniciar o serviço local. Verifica a instalação do MLX."
 
@@ -149,7 +151,10 @@ private let indexPage = resources.appendingPathComponent("ui/index.html")
         do {
             var data = try JSONSerialization.data(withJSONObject: obj)
             data.append(10)
-            if process == nil { try start() }
+            if process == nil {
+                try start()
+                if !windowVisible { routineWindow(visible: false) }
+            }
             guard let p = process, let handle = pipe else { throw CocoaError(.fileNoSuchFile) }
             if obj["id"] != nil { pending[String(describing: id)] = id }
             let bytes = data
@@ -158,6 +163,13 @@ private let indexPage = resources.appendingPathComponent("ui/index.html")
                 catch { DispatchQueue.main.async { [weak self] in self?.disconnected(p) } }
             }
         } catch { emit?(["id": id, "error": Self.unavailable]) }
+    }
+
+    // Fechar a janela antes do primeiro pedido não deve arrancar o serviço.
+    func routineWindow(visible: Bool) {
+        windowVisible = visible
+        guard process != nil else { return }
+        send(["action": "routineWindow", "visible": visible, "id": UUID().uuidString])
     }
 
     func close() {
@@ -273,7 +285,8 @@ private final class Recording: @unchecked Sendable {
 @main
 #endif
 @MainActor private final class OrchardApp: NSObject, NSApplicationDelegate, NSWindowDelegate,
-        WKScriptMessageHandler, WKNavigationDelegate, @preconcurrency AVSpeechSynthesizerDelegate {
+        WKScriptMessageHandler, WKNavigationDelegate, @preconcurrency AVSpeechSynthesizerDelegate,
+        UNUserNotificationCenterDelegate {
     private var window: OrchardWindow!
     private var web: OrchardView!
     private let service = Service()
@@ -286,6 +299,14 @@ private final class Recording: @unchecked Sendable {
     private let imaging = DispatchQueue(label: "local.orchardworks.orchard-ai.imaging", qos: .userInitiated)
     private var sourceLinks = Set<String>()
     private var vaultLocked = false
+    private var windowClosed = false
+    private var routineBackground = false
+    private var routineNotifications = false
+    private var agentsRequested = false
+    private var interfaceReady = false
+    private var statusItem: NSStatusItem?
+    private var notificationCenter: UNUserNotificationCenter?
+    private nonisolated static let routineNotice = "orchard.agents"
     // Identifica a sessão de leitura. Uma conclusão de OCR não pode atravessar um bloqueio.
     private var mediaSession = Progress(totalUnitCount: 0)
 
@@ -297,7 +318,20 @@ private final class Recording: @unchecked Sendable {
     }
 
     private func activity(_ message: Message) {
+        let event = message["event"] as? String
+        if let event, event != "routine", event != "backendError" { return }
         let result = message["result"] as? Message
+        let state = result?["state"] as? Message ?? result
+        let preferences = state?["prefs"] as? Message ?? state
+        let info = message["summary"] as? Message ?? result?["summary"] as? Message ?? state?["routines"] as? Message
+        guard preferences?["routineBackground"] != nil || result?["vault"] != nil ||
+              info != nil || event == "backendError" else { return }
+        if let background = preferences?["routineBackground"] as? Bool,
+           let notifications = preferences?["routineNotifications"] as? Bool {
+            routineBackground = background
+            if routineNotifications && !notifications { clearNotice() }
+            routineNotifications = notifications
+        }
         if let protection = result?["vault"] as? Message, let locked = protection["locked"] as? Bool {
             vaultLocked = locked
             if locked {
@@ -308,18 +342,126 @@ private final class Recording: @unchecked Sendable {
                 projectFolders.removeAll()
             }
         }
-        let info = message["summary"] as? Message ?? result?["summary"] as? Message ?? result?["routines"] as? Message
-        if message["event"] as? String == "backendError" { invalidateMedia() }
-        if vaultLocked || message["event"] as? String == "backendError" {
+        if event == "backendError" { invalidateMedia() }
+        if vaultLocked || event == "backendError" {
+            routineBackground = false
+            routineNotifications = false
+            interfaceReady = false
+            agentsRequested = false
+            clearNotice()
             NSApp.dockTile.badgeLabel = nil
         } else if let unread = info?["unread"] as? Int {
             NSApp.dockTile.badgeLabel = unread > 0 ? String(unread) : nil
-            #if !DEBUG
-            if !NSApp.isActive, message["alert"] != nil {
-                NSApp.requestUserAttention(.informationalRequest)
+            if unread == 0 {
+                clearNotice()
+            } else if event == "routine", message["alert"] != nil,
+                      routineNotifications, (!windowClosed || routineBackground) {
+                notifyAgents()
             }
-            #endif
         }
+        updateStatusItem()
+    }
+
+    private func updateStatusItem() {
+        guard routineBackground, !vaultLocked, NSApp.activationPolicy() != .prohibited else {
+            if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
+            statusItem = nil
+            return
+        }
+        if statusItem == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            let menu = NSMenu()
+            menu.addItem(withTitle: "Abrir Orchard AI", action: #selector(showWindow), keyEquivalent: "").target = self
+            menu.addItem(withTitle: "Agentes", action: #selector(openAgents), keyEquivalent: "").target = self
+            menu.addItem(withTitle: "Segundo plano e notificações…", action: #selector(agentSettings), keyEquivalent: "").target = self
+            menu.addItem(.separator())
+            menu.addItem(withTitle: "Sair do Orchard AI", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "").target = NSApp
+            item.menu = menu
+            item.button?.image = NSImage(systemSymbolName: "leaf.fill", accessibilityDescription: "Orchard AI")
+            item.button?.imagePosition = .imageLeading
+            statusItem = item
+        }
+        let unread = NSApp.dockTile.badgeLabel
+        statusItem?.button?.title = unread.map { " " + $0 } ?? ""
+        statusItem?.button?.toolTip = unread.map { "Orchard AI · Por ler · " + $0 } ?? "Orchard AI · Agentes"
+    }
+
+    private func notificationPermission(_ id: Any) {
+        guard let center = notificationCenter, window.isKeyWindow, NSApp.isActive else {
+            ok(id, ["allowed": false, "message": "As notificações estão indisponíveis nesta janela."])
+            return
+        }
+        let session = mediaSession
+        Task { [self] in
+            do {
+                let granted = try await center.requestAuthorization(options: [.alert])
+                guard !session.isCancelled, !vaultLocked else {
+                    fail(id, "Desbloqueia o cofre para continuar.")
+                    return
+                }
+                let message = granted ? "" : "Ativa o Orchard AI em Definições do Sistema → Notificações."
+                ok(id, ["allowed": granted, "message": message])
+            } catch {
+                ok(id, ["allowed": false, "message": "O macOS não permitiu as notificações. Os avisos continuam disponíveis em Agentes."])
+            }
+        }
+    }
+
+    private func clearNotice() {
+        notificationCenter?.removePendingNotificationRequests(withIdentifiers: [Self.routineNotice])
+        notificationCenter?.removeDeliveredNotifications(withIdentifiers: [Self.routineNotice])
+    }
+
+    private func notifyAgents() {
+        guard let center = notificationCenter, !window.isKeyWindow else { return }
+        // Um único aviso, sem nome do agente, lembrete, endereço ou excertos privados.
+        let content = UNMutableNotificationContent()
+        content.title = "Orchard AI"
+        content.body = "Tens novos avisos em Agentes."
+        let request = UNNotificationRequest(identifier: Self.routineNotice, content: content, trigger: nil)
+        center.add(request) { [weak self] error in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if self.vaultLocked || !self.routineNotifications || NSApp.dockTile.badgeLabel == nil {
+                    self.clearNotice()
+                } else if error != nil {
+                    self.emit(["event": "notificationError", "message": "O aviso ficou em Agentes. Verifica as notificações do Orchard AI nas Definições do Sistema."])
+                }
+            }
+        }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                           willPresent notification: UNNotification,
+                           withCompletionHandler completion: @escaping (UNNotificationPresentationOptions) -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.routineNotifications, !self.vaultLocked,
+                  self.window?.isKeyWindow == false else { completion([]); return }
+            completion([.banner, .list])
+        }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
+                           didReceive response: UNNotificationResponse, withCompletionHandler completion: @escaping () -> Void) {
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              response.notification.request.identifier == Self.routineNotice else { completion(); return }
+        DispatchQueue.main.async { [weak self] in
+            self?.openAgents()
+            completion()
+        }
+    }
+
+    @objc private func openAgents() {
+        if window != nil { showWindow() }
+        guard !vaultLocked else { return }
+        guard interfaceReady else { agentsRequested = true; return }
+        agentsRequested = false
+        emit(["event": "openRoutines"])
+    }
+
+    @objc private func agentSettings() {
+        showWindow()
+        if interfaceReady && !vaultLocked { emit(["event": "showRoutineSettings"]) }
     }
 
     private func registerSources(_ message: Message) {
@@ -393,6 +535,13 @@ private final class Recording: @unchecked Sendable {
         NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: sender)
     }
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        guard NSApp.activationPolicy() != .prohibited, Bundle.main.bundleIdentifier != nil,
+              Bundle.main.bundleURL.pathExtension == "app" else { return }
+        notificationCenter = UNUserNotificationCenter.current()
+        notificationCenter?.delegate = self
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenu()
         speaker.delegate = self
@@ -456,7 +605,11 @@ private final class Recording: @unchecked Sendable {
         showWindow()
     }
 
-    private func showWindow() {
+    @objc private func showWindow() {
+        if windowClosed {
+            windowClosed = false
+            service.routineWindow(visible: true)
+        }
         #if DEBUG
         if NSApp.activationPolicy() == .prohibited { window.orderOut(nil); return }
         #endif
@@ -471,6 +624,8 @@ private final class Recording: @unchecked Sendable {
     }
 
     func windowWillClose(_ notification: Notification) {
+        windowClosed = true
+        service.routineWindow(visible: false)
         stopVoice()
         clipboardImages.removeAll()
         if let mic = recording {
@@ -480,6 +635,8 @@ private final class Recording: @unchecked Sendable {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        notificationCenter?.delegate = nil
+        if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
         stopVoice()
         recording?.stop()
         service.close()
@@ -497,6 +654,7 @@ private final class Recording: @unchecked Sendable {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        interfaceReady = false
         stopVoice()
         invalidateMedia()
         recording?.stop()
@@ -526,6 +684,15 @@ private final class Recording: @unchecked Sendable {
             return
         }
         switch action {
+        case "routineWindow":
+            fail(id, "O estado da janela é gerido pelo macOS.")
+        case "notificationPermission":
+            notificationPermission(id)
+        case "healthy":
+            interfaceReady = true
+            service.routineWindow(visible: !windowClosed)
+            service.send(obj)
+            if agentsRequested { openAgents() }
         case "vaultEnable", "vaultDisable", "vaultChange":
             #if !DEBUG
             let copies = NSRunningApplication.runningApplications(withBundleIdentifier: "local.orchardworks.orchard-ai")
@@ -704,6 +871,9 @@ private final class Recording: @unchecked Sendable {
         }
         switch body as? String {
         case "QUIT": NSApp.terminate(nil)
+        case "CLOSE_AGENTS": window.close()
+        case "REOPEN_AGENTS": showWindow()
+        case "OPEN_AGENT_NOTICE": openAgents()
         case "SCREENSHOT":
             guard let path = ProcessInfo.processInfo.environment["ORCHARD_TEST_SHOT"] else {
                 reportTest("Falta ORCHARD_TEST_SHOT")

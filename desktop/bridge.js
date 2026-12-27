@@ -1,7 +1,7 @@
 'use strict'
 ;(()=>{
   const files = new Map()
-  let audio
+  let audio, recordingSession=0
   const pack = list => {
     if (list.length>128) {
       showToast('Escolhe até 128 documentos de cada vez.')
@@ -33,6 +33,7 @@
     })
   }
   function stop() {
+    recordingSession++
     if (!audio) return
     const a=audio
     audio=null
@@ -43,8 +44,13 @@
   }
   async function record() {
     stop()
+    const request=recordingSession
     try {
       const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false})
+      if(request!==recordingSession || document.hidden){
+        stream.getTracks().forEach(t=>t.stop())
+        throw Error('Ditado cancelado.')
+      }
       const a=audio={stream,parts:[],samples:0}
       a.context=new AudioContext({sampleRate:16000})
       a.node=a.context.createScriptProcessor(4096,1,1)
@@ -89,6 +95,13 @@
     }).catch(e=>window.receive({id:d.id,error:e.message}))
   }}}}
   window.orchard.listen(row=>{
+    if(row.event==='agentsHidden'){
+      stop()
+      if(mic?.clock)clearInterval(mic.clock)
+      mic=speaking=null
+      if(state)composer()
+      return
+    }
     if(row.event==='setupProgress'){pcSetup.progress(row);return}
     if(row.event==='speechEnded'&&row.failed)showToast('Verifica se tens uma voz local instalada.')
     window.receive(row)

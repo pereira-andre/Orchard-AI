@@ -1,4 +1,4 @@
-# Orchard AI 2.5.0 para Windows e Linux
+# Orchard AI 2.6.0 para Windows e Linux
 
 O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, ditar e trabalhar com ficheiros sem abrir um navegador. Quando escolhes uma ligação externa, o Orchard pede ao sistema que a abra no navegador habitual.
 
@@ -9,7 +9,7 @@ Descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executá
 - **Windows x64** — extrai o ZIP e abre `OrchardAI.exe`.
 - **Linux x64** — extrai o arquivo `.tar.gz` e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
 
-Antes de atualizar, fecha o Orchard e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
+Antes de atualizar, sai do Orchard com **Ctrl+Q** e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
 
 ## Configuração inicial
 
@@ -22,7 +22,7 @@ Quando ainda não existem modelos disponíveis, o Orchard abre o assistente **Pr
 
 O Orchard consulta o Ollama em `127.0.0.1:11434`. Se o serviço estiver parado, procura uma instalação habitual e pede autorização antes de o iniciar. Se faltar, transfere o pacote oficial do [Ollama 0.40.26](https://github.com/ollama/ollama/releases/tag/v0.40.26) para Windows ou Linux x64. Confirma o tamanho e o SHA-256 antes de extrair. A instalação privada fica na pasta de dados do Orchard, em `Ollama-v0.40.26`, e os seus modelos em `Models`. Não requer privilégios de administrador nem cria serviços de sistema. As instalações existentes usam a localização de modelos do Ollama. Nesse caso, se os modelos estiverem noutra unidade, verifica também o espaço nessa unidade.
 
-A deteção inicial é local. Para instalar, o Orchard precisa de Internet para os componentes em falta e o Ollama obtém o modelo escolhido do seu registo. O pacote do motor tem cerca de 1,8 GB, além do modelo. Durante a instalação é necessário espaço temporário para a descompressão. Os modelos, ficheiros do motor e componentes do sistema ficam fora do cofre. O serviço iniciado pelo Orchard acompanha a aplicação e termina quando a fechas ou bloqueias o cofre. Podes desativar o arranque automático no assistente. Um serviço já ativo antes da abertura do Orchard fica sob o teu controlo.
+A deteção inicial é local. Para instalar, o Orchard precisa de Internet para os componentes em falta e o Ollama obtém o modelo escolhido do seu registo. O pacote do motor tem cerca de 1,8 GB, além do modelo. Durante a instalação é necessário espaço temporário para a descompressão. Os modelos, ficheiros do motor e componentes do sistema ficam fora do cofre. O serviço iniciado pelo Orchard acompanha a aplicação e termina quando sais da aplicação ou bloqueias o cofre. Podes desativar o arranque automático no assistente. Um serviço já ativo antes da abertura do Orchard fica sob o teu controlo.
 
 ### Como interpretar as recomendações
 
@@ -84,7 +84,18 @@ A pasta de dados é `%LOCALAPPDATA%\Orchard AI` no Windows e `$XDG_DATA_HOME/orc
 
 **Antes de ativar o cofre ou migrar o histórico**, fecha a aplicação e guarda uma cópia privada da pasta de dados. Por predefinição a base `Orchard.sqlite` fica sem encriptação adicional. Em **Definições → Privacidade → Cofre local**, podes protegê-la com uma palavra-passe de pelo menos 12 caracteres. A ativação admite bases até 128 MiB. Guarda a palavra-passe num local seguro. O Orchard não a recupera. Exportações, projetos, modelos e cópias de segurança ficam fora do cofre, incluindo as cópias feitas antes da ativação.
 
-Para executar lembretes e verificações de sites ou ficheiros, mantém o computador acordado, o Orchard aberto e o cofre desbloqueado. Revê os destinos e horários antes de autorizar um agendamento. As pesquisas na Internet e as verificações de sites fazem pedidos externos. Se configurares o n8n local em `127.0.0.1:5678`, cada envio manual exige confirmação. O destino posterior dos dados depende do fluxo configurado.
+Em **Agentes**, escolhe **Descrever tarefa** ou um formulário. Se já tiveres agentes, começa por **Novo agente**. Revê o projeto, os destinos e os horários antes de autorizar. Podes criar lembretes, vigiar sites HTTPS públicos e ficheiros de texto ou resumir a atividade dos agentes de um projeto. Consulta o [guia de tarefas](../Começar.md#agentes-e-agendamentos) para configurar preços em euros, excertos opcionais e lembretes adicionais. Se voltares à 2.5.0, pausa primeiro os agentes. Essa versão trata estas regras avançadas e os resumos como lembretes locais.
+
+### Segundo plano e notificações
+
+Em **Agentes → Segundo plano e notificações** tens duas opções independentes, desligadas de origem para todos os projetos.
+
+- **Continuar ao fechar a janela** mantém o Orchard e os agentes autorizados em execução. Para voltar, usa o ícone na área de notificação ou abre o Orchard de novo. Se a criação do ícone falhar, a janela fica minimizada. Para terminar a aplicação, escolhe **Sair do Orchard AI** no menu do ícone ou usa **Ctrl+Q** na janela.
+- **Notificações do sistema** mostra um aviso genérico quando o sistema o permite. No Windows, se faltar o atalho no menu Iniciar, o Orchard pede autorização para o criar. O atalho aponta para a pasta atual e permanece ao desligares os avisos. Se mudares a aplicação de pasta, verifica o destino do atalho. No Linux, o ícone e os avisos dependem do ambiente gráfico.
+
+Mantém o computador acordado e o cofre desbloqueado. Ao retomar, cada tarefa vencida corre uma única vez. Consulta **Agentes → Por ler** mesmo que não recebas uma notificação.
+
+As pesquisas na Internet e as verificações de sites fazem pedidos externos. Se configurares o n8n local em `127.0.0.1:5678`, cada envio manual exige confirmação. O destino posterior dos dados depende do fluxo configurado.
 
 Retirar um livro da biblioteca mantém os excertos já guardados nas conversas. Apagar uma conversa também remove as imagens dessa conversa da galeria. Guarda primeiro os PNG que queres conservar.
 

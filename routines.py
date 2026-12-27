@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 
 import files
 import monitor
+import routine_details as details
 
 
 SCHEMA = """
@@ -27,6 +28,23 @@ CREATE TABLE IF NOT EXISTS routine_history(
     at INTEGER NOT NULL, status TEXT NOT NULL, message TEXT NOT NULL, unread INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS routine_entries ON routine_history(rid,id);
+CREATE TABLE IF NOT EXISTS routine_samples(
+    rid TEXT PRIMARY KEY REFERENCES routines(rid) ON DELETE CASCADE,
+    value TEXT NOT NULL, cropped INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS routine_observations(
+    entry INTEGER PRIMARY KEY REFERENCES routine_history(id) ON DELETE CASCADE,
+    price INTEGER, old_text TEXT, new_text TEXT, cropped INTEGER
+);
+CREATE TABLE IF NOT EXISTS routine_follow(
+    rid TEXT PRIMARY KEY REFERENCES routines(rid) ON DELETE CASCADE, due INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS routine_counts(
+    digest TEXT REFERENCES routines(rid) ON DELETE CASCADE,
+    source TEXT REFERENCES routines(rid) ON DELETE CASCADE,
+    checks INTEGER, matches INTEGER, failed INTEGER, reminders INTEGER,
+    PRIMARY KEY(digest,source)
+);
 """
 MAX_ROUTINES = 32
 HISTORY = 20
@@ -56,6 +74,20 @@ def _text(value, limit, required=False, lines=False):
 
 def _stamp():
     return uuid.uuid4().hex
+
+
+def _encoded(config):
+    # Uma versão anterior só conhece os três tipos originais. Ao abrir o mesmo
+    # histórico nessa versão, uma regra avançada é apenas um aviso local.
+    if config['kind'] == 'digest' or any(config.get(k) for k in ('keepDiff','priceBelow','followMinutes')):
+        config = dict(config, _advanced=config, kind='reminder', path='', url='', term='',
+                      note='Abre o Orchard 2.6 ou posterior para executar esta automatização.')
+    return json.dumps(config, ensure_ascii=False)
+
+
+def _config(row):
+    config = json.loads(row['config'])
+    return config.get('_advanced',config)
 
 
 def _when(config):
@@ -104,7 +136,7 @@ def _file_scope(folder, path):
 
 
 def _marker(config, cancel, fetch):
-    """Saem do worker apenas a presença do termo ou o resumo digital do conteúdo."""
+    """O texto só sai da tarefa em excertos limitados e previamente autorizados."""
     if cancel.is_set():
         return None
     if config['kind'] == 'file':
@@ -116,15 +148,23 @@ def _marker(config, cancel, fetch):
                 return None
             raw, _ = files._file(fd, parts[-1], files.MAX_INPUT)
         _check(raw is not None, 'Ficheiro indisponível.')
-        files._extract(raw, files._kind(parts[-1]))
-        return hashlib.sha256(raw).hexdigest()
-    _check(config['kind'] == 'site', 'Tarefa inválida.')
-    text = unicodedata.normalize('NFC', ' '.join(fetch(config['url'], cancel).split()))
-    _check(text, 'A página não tem texto visível.')
-    if config['term']:
-        term = unicodedata.normalize('NFC', ' '.join(config['term'].split()))
-        return 'yes' if term.casefold() in text.casefold() else 'no'
-    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+        text = files._extract(raw, files._kind(parts[-1]))
+        value = hashlib.sha256(raw).hexdigest()
+    else:
+        _check(config['kind'] == 'site', 'Tarefa inválida.')
+        text = unicodedata.normalize('NFC', ' '.join(fetch(config['url'], cancel).split()))
+        _check(text, 'A página não tem texto visível.')
+        if config.get('priceBelow'):
+            price = details.price(text,config['term'])
+            if price is None:
+                return None
+            value = str(price)
+        elif config['term']:
+            term = unicodedata.normalize('NFC', ' '.join(config['term'].split()))
+            value = 'yes' if term.casefold() in text.casefold() else 'no'
+        else:
+            value = hashlib.sha256(text.encode('utf-8')).hexdigest()
+    return details.observe(value,text) if config.get('keepDiff') else value
 
 
 def _worker(config, cancel, fetch, inbox, revision):
@@ -142,7 +182,18 @@ def _outcome(config, old, marker):
     if not marker:
         if config['kind'] == 'file':
             return 'error', 'Não foi possível ler o ficheiro de texto. Confere a pasta e o caminho.'
+        if config.get('priceBelow'):
+            return 'error', 'Não consegui confirmar um preço único em euros. Verifica a página e a expressão.'
         return 'error', 'Não foi possível ler a página em segurança. Confere a ligação e o endereço.'
+    if config.get('priceBelow'):
+        amount = int(marker)
+        threshold = config['priceBelow']
+        price = details.euros(amount)
+        if amount < threshold:
+            if not old or int(old) >= threshold:
+                return 'alert', f'{price} · abaixo de {details.euros(threshold)}.'
+            return 'ok', f'{price} · continua abaixo do limite.'
+        return 'ok', f'{price} · o preço ainda não está abaixo do limite.'
     if config['term']:
         present = marker == 'yes'
         if marker == old:
@@ -223,10 +274,21 @@ class Scheduler:
         _check(not row or row['pid'] == pid, 'Mantém o projeto da tarefa.')
         folder = self._folder(pid)
         kind, schedule = item.get('kind'), item.get('schedule')
-        _check(kind in ('site', 'file', 'reminder'), 'Tipo de tarefa inválido.')
+        _check(kind in ('site', 'file', 'reminder', 'digest'), 'Tipo de tarefa inválido.')
         _check(schedule in ('interval', 'daily', 'weekly', 'once'), 'Periodicidade inválida.')
+        enabled = kind in ('site','file')
+        keep = item.get('keepDiff',False)
+        target = item.get('priceBelow',0)
+        follow = item.get('followMinutes',0)
+        _check(type(keep) is bool and (not keep or enabled), 'Escolhe uma página ou ficheiro para guardar diferenças.')
+        _check(type(target) is int and (not target or kind=='site' and 1 <= target <= details.MAX_PRICE),
+               'Indica um preço válido em euros para o site.')
+        _check(type(follow) is int and (not follow or enabled and schedule!='once' and 15 <= follow <= 10080),
+               'O lembrete adicional requer uma verificação recorrente e um prazo entre 15 e 10 080 minutos.')
+        _check(kind!='digest' or schedule in ('daily','weekly'), 'Escolhe um resumo diário ou semanal.')
         config = dict(kind=kind, schedule=schedule, name=_text(item.get('name'), 64, True),
-                      url='', path='', note='', term='', minutes=0, at=0)
+                      url='', path='', note='', term='', minutes=0, at=0,
+                      keepDiff=keep,priceBelow=target,followMinutes=follow)
         if schedule == 'interval':
             minutes = item.get('minutes')
             _check(type(minutes) is int and 15 <= minutes <= 10080,
@@ -242,16 +304,31 @@ class Scheduler:
             config['url'] = monitor.validate_url(_text(item.get('url'), 2048, True))
             config['term'] = _text(item.get('term', ''), 100)
             permission = ('Consultar apenas este endereço HTTPS, sem redirecionamentos nem sessão. '
-                          'O site recebe o pedido e o teu IP. O Orchard compara o texto no Mac '
+                          'O site recebe o pedido e o teu IP. O Orchard compara o texto localmente '
                           'e ignora instruções da página.\n' + config['url'])
+            if target:
+                permission += ('\nGuardar no histórico o preço observado em euros. Avisar na primeira leitura abaixo de '
+                               + details.euros(target) + ' e sempre que o preço volte a descer abaixo desse limite.')
+                if config['term']:
+                    permission += ' Procurar o preço até 80 caracteres após a expressão «' + config['term'] + '».'
         elif kind == 'file':
             config['path'] = '/'.join(files._parts(_text(item.get('path'), 512, True)))
             config['_scope'] = _file_scope(folder, config['path'])
-            permission = ('Ler apenas este caminho para detetar alterações, sem guardar o conteúdo '
-                          'nem o enviar para fora do Mac.\n' + os.path.join(folder, config['path']))
+            privacy = 'sem enviar o conteúdo para fora do computador.' if keep else 'sem guardar nem enviar o conteúdo.'
+            permission = ('Ler apenas este caminho para detetar alterações, ' + privacy
+                          + '\n' + os.path.join(folder, config['path']))
+        elif kind == 'digest':
+            permission = ('Contar as verificações, os avisos, as falhas e os lembretes dos agentes deste projeto '
+                          'desde a ativação ou o último resumo. Sem consultar páginas ou ficheiros.')
         else:
             config['note'] = _text(item.get('note', ''), 320, lines=True)
-            permission = 'Mostrar o lembrete neste Mac. Sem acesso a ficheiros nem à Internet.'
+            permission = 'Mostrar o lembrete neste computador. Sem acesso a ficheiros nem à Internet.'
+        if keep:
+            permission += ('\nGuardar localmente até 4096 caracteres da referência e até 320 de cada versão '
+                           'por alteração nas últimas 20 entradas. Os excertos podem incluir dados pessoais.')
+        if follow:
+            permission += (f'\nApós um aviso de alteração ou condição atingida, lembrar novamente daqui a {follow} minutos. '
+                           'Apenas um lembrete pendente. Colocar em pausa cancela-o.')
         token = secrets.token_hex(24)
         self.pending = dict(config=config, token=token, rid=rid, pid=pid,
                             expires=self.monotonic()+REVIEW_SECONDS,
@@ -283,23 +360,29 @@ class Scheduler:
             self._capacity()
         self.db.execute('''INSERT INTO routines(rid,pid,config,revision,enabled,due)
                            VALUES (?,?,?,?,1,?)''',
-                        (rid or _stamp(), pid, json.dumps(config, ensure_ascii=False),
-                         _stamp(), config['at'] or now))
+                        (rid or _stamp(), pid, _encoded(config), _stamp(), config['at'] or now))
 
     def _public(self, row):
-        config = json.loads(row['config'])
+        config = _config(row)
         rid = row['rid']
-        history = [dict(h) for h in self.db.execute(
-            'SELECT at,status,message,unread FROM routine_history WHERE rid=? ORDER BY id DESC', (rid,))]
-        for h in history:
-            h['unread'] = bool(h['unread'])
+        history = []
+        for h in self.db.execute('''SELECT at,status,message,unread,price,old_text,new_text,cropped
+            FROM routine_history LEFT JOIN routine_observations ON id=entry WHERE rid=? ORDER BY id DESC''', (rid,)):
+            item = dict(at=h['at'],status=h['status'],message=h['message'],unread=bool(h['unread']))
+            if h['price'] is not None:
+                item['price'] = h['price']
+            if h['old_text'] is not None:
+                item['diff'] = dict(before=h['old_text'], after=h['new_text'], truncated=bool(h['cropped']))
+            history.append(item)
+        follow = self.db.execute('SELECT due FROM routine_follow WHERE rid=?',(rid,)).fetchone()
         running = self._running(rid)
-        public = {k: v for k, v in config.items() if not k.startswith('_')}
+        public = dict(keepDiff=False, priceBelow=0, followMinutes=0)
+        public.update({k: v for k, v in config.items() if not k.startswith('_')})
         if config['schedule'] in ('daily', 'weekly'):
             # Apresentar a hora de parede escolhida, mesmo após uma mudança de fuso.
             public['at'] = round(datetime.fromisoformat(config['_local']).timestamp() * 1000)
         return dict(public, rid=rid, pid=row['pid'], enabled=bool(row['enabled'] or running),
-                    running=running, next=row['due'], last=row['last'], history=history,
+                    running=running, next=row['due'], last=row['last'], history=history, followAt=follow[0] if follow else 0,
                     status='new' if running else row['status'],
                     message='A verificar…' if running else row['message'],
                     unread=sum(h['unread'] for h in history))
@@ -327,6 +410,7 @@ class Scheduler:
         if not row['enabled'] and not self._running(rid):
             return
         self._cancel(rid)
+        self._clear_pending(rid)
         self.db.execute("""UPDATE routines SET enabled=0,revision=?,status='paused',message=?,due=?
                            WHERE rid=?""", (_stamp(), message, row['due'] or self.now(), rid))
 
@@ -337,18 +421,19 @@ class Scheduler:
             if not self.db.execute('SELECT 1 FROM routines WHERE rid=?', (self.job['rid'],)).fetchone():
                 self._cancel()
         for row in self.db.execute('SELECT * FROM routines WHERE pid=?', (pid,)).fetchall():
-            if json.loads(row['config'])['kind'] == 'file':
+            if _config(row)['kind'] == 'file':
                 self._pause(row, _FOLDER)
 
     def _resume(self, row):
         _check(row['status'] == 'paused' and not self._running(row['rid']), 'Esta tarefa não está em pausa.')
-        config = json.loads(row['config'])
+        config = _config(row)
         if config['kind'] == 'file':
             folder = self._folder(row['pid'])
             _check(config['_scope']['folder'] == folder and
                    config['_scope'] == _file_scope(folder, config['path']), _FOLDER)
         now = self.now()
         due = row['due']
+        self._clear_pending(row['rid'])
         if due < now and config['schedule'] in ('daily', 'weekly'):
             due = _following(config, now)
         self.db.execute("""UPDATE routines SET enabled=1,revision=?,status='new',message='',failures=0,due=?
@@ -368,7 +453,7 @@ class Scheduler:
         if op == 'routineRun':
             row = self._get(d.get('rid'))
             _check(row['enabled'] or row['due'] == 0, 'Retoma primeiro a tarefa.')
-            _check(not self.job or json.loads(row['config'])['kind'] == 'reminder',
+            _check(not self.job or _config(row)['kind'] in ('reminder','digest'),
                    'Espera que a verificação em curso termine.')
             self._start(row, self.now())
             return self._list()
@@ -405,18 +490,20 @@ class Scheduler:
             self.job['timeout'] = True
             self._cancel()
         now = self.now()
+        if self._follow(now):
+            return
         due = self.db.execute("""SELECT * FROM routines WHERE enabled=1 AND due<=?
                                  ORDER BY due,rowid""", (now,)).fetchall()
         # As verificações podem ser lentas. Um lembrete não depende da fila de rede.
         for row in due:
-            if json.loads(row['config'])['kind'] == 'reminder':
+            if _config(row)['kind'] in ('reminder','digest'):
                 self._start(row, now)
                 return
         if due and not self.job:
             self._start(due[0], now)
 
     def _start(self, row, now):
-        config = json.loads(row['config'])
+        config = _config(row)
         rid = row['rid']
         if config['kind'] == 'file' and self._folder(row['pid']) != config['_scope']['folder']:
             _check(row['enabled'], _FOLDER)
@@ -434,9 +521,10 @@ class Scheduler:
                                       (now, due, int(bool(due)), revision, rid, row['revision']))
             if not claimed.rowcount:
                 return
-            if config['kind'] == 'reminder':
+            local = config['kind'] in ('reminder','digest')
+            if local:
                 alert = self._record(self._get(rid), config, '')
-        if config['kind'] == 'reminder':
+        if local:
             self._notify(alert)
             return
         cancel = threading.Event()
@@ -470,9 +558,77 @@ class Scheduler:
             alert = self._record(row, config, marker)
         self._notify(alert)
 
+    def _clear_pending(self, rid):
+        self.db.execute('DELETE FROM routine_follow WHERE rid=?',(rid,))
+        self.db.execute('DELETE FROM routine_counts WHERE digest=?',(rid,))
+
+    def _count(self, row, status, reminder=False):
+        # Os totais não dependem das 20 entradas visíveis por agente. Revogar
+        # uma origem apaga também a sua contribuição para o próximo resumo.
+        values = (int(not reminder), int(not reminder and status in ('alert','changed')),
+                  int(status=='error'), int(reminder))
+        for digest in self.db.execute('SELECT rid,config FROM routines WHERE enabled=1 AND pid=?',(row['pid'],)):
+            if _config(digest)['kind'] == 'digest':
+                self.db.execute('''INSERT INTO routine_counts VALUES (?,?,?,?,?,?)
+                    ON CONFLICT(digest,source) DO UPDATE SET checks=checks+excluded.checks,
+                    matches=matches+excluded.matches,failed=failed+excluded.failed,
+                    reminders=reminders+excluded.reminders''',(digest['rid'], row['rid'], *values))
+
+    def _digest(self, rid):
+        totals = self.db.execute('''SELECT sum(checks),sum(matches),sum(failed),sum(reminders)
+            FROM routine_counts WHERE digest=?''',(rid,)).fetchone()
+        self.db.execute('DELETE FROM routine_counts WHERE digest=?',(rid,))
+        if not any(totals):
+            return 'Sem atividade dos outros agentes deste projeto desde o último resumo ou a ativação.'
+        labels = (('verificação','verificações'),('aviso','avisos'),('falha','falhas'),('lembrete','lembretes'))
+        return ' · '.join(f'{n} {pair[n!=1]}' for n,pair in zip(totals,labels))
+
+    def _history(self, rid, status, message, unread, *, price=None, diff=None):
+        entry = self.db.execute('INSERT INTO routine_history(rid,at,status,message,unread) VALUES (?,?,?,?,?)',
+                                (rid, self.now(), status, message, int(unread))).lastrowid
+        if diff or price is not None:
+            self.db.execute('INSERT INTO routine_observations VALUES (?,?,?,?,?)',
+                            (entry,price,*(diff or (None,None,None))))
+        self.db.execute('''DELETE FROM routine_history WHERE rid=? AND id NOT IN
+                           (SELECT id FROM routine_history WHERE rid=? ORDER BY id DESC LIMIT ?)''',
+                        (rid, rid, HISTORY))
+
+    def _follow(self, now):
+        row = self.db.execute('''SELECT r.* FROM routines r JOIN routine_follow f ON r.rid=f.rid
+            WHERE f.due<=? AND r.enabled=1 ORDER BY f.due,r.rowid LIMIT 1''',(now,)).fetchone()
+        if not row:
+            return False
+        config = _config(row)
+        rid = row['rid']
+        message = 'Lembrete · Revê o aviso deste agente.'
+        with self.db:
+            self.db.execute('DELETE FROM routine_follow WHERE rid=?',(rid,))
+            self._history(rid,'alert',message,True)
+            self._count(row,'alert',reminder=True)
+            self.db.execute('UPDATE routines SET message=? WHERE rid=?',(message,rid))
+        self._notify(dict(rid=rid,name=config['name'],message=message,status='alert'))
+        return True
+
     def _record(self, row, config, marker):
         rid = row['rid']
-        status, message = _outcome(config, row['marker'], marker)
+        value = marker.marker if isinstance(marker,details.Observation) else marker
+        if config['kind']=='digest':
+            status, message = 'alert', self._digest(rid)
+        else:
+            status, message = _outcome(config, row['marker'], value)
+            self._count(row,status,reminder=config['kind']=='reminder')
+        diff = price = None
+        if isinstance(marker,details.Observation):
+            diff, caution = details.compare(self.db,rid,marker)
+            if caution:
+                message += ' ' + caution
+            elif status=='changed' and not diff:
+                message += ' Sem diferença visível nos excertos disponíveis.'
+        if config.get('priceBelow') and value:
+            price = int(value)
+        if config.get('followMinutes') and status in ('alert','changed'):
+            self.db.execute('INSERT OR IGNORE INTO routine_follow VALUES(?,?)',
+                            (rid,self.now()+config['followMinutes']*MINUTE))
         failures = row['failures'] + 1 if status == 'error' else 0
         # Notificar a primeira falha e a pausa automática, sem repetir o mesmo aviso no meio.
         unread = status != 'ok' and failures != 2
@@ -481,15 +637,12 @@ class Scheduler:
         if enabled and failures >= 3:
             enabled, result = 0, 'paused'
             message += ' Tarefa em pausa após três falhas.'
+            self._clear_pending(rid)
         elif failures and config['schedule'] == 'interval':
             due = self.now() + config['minutes'] * MINUTE * (2 ** failures)
         self.db.execute('''UPDATE routines SET enabled=?,due=?,marker=?,failures=?,status=?,message=?
-                           WHERE rid=?''', (enabled, due, marker or row['marker'], failures,
+                           WHERE rid=?''', (enabled, due, value or row['marker'], failures,
                                             result, message, rid))
-        self.db.execute('INSERT INTO routine_history(rid,at,status,message,unread) VALUES (?,?,?,?,?)',
-                        (rid, self.now(), status, message, int(unread)))
-        self.db.execute('''DELETE FROM routine_history WHERE rid=? AND id NOT IN
-                           (SELECT id FROM routine_history WHERE rid=? ORDER BY id DESC LIMIT ?)''',
-                        (rid, rid, HISTORY))
+        self._history(rid,status,message,unread,price=price,diff=diff)
         if unread:
             return dict(rid=rid, name=config['name'], message=message, status=status)
