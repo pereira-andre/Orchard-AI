@@ -19,6 +19,7 @@ from service import require
 ALLOWED = frozenset("""
     vaultStatus vaultEnable vaultDisable vaultChange vaultLock vaultUnlock
     setupInfo setupPlan setupApply setupCancel setupSkip setupAuto
+    modelResources benchmark cancelBenchmark clearBenchmarks
     unload healthy restoreCode preview imageSupport gallery art addArt deleteArt
     createImage cancelImage transcribe
     init turns prefs project deleteProject rename delete chatFlags search
@@ -32,6 +33,11 @@ ALLOWED = frozenset("""
 class Models:
     vision = True
     direct_offline = True
+    capabilities = staticmethod(ollama_local.capabilities)
+
+    @staticmethod
+    def inventory():
+        return ollama_local.discover()
 
     def __init__(self, *, defer=False):
         self.CATALOG = {}
@@ -39,7 +45,7 @@ class Models:
             self.refresh()
 
     def refresh(self):
-        self.CATALOG = ollama_local.discover()
+        self.CATALOG = self.inventory()
 
     def installed(self, model):
         return isinstance(model, str) and model in self.CATALOG
@@ -109,6 +115,7 @@ class Desktop(service.Orchard):
                 if data.get('model'):
                     require(service.catalog.installed(data['model']), 'O modelo deixou de estar disponível.')
                     changes['model'] = data['model']
+                    changes['autoModel'] = False
             with self.db:
                 self.preferences(**changes)
             service.emit(id=message.request,result=dict(state=self.snapshot(),problem=data.get('error','')))
@@ -122,7 +129,8 @@ class Desktop(service.Orchard):
             self.setup.plan = None
             service.emit(id=req,result=True)
             return
-        require(not self.active and not self.art_job and not self.setup_job,'Termina primeiro a tarefa em curso.')
+        require(not self.active and not self.art_job and not self.setup_job and not self.comparison,
+                'Termina primeiro a tarefa em curso.')
         if op=='setupInfo':
             require(not self.workers,'Aguarda a conclusão da tarefa anterior.')
             self.background(req,self.setup.inspect)
@@ -179,7 +187,7 @@ class Desktop(service.Orchard):
                     routines=self.scheduler.summary() if self.scheduler else None,
                     projects=self.rows('SELECT * FROM projects ORDER BY rowid'),
                     chats=service.library_local.conversations(self.db),
-                    prefs=self.prefs.copy(), loaded=None, models=models,
+                    prefs=self.prefs.copy(), loaded=None, models=models, **self.model_state(models),
                     catalog=service.catalog.CATALOG, orchardSource='', previousCode=service.code_history.previous(self.base), previousApp='')
 
     def handle(self, d):
@@ -200,7 +208,7 @@ class Desktop(service.Orchard):
                 self.setup.plan = None
                 if self.setup_job:
                     self.setup.cancel.set()
-            if op in ('refreshModels','send','createImage'):
+            if op in ('refreshModels','send','createImage','benchmark'):
                 require(not self.setup_job,'Aguarda o fim da configuração.')
             if op == 'healthy':
                 service.emit(id=d['id'], result=True)
@@ -227,7 +235,7 @@ class Desktop(service.Orchard):
             if op == 'prefs' and not service.catalog.CATALOG:
                 d['prefs'].pop('model', None)
             if op == 'refreshModels':
-                require(not self.active, 'Aguarda a resposta antes de atualizar os modelos.')
+                require(not self.active and not self.comparison, 'Aguarda a tarefa antes de atualizar os modelos.')
                 service.catalog.refresh()
                 service.emit(id=d['id'], result=self.snapshot())
                 return

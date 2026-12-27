@@ -34,13 +34,21 @@ function settings(){
       <label>Atalhos</label><div class="keyGuide">${[['Nova conversa','⌘N'],['Pesquisar','⌘K'],['Anexar','⌘O'],['Colar imagem','⌘V'],['Barra lateral','⌘B'],['Interromper','Esc']].map(([label,key])=>`<span>${label}<kbd>${key}</kbd></span>`).join('')}</div>
     </div>
     <div data-pane="models" hidden>
-      <label for="pmodel">Modelo local</label>
+      <div class="modelTop"><label for="pmodel">Modelo local</label>
+        <label class="modelAuto"><input id="autoModel" type="checkbox" role="switch" ${p.autoModel?'checked':''}> Escolha automática</label>
+      </div>
       <select id="pmodel" aria-describedby="modelDetail" ${state.models.length?'':'disabled'}>${state.models.length?options(state.models.map(m=>[m,modelLabel(m)]),p.model):'<option value="">Sem modelos</option>'}</select>
       <small id="modelDetail"></small>
+      <div class="modelTools">
+        <button class="secondary" data-a="modelTests" ${busy||sending?'disabled':''}>${icon('cpu',16)} Desempenho e recursos</button>
+      </div>
       <label>Imagens</label><small>Os modelos originais 4B e 9B analisam imagens. As variantes de texto recebem o texto reconhecido no Mac.</small>
       <small id="artStatus"></small>
-      <label>Memória do Mac</label><small>O Orchard liberta o modelo após 5 minutos de inatividade e antes de gerar imagens.</small>
-      <button data-a="unload" class="secondary" ${busy?'disabled':''}>Libertar memória</button>
+      ${state.platform==='desktop'?'<label>Memória</label><small>O Orchard pede ao Ollama para libertar o modelo no fim da resposta.</small>':
+        `<label for="idleMinutes">Libertar o modelo após</label>
+        <div class="line modelIdle"><select id="idleMinutes">${options([1,5,10,15].map(n=>[n,n+(n===1?' minuto':' minutos')+' de inatividade']),p.idleMinutes||5)}</select>
+        <button data-a="unload" class="secondary" ${busy||sending?'disabled':''}>Libertar memória</button></div>
+        <small>O Orchard também liberta o modelo antes de gerar imagens.</small>`}
     </div>
     <div data-pane="personal" hidden>
       <label for="instructions">Instruções pessoais</label><textarea id="instructions" maxlength="1600" rows="4" placeholder="Ex. Responde em português europeu e usa exemplos curtos.">${esc(p.instructions)}</textarea>
@@ -61,19 +69,21 @@ function settings(){
       <small>Apenas o caminho do fluxo na porta 5678. Cada envio requer confirmação. Deixa vazio para desativar.</small>
       ${recoverySettings()}
     </div>
-    ${bar('submit','Guardar',false,'<small>Orchard AI 2.2.1</small><div class="fill"></div>')}`,
+    ${bar('submit','Guardar',false,'<small>Orchard AI 2.5.0</small><div class="fill"></div>')}`,
     async()=>{
       const fields={theme:$('#theme').value,fontSize:$('#fontSize').value,webhook:$('#hook').value,instructions:$('#instructions').value}
-      if(!$('#pmodel').disabled)fields.model=$('#pmodel').value
+      const auto=$('#autoModel').checked
+      if(auto!==!!state.prefs.autoModel)fields.autoModel=auto
+      if(!auto&&!$('#pmodel').disabled&&$('#pmodel').value!==state.prefs.model)fields.model=$('#pmodel').value
+      if($('#idleMinutes')&&Number($('#idleMinutes').value)!==state.prefs.idleMinutes)fields.idleMinutes=Number($('#idleMinutes').value)
       await prefs(fields)
       modal.close();render();box.focus()
     },'settings',true)
   settingsTab('general')
-  const selector=$('#pmodel'), status=$('#artStatus')
-  selector.onchange=()=>{$('#modelDetail').textContent=modelDetail(selector.value)}
-  selector.onchange()
+  const status=$('#artStatus')
+  bindModelSettings()
   rpc('imageSupport').then(r=>status.textContent=r.available?'DreamShaper v8 · Gerador local disponível.':'Gerador opcional ausente. Consulta o guia de instalação.').catch(()=>{})
-  const formState=()=>JSON.stringify($$('dialog input,dialog select,dialog textarea').map(el=>el.value))
+  const formState=()=>JSON.stringify($$('#modal input,#modal select,#modal textarea').map(el=>el.type==='checkbox'?el.checked:el.value))
   const initial=formState()
   modal.querySelector('[data-a=memories]').onclick=e=>{
     if(formState()===initial)return

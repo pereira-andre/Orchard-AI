@@ -20,6 +20,7 @@ function vaultSettings(){
 }
 
 function showLock(v){
+  modelTests.reset()
   ++gener
   if(modal.open)modal.close()
   hidePopup()

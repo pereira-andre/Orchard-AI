@@ -232,7 +232,7 @@ class Configure(unittest.TestCase):
         self.addCleanup(app.db.close)
         app.db.execute('CREATE TABLE prefs(key TEXT PRIMARY KEY, value TEXT)')
         app.setup = self.setup
-        app.setup_job = app.active = app.art_job = app.proc = None
+        app.setup_job = app.active = app.art_job = app.proc = app.comparison = None
         app.inbox = queue.Queue()
         app.workers,app.prefs = set(),{}
         app.snapshot = lambda:dict(prefs=app.prefs)
@@ -272,6 +272,7 @@ class Configure(unittest.TestCase):
         self.local = {MODEL:{}}
         app = self.desktop()
         app.prefs['pcLaunch'] = 'private'
+        app.prefs['autoModel'] = True
         app.handle(dict(id='1',action='setupAuto',enabled=False))
         self.assertFalse(app.prefs['pcLaunch'])
         self.setup.inspect()
@@ -284,6 +285,7 @@ class Configure(unittest.TestCase):
         self.assertFalse(app.workers)
         self.assertFalse(app.prefs.get('pcLaunch'))
         self.assertEqual(app.prefs['model'],MODEL)
+        self.assertIs(app.prefs['autoModel'],False)
         self.no_effects()
 
 

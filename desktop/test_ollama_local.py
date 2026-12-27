@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from desktop import ollama_local as local
+import benchmark_local
 
 
 MODEL = 'qwen3.5:4b'
@@ -54,13 +55,99 @@ class LocalChat(unittest.TestCase):
         self.replies.append(response(dict(models=[installed, None, dict(name='ausente'),
             dict(installed, name='remoto:cloud'), dict(installed, name='remoto:9b-cloud'),
             dict(installed, name='alias', remote_model='remoto'), dict(installed, name='texto', size=0),
+            dict(installed, name='tamanho-inválido', size=10**400),
             dict(installed, name='embedding', capabilities=['embedding']),
             dict(installed, name='outra', remote_host='https://example.org'),
             dict(installed, name='<script>'), dict(installed, name='qwen3:4b:local')])))
-        self.assertEqual(local.discover(), {MODEL: {'label': MODEL, 'detail': 'Ollama local · 2,35 GB'}})
+        self.assertEqual(local.discover(), {MODEL: {'label': MODEL, 'detail': 'Ollama local · 2,35 GB',
+                                                     'size': 2350000000, 'digest': ''}})
         self.assertEqual(self.requests, [('GET','/api/tags',{})])
         self.connect.side_effect = OSError()
         self.assertEqual(local.discover(), {})
+
+    def test_inventory_digests(self):
+        for value in (None, '', ['a'] * 64, 'b' * 63, 'g' * 64, 'a' * 65, 'A1' * 32):
+            self.replies.append(response(dict(models=[dict(name=MODEL, size=1, digest=value)])))
+            self.assertEqual(local.discover()[MODEL]['digest'], 'a1' * 32 if value == 'A1' * 32 else '')
+
+    def test_capabilities_are_local_and_bounded(self):
+        self.assertRaises(ValueError, local.capabilities, 'remoto:cloud')
+        self.assertFalse(self.requests)
+        self.replies += [response(TOOL_META), response(dict(META, remote_model='alias')),
+                         response(dict(META, capabilities=['completion', {}])), response({}, status=307)]
+        self.assertEqual(local.capabilities(MODEL), {'completion', 'tools', 'vision'})
+        self.assertLessEqual(self.connect.call_args.kwargs['timeout'], 1.5)
+        for _ in range(3):
+            self.assertRaises(ValueError, local.capabilities, MODEL)
+        self.assertEqual(self.requests, [('POST', '/api/show', {'model': MODEL+':local'})]*4)
+
+    def measure(self, model=MODEL):
+        with patch.dict(sys.modules, ollama_local=local):
+            return benchmark_local.measure(model, self.stop, desktop=True)
+
+    def test_measurement_local_and_anonymous(self):
+        self.replies += [response(META), response(dict(message=dict(thinking='interno')),
+                         dict(message=dict(content='Resposta')), DONE),
+                         response(dict(models=[dict(model='outro', size=50), dict(model=MODEL, size=2**31)]))]
+        stats = self.measure()
+        self.assertEqual([r[1] for r in self.requests], ['/api/show', '/api/chat', '/api/ps'])
+        payload = self.requests[1][2]
+        self.assertEqual(payload['model'], MODEL + ':local')
+        self.assertNotIn('tools', payload)
+        self.assertFalse(payload['think'])
+        self.assertEqual(payload['keep_alive'], 0)
+        self.assertEqual(payload['options']['num_predict'], 48)
+        self.assertEqual(payload['options']['temperature'], 0)
+        self.assertEqual(payload['messages'], [dict(role='user', content=benchmark_local._PROMPT)])
+        self.assertEqual(stats['memoryKind'], 'ollama')
+        self.assertEqual(stats['memoryMiB'], 2048)
+        self.assertEqual(stats['tps'], 8)
+        self.assertEqual(stats['tokens'], 16)
+        self.assertGreaterEqual(stats['durationMs'], stats['firstMs'])
+        self.assertGreater(stats['firstMs'], 0)
+        self.assertNotIn('Resposta', str(stats))
+        self.assertNotIn('interno', str(stats))
+
+    def test_measurement_optional_memory(self):
+        for status in (response({}, status=404), response(dict(models=[None, dict(model='outro', size=234)])),
+                       response(dict(models=[dict(model=MODEL, size=True)])), response(b'{')):
+            self.replies += [response(META), response(dict(DONE, message=dict(content='Ok'))), status]
+            row = self.measure()
+            self.assertIsNone(row['memoryMiB'])
+            self.assertIsNone(row['memoryKind'])
+            self.assertEqual(row['tps'], 8)
+
+    def test_measurement_invalid_or_cancelled(self):
+        self.stop.set()
+        self.assertRaisesRegex(ValueError, 'interrompido', self.measure)
+        self.stop.clear()
+        self.assertRaises(ValueError, self.measure, 'alias:cloud')
+        self.assertFalse(self.requests)
+        self.replies.append(response(dict(META, remote_host='https://example.org')))
+        self.assertRaises(ValueError, self.measure)
+        self.assertEqual(len(self.requests), 1)
+        for event in (invocation('list_files', {}), dict(DONE, message=dict(thinking='interno')), DONE):
+            self.replies += [response(META), response(event)]
+            self.assertRaises(ValueError, self.measure)
+        for invalid in (dict(eval_count=49), dict(eval_duration=0)):
+            self.replies += [response(META), response(dict(DONE, message=dict(content='Ok'), **invalid)),
+                             response(dict(models=[]))]
+            self.assertRaises(ValueError, self.measure)
+
+    def test_measurement_cancel_while_loading(self):
+        closed = threading.Event()
+        show, chat = Mock(), Mock()
+        show.getresponse.return_value = response(META)
+        chat.sock.shutdown.side_effect = lambda _: closed.set()
+        def wait_for_model():
+            self.stop.set()
+            self.assertTrue(closed.wait(2))
+            raise ConnectionResetError()
+        chat.getresponse.side_effect = wait_for_model
+        self.connect.side_effect = [show, chat]
+        self.assertRaisesRegex(ValueError, 'interrompido', self.measure)
+        chat.sock.shutdown.assert_called_once()
+        chat.close.assert_called_once()
 
     def test_inventory_must_be_verified_before_download(self):
         for row in (None, {}, dict(models=[None]), dict(models=[dict(name=MODEL,size=0)]),

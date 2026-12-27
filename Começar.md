@@ -1,4 +1,4 @@
-# Orchard AI 2.2.1 para Mac
+# Orchard AI 2.5.0 para Mac
 
 Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.md).
 
@@ -125,7 +125,17 @@ Clica no nome do modelo no canto superior direito ou abre **Definições → Mod
 
 As variantes da comunidade podem recusar alguns pedidos ou cometer erros. As autorizações de pesquisa, terminal e alterações a ficheiros são controladas pelo Orchard e aplicam-se aos quatro modelos.
 
-Todos usam MLX a 4 bits. A aplicação só mantém um modelo de cada vez e liberta-o ao fim de cinco minutos sem uso. Também podes escolher **Definições → Modelos → Libertar memória**. A JUL pode manter o seu próprio processo em simultâneo.
+Todos usam MLX a 4 bits. O Orchard mantém um modelo de cada vez. Em **Definições → Modelos → Libertar o modelo após**, escolhe 1, 5, 10 ou 15 minutos de inatividade. O valor inicial é 5 minutos. Também podes escolher **Definições → Modelos → Libertar memória**. A JUL pode manter o seu próprio processo em simultâneo.
+
+### Automático e desempenho
+
+No menu do modelo, escolhe **Automático** para deixar o Orchard escolher entre os originais 4B e 9B instalados. Os pedidos curtos favorecem rapidez. O código, a análise, o raciocínio e o uso de ferramentas favorecem o modelo com maior capacidade se houver memória suficiente. Cada pedido mantém o mesmo motor até ao fim. Para consultar o motivo, clica no modelo por baixo da resposta. Selecionar um modelo pelo nome volta ao modo manual, incluindo para variantes da comunidade.
+
+Abre **Desempenho e recursos** no mesmo menu. O painel indica o espaço livre no volume de dados, o espaço dos modelos no disco e uma estimativa de memória disponível. Escolhe até oito modelos instalados e clica em **Testar seleção**. Cada modelo é carregado separadamente com um pedido fixo de até 48 tokens de resposta. A conversa, os documentos e as ferramentas ficam fora do teste.
+
+O primeiro tempo inclui o carregamento. A velocidade indica quantos tokens o modelo gera por segundo. A memória indica o pico medido pelo MLX quando disponível. As outras aplicações abertas podem afetar os valores. Estes testes medem desempenho. A adequação de uma resposta à tarefa continua a depender do modelo e do pedido.
+
+Podes cancelar durante o teste. Os resultados completos ficam na base local e ajudam a estimar a rapidez de respostas curtas. **Limpar resultados** apaga as medições após confirmação e mantém os modelos instalados.
 
 ## Raciocínio
 

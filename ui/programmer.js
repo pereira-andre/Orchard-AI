@@ -39,7 +39,7 @@ function programmerState(){
   const label=$('#programFolder'),model=$('#programBar button')
   label.textContent=folder.split('/').pop()
   label.title=folder
-  model.hidden=!state.models.includes('9')||state.prefs.model.startsWith('9')
+  model.hidden=state.prefs.autoModel||!state.models.includes('9')||state.prefs.model.startsWith('9')
   model.disabled=!!busy||sending
   const verify=$('[data-a=programCheck]')
   verify.hidden=!!draft().text.trim()||!!draft().docs.length

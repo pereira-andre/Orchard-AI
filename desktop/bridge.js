@@ -126,10 +126,9 @@ function refreshDesktopModels(){
   const field=$('#pmodel')
   if(field) {
     field.replaceChildren(...state.models.map(m=>new Option(modelLabel(m),m)))
-    field.disabled=!state.models.length
-    if(!field.disabled)field.value=state.prefs.model
+    if(state.models.length)field.value=state.prefs.model
     else field.add(new Option('Sem modelos',''))
-    field.onchange()
+    bindModelSettings()
   }
   composer()
 }

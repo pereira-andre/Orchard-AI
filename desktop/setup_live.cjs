@@ -59,12 +59,29 @@ async function run(){
         assert.equal(await page.locator('#model').innerText(),expected)
         assert.ok(await listening())
         if(!fresh){
+          const sample=await page.evaluate(async model=>{
+            const data=await rpc('modelResources')
+            const test=await rpc('benchmark',{models:[model]})
+            await prefs({autoModel:true})
+            return {size:data.sizes[model],ram:data.ramMiB,errors:test.errors,
+                    result:test.performance[model],enabled:state.prefs.autoModel}
+          },expected)
+          assert.ok(sample.ram>0 && sample.size>0,JSON.stringify(sample))
+          assert.deepEqual(sample.errors,{})
+          assert.ok(sample.result.tps>0 && sample.result.firstMs>0 && sample.result.tokens<=48)
+          assert.ok(sample.enabled)
+          console.log('PASS Medição local',expected,JSON.stringify(sample.result))
           await page.locator('#prompt').fill('Quanto é 2 + 2? Responde só com o número.')
           await page.locator('#send').click()
           await page.waitForFunction(()=>!busy&&turns.length>=2,null,{timeout:150000})
           const answer=await page.evaluate(()=>turns.at(-1))
           assert.equal(answer.role,'assistant')
           assert.ok(!answer.meta.error&&answer.text.trim(),JSON.stringify(answer).slice(0,250))
+          assert.equal(answer.meta.model,expected)
+          assert.ok(answer.meta.selection)
+          const saved=await page.evaluate(()=>rpc('init'))
+          assert.deepEqual(saved.performance[expected],sample.result)
+          console.log('PASS Escolha automática',expected,answer.meta.selection)
         }
         console.log('PASS',fresh?'Instalação pelo assistente':'Reabertura e conversa real',expected)
       }catch(e){

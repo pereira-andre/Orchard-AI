@@ -63,9 +63,10 @@ function navigation(){
   $('#chatTitle').textContent=(c?.archived?'Arquivo · ':'')+(c?.title||'Nova conversa')
   $('#chatMenu').hidden=!c
   const model=$('#model'), id=state.prefs.model
-  const label=state.models.length?modelLabel(id):'Sem modelos'
-  model.innerHTML=icon('cpu',16)+`<span class="ell">${esc(label)}</span>`+icon('chev',14)
-  model.title=state.models.length?[label,modelDetail(id)].filter(Boolean).join(' · '):'Nenhum modelo instalado'
+  const auto=state.prefs.autoModel&&state.models.length
+  const label=auto?'Automático':state.models.length?modelLabel(id):'Sem modelos'
+  model.innerHTML=icon(auto?'wand':'cpu',16)+`<span class="ell">${esc(label)}</span>`+icon('chev',14)
+  model.title=auto?automaticHint:state.models.length?[label,modelDetail(id)].filter(Boolean).join(' · '):'Nenhum modelo instalado'
   model.disabled=!!busy||sending||!state.models.length
 }
 function fit(){
@@ -119,7 +120,7 @@ function composer(){
   bookComposer(d)
   if(!d.entry&&d.docs.some(f=>f.thumb)){
     const vision=['4','9'].includes(state.prefs.model)
-    $('#toolsNote').textContent=vision?'Imagens e texto · Análise local':'Este modelo usa apenas o texto reconhecido. Escolhe o 4B ou 9B original para ver as imagens.'
+    $('#toolsNote').textContent=state.prefs.autoModel?'Seleção automática · A análise de imagens requer um modelo com visão.':vision?'Imagens e texto · Análise local':'Este modelo usa apenas o texto reconhecido. Escolhe o 4B ou 9B original para ver as imagens.'
     $('#toolsNote').hidden=false
   }
   const go=$('#send'), running=current()
@@ -192,7 +193,9 @@ function turnHTML(t,index){
     if(m.art)actions+=tool('artSave','download','Guardar imagem')
     if(t.text&&state.prefs.webhook)actions+=tool('automate','n8n','Enviar para o n8n')
     const thought=m.thoughtSeconds==null?'':' · Raciocinou '+(m.thoughtSeconds<1?'menos de 1':Math.round(m.thoughtSeconds))+' s'
-    actions+=`<span class="metrics" title="${Number(m.tokens||0)} tokens">${m.art?esc(m.art.style)+' · '+m.art.width+' × '+m.art.height:m.artDeleted?'Galeria':esc(modelLabel(m.model))}${thought}${m.tps?' · '+Number(m.tps).toLocaleString('pt-PT')+' tokens/s':''}</span>`
+    const metric=`${m.art?esc(m.art.style)+' · '+m.art.width+' × '+m.art.height:m.artDeleted?'Galeria':esc(modelLabel(m.model))}${thought}${m.tps?' · '+Number(m.tps).toLocaleString('pt-PT')+' tokens/s':''}`
+    actions+=m.selection?`<details class="metrics chosenModel"><summary title="Porquê este modelo?">${icon('wand',13)}${metric}${icon('chev',13)}</summary><span>${esc(m.selection)}</span></details>`:
+      `<span class="metrics" title="${Number(m.tokens||0)} tokens">${metric}</span>`
   }
   return `<article class="assistant" data-turn="${esc(t.id)}" ${live?'id="live"':''}><img class="avatar" alt="Orchard AI" src="mark.svg"><div>${steps}${commandView(m.terminal,live)}<div class="markdown">${m.art?artView(m.art):answerHTML(t)}</div>${live&&!t.text?`<div class="progress">${esc(t.status)}</div>`:''}${live&&busy.proposal?'<button data-a="review" class="secondary">Rever pedido</button>':''}${m.stopped?'<div class="notice">Resposta interrompida.</div>':''}${m.error?`<div class="error">${esc(m.error)}</div>`:''}${(m.notes||[]).map(n=>`<div class="notice">${esc(n)}</div>`).join('')}${programReport(m)}${sourcesView(m)}${bookSources(m,t.id)}<div class="actions">${actions}</div></div></article>`
 }
@@ -292,7 +295,7 @@ async function send(retry=false,operation=''){
       if(operation)drafts.set(res.cid,d)
     }
     state=res.state;cid=res.cid;turns=res.turns
-    busy={cid,live:true,text:'',status:'A iniciar…',meta:{model,agent:agent||programming,programmer:programming,steps:[]}}
+    busy={cid,live:true,text:'',status:'A iniciar…',meta:{model:res.model||model,selection:res.selection,agent:agent||programming,programmer:programming,steps:[]}}
   }finally{sending=false;box.disabled=false;render(true);box.focus()}
 }
 async function stop(){
@@ -301,6 +304,8 @@ async function stop(){
   await rpc('stop',{cid:busy.cid})
 }
 function receiveEvent(e){
+  if(e.event==='benchmarkProgress')return modelTests.progress(e)
+  if(e.event==='backendError')modelTests.reset()
   if(e.event==='backendError'&&state?.vault?.encrypted){showLock({available:true});return}
   if(e.event==='routineError'&&state){state.routines=null;routineBadge(null);showToast(e.error);return}
   if(e.event==='routine'){if(state)routineEvent(e);return}
@@ -308,10 +313,10 @@ function receiveEvent(e){
   if(!state)return
   if(e.event==='idle'){state.loaded=null;return}
   if(e.event==='new'||e.event==='settings'){
-    if(!modal.open)perform(()=>action(e.event));return
+    if(!modal.open&&!modelTests.visible())perform(()=>action(e.event));return
   }
   if(e.event==='drop'){
-    if(modal.open)showToast('Fecha esta janela antes de anexar ficheiros.')
+    if(modal.open||modelTests.visible())showToast('Fecha esta janela antes de anexar ficheiros.')
     else perform(()=>attach(e.paths))
     return
   }
@@ -351,7 +356,7 @@ function receiveEvent(e){
     case 'end':
       if(current())turns.push(e.turn)
       if(modal.open&&modal.dataset.kind==='review')modal.close()
-      state.loaded=e.turn.meta.stopped?null:busy.meta.model
+      state.loaded=e.turn.meta.stopped||state.platform==='desktop'?null:e.turn.meta.model||busy.meta.model
       if(busy.meta.programmer)perform(refreshRecovery)
       busy=null;render()
       return
@@ -533,8 +538,9 @@ async function action(a,id,el){
         if(id===cid)await openChat()
         else navigation()
       },true);break
-    case 'model':
-      menu(el,state.models.map(m=>['chooseModel','cpu',esc(modelLabel(m)),m,esc(modelDetail(m)),state.prefs.model===m]));break
+    case 'model':return modelMenu(el)
+    case 'chooseAuto':await prefs({autoModel:true});composer();box.focus();break
+    case 'modelTests':return modelTests.open()
     case 'chooseModel':await prefs({model:id});composer();box.focus();break
     case 'programCheck':
       if(!programmer||busy||sending||draft().text.trim()||draft().docs.length)return

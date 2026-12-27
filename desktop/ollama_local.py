@@ -41,12 +41,13 @@ def _decode(raw):
 
 
 @contextmanager
-def _response(path, body=None, stop=None):
+def _response(path, body=None, stop=None, *, timeout=None):
     """O cancelamento deve interromper também a espera pelo primeiro token."""
     conn = None
     finished = threading.Event()
     try:
-        conn = http.client.HTTPConnection('127.0.0.1', 11434, timeout=3)
+        deadline = time.monotonic() + timeout if timeout is not None else None
+        conn = http.client.HTTPConnection('127.0.0.1', 11434, timeout=timeout or 3)
         conn.connect()
         sock = conn.sock
         if path in ('/api/chat','/api/pull'):
@@ -54,15 +55,16 @@ def _response(path, body=None, stop=None):
 
         def watch():
             while not finished.wait(0.15):
-                if stop.is_set():
+                if ((stop is not None and stop.is_set())
+                        or (deadline is not None and time.monotonic() >= deadline)):
                     try:
                         sock.shutdown(socket.SHUT_RDWR)
                     except OSError:
                         pass
                     return
 
-        if stop is not None:
-            if stop.is_set():
+        if stop is not None or deadline is not None:
+            if stop is not None and stop.is_set():
                 raise ValueError('Pedido interrompido.')
             threading.Thread(target=watch, daemon=True).start()
         if body is None:
@@ -107,7 +109,7 @@ def discover(*, before_pull=None):
             continue
         size = item.get('size')
         capabilities = item.get('capabilities')
-        valid = (_local_name(name) and not _remote(item) and type(size) is int and size > 0
+        valid = (_local_name(name) and not _remote(item) and type(size) is int and 0 < size < 2**53
                  and (not capabilities or isinstance(capabilities,list) and 'completion' in capabilities))
         if before_pull:
             for alias in (name,item.get('name')):
@@ -115,7 +117,10 @@ def discover(*, before_pull=None):
                     if name!=before_pull or not valid:
                         raise ValueError('Já existe um modelo com esse nome. A instalação foi interrompida para o preservar.')
         if valid:
-            result[name] = dict(label=name, detail=f'Ollama local · {size/1e9:.2f} GB'.replace('.', ','))
+            digest = item.get('digest')
+            valid_hash = isinstance(digest, str) and re.fullmatch('[a-fA-F0-9]{64}', digest)
+            result[name] = dict(label=name, detail=f'Ollama local · {size/1e9:.2f} GB'.replace('.', ','),
+                                size=size, digest=digest.lower() if valid_hash else '')
     return result
 
 
@@ -133,6 +138,23 @@ def _context(info):
     if any(type(n) is not int or n < 1024 for n in limits):
         raise ValueError('O modelo não indica um contexto suficiente para a conversa.')
     return min(16384, min(limits, default=4096))
+
+
+def _show(model, stop, *, timeout=None):
+    if not _local_name(model):
+        raise ValueError('Escolhe um modelo local instalado.')
+    with _response('/api/show', {'model': model + ':local'}, stop, timeout=timeout) as res:
+        info = _decode(res.read(_MAX_JSON + 1))
+    caps = info.get('capabilities')
+    if (_remote(info) or not isinstance(caps, list) or 'completion' not in caps
+            or any(not isinstance(c, str) for c in caps)):
+        raise ValueError('O modelo escolhido não suporta conversas locais.')
+    return set(caps), _context(info)
+
+
+def capabilities(model, stop=None):
+    """Consultar o candidato à seleção automática sem carregar os pesos."""
+    return _show(model, stop, timeout=1.5)[0]
 
 
 def _prompt(request, limit, emit):
@@ -306,6 +328,46 @@ def _consume(res, emit, stop, tools=()):
             return
 
 
+def _allocation(model, stop):
+    """Memória indicada pelo Ollama enquanto o modelo gera, se estiver disponível."""
+    try:
+        with _response('/api/ps', stop=stop, timeout=1.5) as res:
+            rows = _decode(res.read(_MAX_JSON + 1)).get('models')
+        if isinstance(rows, list):
+            for row in rows:
+                if not isinstance(row, dict) or _remote(row):
+                    continue
+                size = row.get('size')
+                if ((row.get('model') or row.get('name')) in (model, model + ':local')
+                        and type(size) is int and 0 < size < 2**53):
+                    return size
+    except ValueError:
+        pass
+    return None
+
+
+def benchmark(model, messages, tokens, stop):
+    """Pedido de duração limitada, sem ferramentas, histórico ou anexos."""
+    caps, limit = _show(model, stop)
+    sample = {}
+
+    def capture(event):
+        if event['type'] == 'delta' and 'first' not in sample and event['text'].strip():
+            sample['first'] = time.monotonic()
+            sample['memory'] = _allocation(model, stop)
+        if event['type'] == 'done':
+            sample.update(tokens=event['tokens'], tps=event['tps'])
+
+    payload = dict(model=model + ':local', messages=messages, stream=True, keep_alive=0,
+                   truncate=False, shift=False, options=dict(num_ctx=limit, num_predict=tokens, temperature=0))
+    if 'thinking' in caps:
+        payload['think'] = False
+    if not stop.is_set():
+        with _response('/api/chat', payload, stop) as res:
+            _consume(res, capture, stop)
+    return sample
+
+
 def stream(model, request, emit, stop):
     """Executar numa thread. Parar não emite done, o serviço conclui a interrupção."""
     if stop.is_set():
@@ -319,13 +381,9 @@ def stream(model, request, emit, stop):
     # Nunca repetir sem :local se um servidor antigo não reconhecer a sintaxe.
     local = model + ':local'
     try:
-        with _response('/api/show', {'model': local}, stop) as res:
-            info = _decode(res.read(_MAX_JSON + 1))
+        capabilities, limit = _show(model, stop)
         if stop.is_set():
             return
-        capabilities = info.get('capabilities')
-        if _remote(info) or not isinstance(capabilities, list) or 'completion' not in capabilities:
-            raise ValueError('O modelo escolhido não suporta conversas locais.')
         tools = []
         if request.get('agent'):
             if 'tools' not in capabilities:
@@ -333,7 +391,6 @@ def stream(model, request, emit, stop):
             tools = engine.TOOLS
             if request.get('programmer'):
                 tools = engine.devtools_local.READ_TOOLS if request.get('readOnly') else engine.devtools_local.TOOLS
-        limit = _context(info)
         rows, count = _prompt(request, limit, emit)
         if request.get('pictures'):
             if 'vision' in capabilities:

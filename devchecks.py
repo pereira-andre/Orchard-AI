@@ -84,7 +84,8 @@ suite = unittest.defaultTestLoader.loadTestsFromNames([
     'test_engine', 'test_files', 'test_recycle', 'test_websearch',
     'test_continuous', 'test_sdd', 'test_art_engine', 'test_formats', 'test_generation',
     'test_library', 'test_media', 'test_automation.TestN8n.test_destinations',
-    'test_monitor', 'test_routines', 'test_vault', 'test_bookshelf', 'test_citations'
+    'test_monitor', 'test_routines', 'test_vault', 'test_bookshelf', 'test_citations',
+    'test_model_choice', 'test_model_service', 'test_benchmark_local'
 ] + sys.argv[1:])
 result = unittest.TextTestRunner().run(suite)
 sys.exit(0 if result.wasSuccessful() and result.testsRun > len(result.skipped) else 1)
@@ -124,7 +125,8 @@ def _extra_tests(changed):
     # Já incluídos acima ou dependentes de rede, MLX ou outra sandbox.
     known = {"engine", "files", "recycle", "websearch", "continuous", "automation",
               "service", "actions", "shelltool", "versions", "devchecks", "programmer", "sdd",
-              "art_engine", "formats", "generation", "library", "media", "monitor", "routines", "vault", "bookshelf", "citations"}
+              "art_engine", "formats", "generation", "library", "media", "monitor", "routines", "vault", "bookshelf", "citations",
+              "model_choice", "model_service", "benchmark_local"}
     for path in sorted(paths):
         test = Path(path)
         if (test.parent in (Path("."), Path("tests")) and test.suffix == ".py"

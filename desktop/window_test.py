@@ -23,6 +23,8 @@ class Ollama(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path=='/api/version':
             return self.reply(version='0.40.26')
+        if self.path=='/api/ps':
+            return self.reply(models=[dict(model=name,size=3*1024**3) for name in self.server.pulled])
         assert self.path=='/api/tags'
         self.reply(models=[dict(name=name,size=MODELS[name]) for name in self.server.pulled])
 
@@ -38,6 +40,20 @@ class Ollama(BaseHTTPRequestHandler):
             self.reply(capabilities=['completion','tools','vision'],model_info={'qwen.context_length':16384})
             return
         assert self.path=='/api/chat'
+        if request['options']['num_predict']==48:
+            assert request['keep_alive']==0 and 'tools' not in request
+            assert len(request['messages'])==1 and request['messages'][0]['role']=='user'
+            self.server.benchmarks+=1
+            if self.server.benchmarks==2:
+                # A janela deve conseguir interromper um teste antes da primeira resposta.
+                self.server.loading.touch()
+                self.connection.settimeout(10)
+                try:
+                    self.connection.recv(1)
+                except (ConnectionError,TimeoutError):
+                    pass
+                return
+            return self.reply(message=dict(content='1, 2, 3'),done=True,eval_duration=250_000_000,eval_count=6)
         assert 'setembro de 2029' in request['messages'][-1]['content']
         self.reply(message=dict(content='A garantia da chaleira termina em setembro de 2029 [D1].'),done=True)
 
@@ -45,9 +61,11 @@ class Ollama(BaseHTTPRequestHandler):
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',11434),Ollama) as server:
         server.pulled=[]
+        server.benchmarks=0
         worker=threading.Thread(target=server.serve_forever,daemon=True)
         worker.start()
         folder=Path(tmp).resolve()
+        server.loading=folder / 'test-loading'
         env=dict(os.environ,XDG_DATA_HOME=str(folder),XDG_CONFIG_HOME=str(folder),LOCALAPPDATA=str(folder),
                  APPDATA=str(folder),ORCHARD_PYTHON=sys.executable)
         try:

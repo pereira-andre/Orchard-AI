@@ -1,4 +1,4 @@
-# Orchard AI 2.4.0 para Windows e Linux
+# Orchard AI 2.5.0 para Windows e Linux
 
 O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, ditar e trabalhar com ficheiros sem abrir um navegador. Quando escolhes uma ligação externa, o Orchard pede ao sistema que a abra no navegador habitual.
 
@@ -31,6 +31,14 @@ As sugestões comparam os tamanhos da [família Qwen3.5](https://ollama.com/libr
 ### Componentes opcionais
 
 No Windows, o assistente usa o WinGet para instalar o Tesseract quando o Instalador de Aplicações estiver disponível. No Linux, procura um gestor suportado (APT, DNF ou pacman) e autorização gráfica via polkit para o Tesseract, espeak-ng e bubblewrap. O sistema pode pedir privilégios de administrador. O Orchard não recebe a palavra-passe. Se o gestor não estiver disponível, segue as instruções manuais abaixo. Docker, imagens de contentor e o gerador de imagens com os respetivos pesos continuam a ser instalações à parte.
+
+## Escolha automática e desempenho
+
+Abre o menu do modelo e escolhe **Automático**. Esta opção está disponível com os identificadores locais `qwen3.5:0.8b`, `qwen3.5:2b`, `qwen3.5:4b`, `qwen3.5:9b` ou `qwen3.5:27b`. Para cada pedido o Orchard verifica a memória e as capacidades indicadas pelo Ollama, incluindo visão, ferramentas e raciocínio quando necessários. Favorece rapidez em pedidos curtos e capacidade em código e análise. Podes abrir o motivo por baixo da resposta. Escolhe um nome no menu para retomar o controlo manual ou usar outras variantes.
+
+Em **Desempenho e recursos**, consulta a RAM estimada e o espaço livre no volume de dados. Seleciona até oito modelos e clica em **Testar seleção**. O Orchard envia ao Ollama local uma pergunta fixa por modelo, em sequência, com até 48 tokens de resposta. O teste dispensa o histórico, os anexos e as ferramentas. Se cancelares, os resultados completos mantêm-se.
+
+O tempo até ao primeiro texto inclui o carregamento. A velocidade de geração é medida em tokens por segundo. A memória indica a alocação comunicada pelo Ollama quando disponível. O Orchard pede a libertação do modelo após cada resposta. Os resultados ficam na base local e permitem estimar a rapidez de respostas curtas. **Limpar resultados** remove as medições e mantém os modelos. Se alterares os modelos fora do Orchard, usa **Atualizar lista** antes de testar.
 
 ## Conversar e consultar fontes
 
