@@ -1,0 +1,22 @@
+.care .careNav,.care .careActions,.care .bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.care .careNav{padding:4px;margin-bottom:17px;border-radius:12px;background:var(--side)}
+.careNav button{flex:1;padding:8px 10px;justify-content:center;color:var(--sub);font-size:13px;font-weight:510}
+.careNav [aria-pressed=true]{background:var(--bg);color:var(--focus);box-shadow:0 1px 3px #14271e19}
+.careBox{background:var(--side);border:1px solid var(--line);border-radius:13px;padding:14px 15px;margin-bottom:9px}
+.careActions{margin:11px 0 2px}
+.care .careLine{padding:13px 0;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line)}
+.careLine>div:first-child{min-width:0;flex:1}
+.careLine .careActions{margin:0;justify-content:flex-end}
+.care small,.care code{display:block;color:var(--sub);font-size:12.5px;line-height:1.55;overflow-wrap:anywhere;margin-top:3px}
+.care code{font-size:12px;margin:9px 0 14px;cursor:text;user-select:text;-webkit-user-select:text}
+.care strong{font-weight:550;overflow-wrap:anywhere}
+.care details{margin:13px 0}
+.care summary{color:var(--focus);cursor:pointer;font-size:13px}
+.care .careCaption{font-weight:500;font-size:12.5px;color:var(--sub);margin-top:19px}
+.careBadge,.careStatus{background:var(--tint);color:var(--focus);border-radius:9px;padding:5px 10px;font-size:12px;font-weight:550}
+.care .careStatus{padding:10px 12px;display:flex;align-items:center;gap:9px;font-size:13px;margin:10px 0;overflow-wrap:anywhere}
+.care .careMissing{background:var(--side);color:var(--sub)}
+.care .red{color:var(--red)}
+.care .careLine .secondary{font-size:13px;padding:7px 10px}
+.care .bar{justify-content:flex-end}
+@media(max-width:550px){.care .careLine{align-items:flex-start;flex-wrap:wrap}.care .careLine .careActions{justify-content:flex-start}.care .careLine>div:first-child{flex-basis:100%}}

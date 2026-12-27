@@ -1,15 +1,17 @@
-# Orchard AI 2.6.0 para Windows e Linux
+# Orchard AI 3.0.0 para Windows e Linux
 
 O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, ditar e trabalhar com ficheiros sem abrir um navegador. Quando escolhes uma ligação externa, o Orchard pede ao sistema que a abra no navegador habitual.
 
 ## Abrir e atualizar
 
-Descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executável precisa dos recursos e bibliotecas que o acompanham. O pacote inclui a janela Electron e o serviço Python. Para usar a aplicação distribuída, não precisas de instalar Python ou Node.js.
+Na [versão 3.0.0 do GitHub privado](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.0.0), descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executável precisa dos recursos e bibliotecas que o acompanham. O pacote inclui a janela Electron e o serviço Python. Para usar a aplicação distribuída, não precisas de instalar Python ou Node.js.
 
-- **Windows x64** — extrai o ZIP e abre `OrchardAI.exe`.
-- **Linux x64** — extrai o arquivo `.tar.gz` e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
+- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.0/Orchard-AI-3.0.0-Windows-x64.zip) e abre `OrchardAI.exe`.
+- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.0/Orchard-AI-3.0.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
 
 Antes de atualizar, sai do Orchard com **Ctrl+Q** e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
+
+A partir da 3.0.0, também podes procurar versões em [Ferramentas → Manutenção → Atualizações](../Guia-Manutencao.md#atualizar-pelo-github). É necessário acesso ao repositório privado. A app verifica a transferência antes de preparar a nova pasta portátil. Sai da aplicação anterior antes de abrir o novo executável.
 
 ## Configuração inicial
 
@@ -48,6 +50,17 @@ O tempo até ao primeiro texto inclui o carregamento. A velocidade de geração 
 
 O raciocínio, a visão e a utilização de ferramentas dependem das capacidades do modelo. Os modelos MLX do Mac não são incluídos nos pacotes para PC. Podes guardar uma conversa como Markdown ou PDF.
 
+## Ferramentas
+
+Abre **Ferramentas** na barra lateral ou em **+** junto à mensagem. Escolhe primeiro o projeto com que queres trabalhar.
+
+- [Área de trabalho e automatizações](../Guia-Ferramentas.md) — numa conversa normal, abre uma resposta na área de trabalho, edita o texto e guarda um documento na pasta associada. Se ainda não associaste uma pasta, escolhe o destino na janela do sistema. Em **Automatizações → Nova regra**, podes agendar a procura de duplicados ou uma pesquisa na Internet. Revê o destino e a frequência dos pedidos antes de autorizar.
+- [Conversas e equipa](../Guia-Conversas.md) — cria ramos, marca respostas favoritas ou pede uma análise em quatro etapas ao modelo local. **Retomar sessão** permite guardar os rascunhos de texto e a posição de leitura se o ativares. Para conversar sem guardar o texto no histórico, escolhe **Conversa temporária**.
+- [Voz e atalhos](../Guia-Acessos.md) — ativa **Atalho global** para usar **Ctrl + Shift + Espaço** durante a sessão, se o ambiente gráfico o permitir. Também podes recortar uma captura de ecrã, transcrever uma gravação local ou autorizar a conversa por voz.
+- [Atividade e permissões](../Guia-Ferramentas.md) — consulta ações do projeto e desfaz operações de ficheiros compatíveis. O [Guardian](../Guia-Conversas.md#guardian) permite observar alterações no computador durante a sessão. A cobertura depende das permissões do sistema.
+- [Orchard Remote](../Guia-Ferramentas.md) — autoriza um telemóvel numa rede privada, escolhe as permissões e mantém o Orchard em execução. A sessão HTTPS dá acesso apenas ao projeto escolhido e termina ao bloquear o cofre, sair ou atingir oito horas.
+- [Manutenção](../Guia-Manutencao.md) — cria uma cópia encriptada da base, migra o histórico entre Mac, Windows e Linux, verifica o espaço ocupado e consulta o diagnóstico local.
+
 ## Documentos, fotografias e voz
 
 - Cada documento pode ter até 20 MiB e 600 000 caracteres. O Orchard lê texto, código, CSV, RTF, DOCX, XLSX, PPTX, OpenDocument, EPUB, EML, IPYNB e PDF sem encriptação e com cópia permitida. Um PDF pode ter até 600 páginas, com OCR até 32 páginas digitalizadas.
@@ -82,7 +95,7 @@ python -c "print('FROM python:3.12-slim\nCOPY requirements-build.txt /tmp/\nRUN 
 
 A pasta de dados é `%LOCALAPPDATA%\Orchard AI` no Windows e `$XDG_DATA_HOME/orchard-ai` ou `~/.local/share/orchard-ai` no Linux. Não há sincronização automática entre computadores.
 
-**Antes de ativar o cofre ou migrar o histórico**, fecha a aplicação e guarda uma cópia privada da pasta de dados. Por predefinição a base `Orchard.sqlite` fica sem encriptação adicional. Em **Definições → Privacidade → Cofre local**, podes protegê-la com uma palavra-passe de pelo menos 12 caracteres. A ativação admite bases até 128 MiB. Guarda a palavra-passe num local seguro. O Orchard não a recupera. Exportações, projetos, modelos e cópias de segurança ficam fora do cofre, incluindo as cópias feitas antes da ativação.
+**Antes de ativar o cofre ou migrar o histórico**, fecha a aplicação e guarda uma cópia privada da pasta de dados. Por predefinição a base `Orchard.sqlite` fica sem encriptação adicional. Em **Definições → Privacidade → Cofre local**, podes protegê-la com uma palavra-passe de pelo menos 12 caracteres. A ativação admite bases até 128 MiB. Guarda a palavra-passe num local seguro. O Orchard não a recupera. Os ficheiros exportados, as pastas dos projetos, os modelos e as cópias manuais da pasta de dados ficam fora do cofre. Os ficheiros de cópia criados em **Manutenção → Cópias** têm encriptação própria. Ao migrar, transfere também os documentos originais em separado. O restauro substitui o histórico do destino e deixa os agentes em pausa. Volta a associar as pastas dos projetos e revê os acessos.
 
 Em **Agentes**, escolhe **Descrever tarefa** ou um formulário. Se já tiveres agentes, começa por **Novo agente**. Revê o projeto, os destinos e os horários antes de autorizar. Podes criar lembretes, vigiar sites HTTPS públicos e ficheiros de texto ou resumir a atividade dos agentes de um projeto. Consulta o [guia de tarefas](../Começar.md#agentes-e-agendamentos) para configurar preços em euros, excertos opcionais e lembretes adicionais. Se voltares à 2.5.0, pausa primeiro os agentes. Essa versão trata estas regras avançadas e os resumos como lembretes locais.
 
@@ -95,7 +108,7 @@ Em **Agentes → Segundo plano e notificações** tens duas opções independent
 
 Mantém o computador acordado e o cofre desbloqueado. Ao retomar, cada tarefa vencida corre uma única vez. Consulta **Agentes → Por ler** mesmo que não recebas uma notificação.
 
-As pesquisas na Internet e as verificações de sites fazem pedidos externos. Se configurares o n8n local em `127.0.0.1:5678`, cada envio manual exige confirmação. O destino posterior dos dados depende do fluxo configurado.
+As pesquisas na Internet, as verificações de sites e a procura de atualizações fazem pedidos externos. Uma regra autorizada de pesquisa pode repetir a consulta segundo o horário escolhido. Para a interromper, abre **Ferramentas → Automatizações** e escolhe **Parar** na regra. Se configurares o n8n local em `127.0.0.1:5678`, cada envio manual exige confirmação. O destino posterior dos dados depende do fluxo configurado.
 
 Retirar um livro da biblioteca mantém os excertos já guardados nas conversas. Apagar uma conversa também remove as imagens dessa conversa da galeria. Guarda primeiro os PNG que queres conservar.
 

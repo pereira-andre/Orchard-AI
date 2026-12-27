@@ -20,6 +20,8 @@ function vaultSettings(){
 }
 
 function showLock(v){
+  smartReset()
+  if(typeof hubReset==='function')hubReset()
   modelTests.reset()
   ++gener
   if(modal.open)modal.close()
@@ -50,7 +52,9 @@ async function enterOrchard(initial){
   $('#vaultScreen').hidden=true
   document.body.classList.remove('vaultLocked')
   applyTheme()
+  await smartEnter()
   render(true);box.focus()
+  smartRestorePosition()
   await rpc('healthy')
   if(!state.models.length)showToast('Não encontrei os modelos locais. Verifica a pasta dos modelos Qwen.')
 }
@@ -71,7 +75,7 @@ function askVault(op){
     vaultEnable:'Protege conversas, anexos guardados, imagens, definições e agentes. Fecha outras versões do Orchard e guarda uma cópia segura antes de continuar. Os originais, as cópias anteriores e as exportações ficam fora do cofre.',
     vaultChange:'A nova palavra-passe protege a base de dados atual. Cópias anteriores continuam a usar a proteção que tinham.',
     vaultDisable:'O Orchard voltará a guardar a base de dados local sem encriptação adicional. Na próxima abertura não será pedida a palavra-passe.',
-    vaultLock:'Os agentes ficam suspensos até voltares a abrir o cofre.'+(hasDraft?' Tens rascunhos por enviar. Ao bloquear, o texto e os anexos desses rascunhos serão descartados.':'')
+    vaultLock:'Os agentes ficam suspensos até voltares a abrir o cofre.'+(hasDraft?(state.prefs.saveDrafts?' Os rascunhos de texto guardados ficam no cofre. Os anexos pendentes e os pedidos de ferramentas serão descartados.':' Tens rascunhos por enviar. Ao bloquear, o texto e os anexos desses rascunhos serão descartados.'):'')
   }
   const old=op==='vaultChange'||op==='vaultDisable'
   dialog(title,`<p>${info[op]}</p>
@@ -114,6 +118,7 @@ async function vaultAction(a,el){
   if(!Object.hasOwn(vaultForms,op))return
   const newPassword=$('#vaultNew')?.value,password=$('#vaultCurrent')?.value
   if(newPassword!==$('#vaultRepeat')?.value)throw Error('As palavras-passe não coincidem.')
+  if(op==='vaultLock')await smartFlush()
   if(op==='vaultLock'&&pending.size)throw Error('Há operações em curso. Aguarda um momento.')
   vaultBusy=true
   for(const b of $$('#modal button, #modal input'))b.disabled=true

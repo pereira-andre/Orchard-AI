@@ -2,6 +2,7 @@
 from importlib.metadata import distribution
 from pathlib import Path
 import hashlib
+import os
 import platform
 import urllib.request
 from render import render, VERSION
@@ -55,7 +56,7 @@ def licenses(target):
     target.mkdir(exist_ok=True)
     shutil.copyfile(ROOT / 'ui/markdown-it-LICENSE.txt', target / 'markdown-it.txt')
     for package in ('pypdf', 'certifi', 'PyInstaller','pillow','pillow-heif','pypdfium2','striprtf',
-                    'PyNaCl','cffi','pycparser', *(['Send2Trash','zstandard'] if sys.platform=='linux' else [])):
+                    'PyNaCl','cryptography','cffi','pycparser', *(['Send2Trash','zstandard'] if sys.platform=='linux' else [])):
         dist = distribution(package)
         folder = target / f'{package}-{dist.version}'
         folder.mkdir(exist_ok=True)
@@ -138,6 +139,8 @@ def main():
         '--hidden-import','_pillow_heif','--hidden-import','_cffi_backend',
         '--hidden-import', 'certifi', '--collect-data', 'certifi',
     ]
+    for file in ('phone.html','phone.css','phone.js'):
+        args.extend(['--add-data',str(ROOT/'ui'/file)+os.pathsep+'ui'])
     for module in ('mlx', 'mlx_lm', 'numpy', 'AppKit', 'Foundation', 'objc'):
         args.extend(['--exclude-module', module])
     if windows:

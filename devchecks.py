@@ -86,7 +86,8 @@ suite = unittest.defaultTestLoader.loadTestsFromNames([
     'test_library', 'test_media', 'test_automation.TestN8n.test_destinations',
     'test_monitor', 'test_routines', 'test_routine_details', 'test_routine_draft',
     'test_vault', 'test_bookshelf', 'test_citations',
-    'test_model_choice', 'test_model_service', 'test_benchmark_local'
+    'test_model_choice', 'test_model_service', 'test_benchmark_local',
+    'test_smart', 'test_guardian', 'test_continuity', 'test_flows', 'test_workbench'
 ] + sys.argv[1:])
 result = unittest.TextTestRunner().run(suite)
 sys.exit(0 if result.wasSuccessful() and result.testsRun > len(result.skipped) else 1)
@@ -124,11 +125,13 @@ def _extra_tests(changed):
         for case in ("test_paths_and_cancel", "test_orchard_commands", "test_output_limits"):
             yield "test_devchecks.DevChecks." + case
     # Já incluídos acima ou dependentes de rede, MLX ou outra sandbox.
+    # O ensaio HTTPS de loopback corre na validação nativa fora da sandbox sem rede.
     known = {"engine", "files", "recycle", "websearch", "continuous", "automation",
               "service", "actions", "shelltool", "versions", "devchecks", "programmer", "sdd",
               "art_engine", "formats", "generation", "library", "media", "monitor", "routines", "routine_details", "routine_draft",
               "vault", "bookshelf", "citations",
-              "model_choice", "model_service", "benchmark_local"}
+              "model_choice", "model_service", "benchmark_local",
+              "smart", "guardian", "continuity", "flows", "workbench", "phone"}
     for path in sorted(paths):
         test = Path(path)
         if (test.parent in (Path("."), Path("tests")) and test.suffix == ".py"

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Orchard AI</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="access.css">
+  <script defer src="accessQuick.js"></script>
+</head>
+<body class="accessQuick">
+  <div class="accessBrand"><img src="mark.svg" alt="">Acesso rápido<span class="fill"></span><small>Rever antes de enviar</small></div>
+  <textarea id="quickText" autofocus aria-label="Texto para o Orchard" placeholder="Escreve uma pergunta ou cola a seleção de outra aplicação…" maxlength="11500" rows="4" spellcheck="false"></textarea>
+  <div class="accessRow">
+    <select id="quickChoice" aria-label="Ação">
+      <option value="plain">Perguntar</option>
+      <option value="explain">Explicar</option>
+      <option value="fix">Corrigir</option>
+      <option value="translate">Traduzir para português</option>
+      <option value="english">Traduzir para inglês</option>
+      <option value="digest">Resumir</option>
+    </select>
+    <div class="fill"></div>
+    <button id="quickCancel" class="secondary">Cancelar</button>
+    <button id="quickCompose" class="primary" disabled>Preparar no Orchard</button>
+  </div>
+</body>
+</html>

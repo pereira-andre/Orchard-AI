@@ -1,10 +1,33 @@
 'use strict'
 const { contextBridge, ipcRenderer } = require('electron')
 
+if(location.pathname.endsWith('/accessQuick.html')){
+  contextBridge.exposeInMainWorld('orchardQuick',{post(data){
+    if(data?.action==='cancel'||data?.action==='compose')ipcRenderer.send('orchard:quick',data)
+  }})
+}else{
 // O modelo e o conteúdo dos documentos nunca produzem eventos de aprovação.
 let approved = false, setup = false, notifications = false, background = false
+let accessGesture = ''
+let careGesture = ''
+const careKeys={
+  folder:'Folder',backup:'Backup',saveSchedule:'Schedule',delete:'Remove',
+  inspect:'Preview',restore:'Restore',saveUpdates:'Updates',check:'Check',
+  download:'Download',confirmInstall:'Install',confirmCompact:'Compact',
+  confirmPrune:'Prune',confirmRepair:'Repair',confirmDeps:'Dependencies'
+}
 window.addEventListener('click', event => {
   if (!event.isTrusted) return
+  const care=event.target.closest('button[data-care]')?.dataset.care
+  if(care&&Object.hasOwn(careKeys,care)){
+    careGesture='continuity'+careKeys[care]
+    setTimeout(()=>{careGesture=''},0)
+  }
+  const action=event.target.closest('button[data-access]')?.dataset.access
+  if(action){
+    accessGesture=action
+    setTimeout(()=>{accessGesture=''},0)
+  }
   if(event.target.closest('button[data-a=routineNotifications]')){
     notifications=true
     setTimeout(()=>{notifications=false},0)
@@ -23,6 +46,14 @@ window.addEventListener('click', event => {
 }, true)
 contextBridge.exposeInMainWorld('orchard', {
   post(data) {
+    if(data.action?.startsWith('continuity')&&data.action!=='continuityInfo'){
+      if(careGesture!==data.action)throw Error('Confirma a ação no painel Manutenção.')
+      careGesture=''
+    }
+    if(['accessShortcut','accessQuick','accessCapture'].includes(data.action)){
+      if(accessGesture!==data.action)throw Error('Confirma a ação no painel Acesso rápido.')
+      accessGesture=''
+    }
     if(data.action==='notificationPermission'){
       if(!notifications)throw Error('Ativa as notificações na janela dos agentes.')
       notifications=false
@@ -45,3 +76,4 @@ contextBridge.exposeInMainWorld('orchard', {
     ipcRenderer.on('orchard:reply', (_, data) => handler(data))
   }
 })
+}

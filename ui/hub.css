@@ -1,0 +1,44 @@
+.hubGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.hubCard{width:100%;border:1px solid var(--line);border-radius:13px;font-size:14px;min-height:77px;gap:12px;padding:14px;font-weight:570;white-space:normal;overflow-wrap:anywhere}
+.hubCard svg,.hubLink{color:var(--focus)}
+.hubCard small{font-weight:400;line-height:1.45}
+.hubCard span{flex:1}
+.hubCard:hover{background:var(--tint)!important;border-color:transparent}
+.hubRow,.workTabs,.workFile,.workEdge{display:flex;gap:9px;align-items:center;justify-content:space-between}
+.hubRow{padding:12px 0 6px;overflow-wrap:anywhere}
+.hubRow strong,.hubRow>small{display:flex;align-items:center;gap:6px}
+.hubLink{padding:6px 9px;font-weight:540;font-size:13px}
+.hubCheck{display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-weight:440}
+.hubCheck input{width:auto;margin:2px 0 0}
+.hubEmpty{text-align:center;background:var(--side);border-radius:14px;padding:24px 12px;color:var(--sub)}
+.hubEmpty b{display:block;color:var(--txt);margin-top:7px}
+.hub .bar{flex-wrap:wrap}
+.hubRule{border-bottom:1px solid var(--line);padding:10px 0}
+.hubRule details{padding:6px 0}
+.hubRule summary{overflow-wrap:anywhere;cursor:pointer}
+.hubCode{font-size:30px;font-weight:600;letter-spacing:3px;user-select:text;-webkit-user-select:text;font-variant-numeric:tabular-nums;color:var(--focus)}
+#hubHits button{margin-top:10px}
+#hubBadge{background:var(--btn);border-radius:9px;width:7px;height:7px;margin-left:auto}
+#workPane{display:flex;flex-direction:column;gap:10px;overflow:hidden;padding:18px 20px;width:min(43%,640px);flex:none;border-left:1px solid var(--line);background:var(--bg);z-index:3}
+#workPane .hubRow{padding:0}
+#workPane input,#workPane select,#workText,#workPreview{border:1px solid var(--rim);border-radius:10px;padding:9px 11px;background:var(--bg);min-width:0}
+#workPane input{flex:1}
+#workText,#workPreview{flex:1;overflow:auto;line-height:1.65;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;min-height:0}
+#workPreview :is(img,svg){max-width:100%;height:auto}
+#workPreview pre{white-space:pre-wrap;max-height:none;font-size:13px}
+#workPreview table{border-collapse:collapse;font-size:13px}
+#workPreview td,#workPreview th{border:1px solid var(--line);padding:7px;min-width:85px}
+.workTabs{justify-content:flex-start;flex-wrap:wrap;gap:2px}
+.workTabs [aria-pressed=true],.workEdge span{background:var(--tint)}
+.workEdge{margin:8px 0}
+.workEdge span{flex:1;text-align:center;padding:10px;border-radius:10px}
+.workSlide{padding:20px;aspect-ratio:16/9;border:1px solid var(--line);border-radius:10px;margin-bottom:12px}
+.workSlide h1,.workSlide h2{color:var(--focus);margin-top:0;font-size:1.35em}
+.hasWork main .shortcut{display:none!important}
+@media(max-width:1110px){#workPane{position:fixed;inset:0 0 0 auto;width:min(535px,95vw);box-shadow:var(--shadow);padding-top:45px}}
+@media(max-width:640px){.hubGrid{grid-template-columns:1fr}.hubCard{min-height:64px}.hub .line{flex-wrap:wrap}}
+
+.hasWork #starters{flex-wrap:wrap;max-width:100%;row-gap:6px;white-space:normal}
+.hasWork #workPreview h1{font:650 23px/1.25 -apple-system,BlinkMacSystemFont,Arial,sans-serif;letter-spacing:-.7px;text-align:left;color:var(--focus);margin:.3em 0}
+#workPane button.icon{margin-left:auto}
+@media(min-width:1111px) and (max-width:1310px){.hasWork #starters{display:none}.hasWork #tools{gap:4px}.hasWork #main header{padding:0 12px}.hasWork #chatTitle{display:none}}

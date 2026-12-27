@@ -27,8 +27,9 @@ ALLOWED = frozenset("""
     attach shelfImport shelfList shelfRead shelfSearch shelfToggle shelfDelete automate
     routineList routinePreview routineApprove routineDiscard routinePause routinePauseAll
     routineRead routineReadAll routineRun routineDelete routineResume
-    routineDraft routineWindow
-""".split())
+    routineDraft routineWindow smartList smartSavePrompt smartRemovePrompt smartStar smartBranch
+    smartSaveSession smartResume smartForget smartPrivate
+""".split()) | service.continuity.ACTIONS | service.guardian.ACTIONS | service.orchard_hub.ACTIONS | service.orchard_remote.ACTIONS | service.orchard_flows.ACTIONS
 
 
 class Models:
@@ -197,7 +198,7 @@ class Desktop(service.Orchard):
                 return self._setup_event(d)
             op = d['action']
             require(op in ALLOWED, 'Esta função não está disponível na edição para PC.')
-            if self.db is None or op.startswith('vault'):
+            if self.db is None or op.startswith('vault') or op=='continuityRestore':
                 super().handle(d)
                 if self.db is None:
                     self.setup.info = self.setup.plan = None
@@ -209,7 +210,7 @@ class Desktop(service.Orchard):
                 self.setup.plan = None
                 if self.setup_job:
                     self.setup.cancel.set()
-            if op in ('refreshModels','send','createImage','benchmark'):
+            if op in ('refreshModels','send','smartPrivate','createImage','benchmark'):
                 require(not self.setup_job,'Aguarda o fim da configuração.')
             if op == 'healthy':
                 service.emit(id=d['id'], result=True)

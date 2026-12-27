@@ -1,0 +1,33 @@
+body.accessQuick{display:flex;flex-direction:column;gap:14px;padding:18px 22px 19px}
+.accessQuick #quickText,.accessQuick #quickChoice{border:1px solid var(--rim);border-radius:11px;background:var(--side);padding:11px 13px;font:inherit;width:100%;min-height:0}
+.accessQuick #quickText{flex:1;background:var(--bg);line-height:1.55}
+.accessQuick #quickChoice{width:auto;max-width:44%;border-radius:8px;padding:7px 8px}
+.accessQuick #quickText:focus,.accessQuick #quickChoice:focus{border-color:var(--focus)}
+.accessQuick button{padding:8px 12px;border:1px solid var(--rim)}
+.accessQuick button.primary{background:var(--btn);border-color:transparent;color:white}
+.accessQuick button.primary:not(:disabled):hover{background:var(--deep)}
+.accessQuick .accessBrand,.accessRow,.accessSwitch{display:flex;align-items:center;gap:9px}
+.accessBrand{font-weight:600;font-size:15px;letter-spacing:-.25px}
+.accessBrand img{width:24px;height:24px}
+.accessBrand small{font-weight:400;color:var(--sub);letter-spacing:0}
+.accessGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0}
+#modal .accessGrid button,#modal .accessSwitch{display:flex;align-items:flex-start;gap:12px;white-space:normal;border:1px solid var(--line);border-radius:12px;padding:14px 15px}
+.accessGrid svg,.accessSwitch svg{color:var(--focus);margin-top:2px}
+.accessGrid button>span,.accessSwitch>span{display:flex;gap:4px;flex-direction:column;flex:1}
+.accessGrid small,.accessSwitch small{font-weight:400;line-height:1.45}
+.accessSwitch{background:var(--side);margin-top:10px}
+#modal .accessSwitch button{align-self:center}
+#modal .accessGrid strong,#modal .accessSwitch strong{font-weight:550}
+#modal small.accessHelp{display:block;color:var(--sub);padding:8px 2px 0}
+#modal .accessSubtitle{font-size:13px;font-weight:550;color:var(--sub);margin:18px 0 5px}
+#modal .accessOptions{display:flex;gap:6px;flex-wrap:wrap}
+#modal .accessOptions button{font-size:13px;padding:7px 10px}
+#modal .accessScreen{display:block;position:relative;max-height:54vh;max-width:100%;cursor:crosshair;touch-action:none;border-radius:8px;background:var(--side)}
+#modal .accessWords{line-height:1.55;font-size:14px}
+#accessLive{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:97;display:flex;align-items:center;gap:11px;max-width:calc(100% - 32px);padding:8px 9px 8px 14px;background:var(--bg);border:1px solid var(--rim);border-radius:14px;box-shadow:0 6px 26px #0002}
+#accessLive svg{color:var(--focus)}
+#accessLive button{padding:6px 10px;font-weight:500;border:1px solid var(--line)}
+#accessLive button:last-child{background:var(--tint);color:var(--focus);border-color:transparent}
+#accessLive [role=status]{min-width:132px}
+.vaultLocked #accessLive{display:none}
+@media(max-width:540px){.accessGrid{grid-template-columns:1fr}}

@@ -1,5 +1,7 @@
 import AppKit
 import AVFoundation
+import Carbon
+import EventKit
 import CoreText
 import Foundation
 import ImageIO
@@ -192,6 +194,7 @@ private final class Recording: @unchecked Sendable {
     private let capture = AVAudioEngine()
     private let lock = NSLock()
     private var samples = [Float]()
+    private var measured = 0
     private var rate: Double = 0
 
     func start() throws {
@@ -220,6 +223,15 @@ private final class Recording: @unchecked Sendable {
         capture.inputNode.removeTap(onBus: 0)
     }
 
+    func level() -> Double {
+        lock.withLock {
+            let fresh = samples[measured...]
+            measured = samples.count
+            guard !fresh.isEmpty else { return 0 }
+            return sqrt(fresh.reduce(0.0) { $0 + Double($1 * $1) } / Double(fresh.count))
+        }
+    }
+
     func transcript() async throws -> String {
         let pcm = lock.withLock { samples }
         guard pcm.count > Int(rate / 10),
@@ -239,6 +251,13 @@ private final class Recording: @unchecked Sendable {
             input.next(requested, status)
         }
         guard result != .error, destination.frameLength > 0 else { return "" }
+        return try await Self.words(AsyncStream<AnalyzerInput> { values in
+            values.yield(AnalyzerInput(buffer: destination))
+            values.finish()
+        })
+    }
+
+    private static func words(_ stream: AsyncStream<AnalyzerInput>) async throws -> String {
         let transcriber = SpeechTranscriber(locale: Locale(identifier: "pt_PT"), preset: .transcription)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         let output = Task {
@@ -249,10 +268,6 @@ private final class Recording: @unchecked Sendable {
             return text.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         do {
-            let stream = AsyncStream<AnalyzerInput> { values in
-                values.yield(AnalyzerInput(buffer: destination))
-                values.finish()
-            }
             _ = try await analyzer.analyzeSequence(stream)
             try await analyzer.finalizeAndFinishThroughEndOfInput()
             return try await output.value
@@ -294,6 +309,15 @@ private final class Recording: @unchecked Sendable {
     private var reading: AVSpeechUtterance?
     private var recording: Recording?
     private var microphonePending = false
+    private var microphoneSession = UUID()
+    private var quickWindow: NSPanel?
+    private var quickWeb: WKWebView?
+    private var shortcutKey: EventHotKeyRef?
+    private var shortcutHandler: EventHandlerRef?
+    private var serviceSelection: String?
+    private var serviceFiles: [String]?
+    private var transcriptionJob: Task<Void, Never>?
+    private var captureJob: Process?
     private var chosenFiles = Set<String>()
     private var clipboardImages = [String: Data]()
     private let imaging = DispatchQueue(label: "local.orchardworks.orchard-ai.imaging", qos: .userInitiated)
@@ -324,7 +348,7 @@ private final class Recording: @unchecked Sendable {
         let state = result?["state"] as? Message ?? result
         let preferences = state?["prefs"] as? Message ?? state
         let info = message["summary"] as? Message ?? result?["summary"] as? Message ?? state?["routines"] as? Message
-        guard preferences?["routineBackground"] != nil || result?["vault"] != nil ||
+        guard preferences?["routineBackground"] != nil || state?["vault"] != nil ||
               info != nil || event == "backendError" else { return }
         if let background = preferences?["routineBackground"] as? Bool,
            let notifications = preferences?["routineNotifications"] as? Bool {
@@ -332,7 +356,7 @@ private final class Recording: @unchecked Sendable {
             if routineNotifications && !notifications { clearNotice() }
             routineNotifications = notifications
         }
-        if let protection = result?["vault"] as? Message, let locked = protection["locked"] as? Bool {
+        if let protection = state?["vault"] as? Message, let locked = protection["locked"] as? Bool {
             vaultLocked = locked
             if locked {
                 stopVoice()
@@ -344,6 +368,7 @@ private final class Recording: @unchecked Sendable {
         }
         if event == "backendError" { invalidateMedia() }
         if vaultLocked || event == "backendError" {
+            endAccess()
             routineBackground = false
             routineNotifications = false
             interfaceReady = false
@@ -503,6 +528,8 @@ private final class Recording: @unchecked Sendable {
         app.addItem(withTitle: "Acerca do Orchard AI", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         app.addItem(.separator())
         app.addItem(withTitle: "Definições…", action: #selector(settings), keyEquivalent: ",").target = self
+        NSApp.servicesMenu = NSMenu(title: "Serviços")
+        app.addItem(withTitle: "Serviços", action: nil, keyEquivalent: "").submenu = NSApp.servicesMenu
         app.addItem(.separator())
         app.addItem(withTitle: "Ocultar Orchard AI", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: "Sair do Orchard AI", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -544,6 +571,7 @@ private final class Recording: @unchecked Sendable {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMenu()
+        NSApp.servicesProvider = self
         speaker.delegate = self
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
@@ -624,6 +652,8 @@ private final class Recording: @unchecked Sendable {
     }
 
     func windowWillClose(_ notification: Notification) {
+        if let panel = quickWindow, notification.object as? NSWindow === panel { hideQuick(); return }
+        endAccessSession()
         windowClosed = true
         service.routineWindow(visible: false)
         stopVoice()
@@ -635,6 +665,7 @@ private final class Recording: @unchecked Sendable {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        endAccess()
         notificationCenter?.delegate = nil
         if let item = statusItem { NSStatusBar.system.removeStatusItem(item) }
         stopVoice()
@@ -649,11 +680,14 @@ private final class Recording: @unchecked Sendable {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        let allowed = action.targetFrame?.isMainFrame == true && isPage(action.request.url)
+        let allowed = action.targetFrame?.isMainFrame == true && (webView === web ? isPage(action.request.url) :
+            (webView === quickWeb && action.request.url?.standardizedFileURL == quickPage.standardizedFileURL))
         decisionHandler(allowed ? .allow : .cancel)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView === quickWeb { hideQuick(); return }
+        endAccess()
         interfaceReady = false
         stopVoice()
         invalidateMedia()
@@ -672,6 +706,8 @@ private final class Recording: @unchecked Sendable {
     private func fail(_ id: Any, _ message: String) { emit(["id": id, "error": message]) }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "orchardQuick" { quickMessage(message); return }
+        guard message.webView === web else { return }
         guard message.frameInfo.isMainFrame, isPage(message.frameInfo.request.url) else { return }
         #if DEBUG
         if message.name == "test" { test(message.body); return }
@@ -684,6 +720,20 @@ private final class Recording: @unchecked Sendable {
             return
         }
         switch action {
+        case "accessInfo": ok(id, ["shortcut": shortcutKey != nil])
+        case "accessShortcut":
+            guard let enabled = obj["enabled"] as? Bool, window.isKeyWindow else {
+                fail(id,"Ativa o atalho na janela do Orchard."); return
+            }
+            if setShortcut(enabled) { ok(id,enabled) }
+            else { fail(id,"O atalho está ocupado. Podes abrir o painel pelo botão Acesso rápido.") }
+        case "accessQuick": openQuick(); ok(id)
+        case "accessCapture": captureRegion(id)
+        case "accessTranscribe": transcribeFile(id)
+        case "accessIntegration": integrate(obj, id: id)
+        case "accessCancelTranscription": transcriptionJob?.cancel(); ok(id)
+        case "accessLevel": ok(id,recording?.level() ?? -1)
+        case "accessStop": microphoneSession = UUID(); recording?.stop(); recording = nil; stopVoice(); ok(id)
         case "routineWindow":
             fail(id, "O estado da janela é gerido pelo macOS.")
         case "notificationPermission":
@@ -692,6 +742,7 @@ private final class Recording: @unchecked Sendable {
             interfaceReady = true
             service.routineWindow(visible: !windowClosed)
             service.send(obj)
+            flushServices()
             if agentsRequested { openAgents() }
         case "vaultEnable", "vaultDisable", "vaultChange":
             #if !DEBUG
@@ -723,6 +774,7 @@ private final class Recording: @unchecked Sendable {
         case "record": startRecording(id)
         case "stopRecord": stopRecording(id)
         case "exportChat", "saveImage": export(obj, id: id)
+        case "saveDocumentAs": saveDocumentAs(obj, id: id)
         case "attach":
             attach(obj["path"] as? String ?? "", id: id)
         case "shelfImport":
@@ -805,6 +857,8 @@ private final class Recording: @unchecked Sendable {
             return
         }
         microphonePending = true
+        let session = mediaSession
+        let token = microphoneSession
         Task { [self] in
             defer { microphonePending = false }
             let granted = await AVCaptureDevice.requestAccess(for: .audio)
@@ -812,7 +866,9 @@ private final class Recording: @unchecked Sendable {
                 fail(id, "Ativa o microfone para o Orchard AI em Definições do Sistema → Privacidade e segurança → Microfone.")
                 return
             }
-            guard window.isVisible else { fail(id, "Gravação cancelada."); return }
+            guard window.isVisible, token == microphoneSession, !session.isCancelled, !vaultLocked, !windowClosed, window.isKeyWindow else {
+                fail(id, "Gravação cancelada."); return
+            }
             if reading != nil { stopVoice(); emit(["event": "speechEnded"]) }
             let mic = Recording()
             do {
@@ -836,9 +892,11 @@ private final class Recording: @unchecked Sendable {
         guard let mic = recording else { fail(id, "Não há gravação em curso."); return }
         recording = nil
         mic.stop()
+        let session = mediaSession
         Task {
             do {
                 let text = try await mic.transcript()
+                guard !session.isCancelled, !vaultLocked else { fail(id,"Gravação cancelada."); return }
                 if text.isEmpty { fail(id, "Não percebi a frase. Volta a ditá-la.") }
                 else { ok(id, text) }
             } catch {
@@ -853,6 +911,7 @@ private final class Recording: @unchecked Sendable {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === web else { return }
         guard let path = ProcessInfo.processInfo.environment["ORCHARD_TEST_JS"] else { return }
         do {
             let script = try String(contentsOfFile: path, encoding: .utf8)
@@ -1161,6 +1220,54 @@ private extension OrchardApp {
         }
     }
 
+    func saveDocumentAs(_ obj: Message, id: Any) {
+        guard window.isKeyWindow, window.attachedSheet == nil, !windowClosed else {
+            fail(id, "Abre a janela principal do Orchard para guardar."); return
+        }
+        guard let name = obj["name"] as? String, let ext = DocumentExport.simpleExtension(name),
+              let encoded = obj["bytes"] as? String, encoded.utf8.count <= 5_592_408,
+              let data = Data(base64Encoded: encoded), (1...4_194_304).contains(data.count),
+              data.base64EncodedString() == encoded else {
+            fail(id,"Confere o nome, o formato e o tamanho do documento (até 4 MiB)."); return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        panel.isExtensionHidden = false
+        panel.canSelectHiddenExtension = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Guardar"
+        panel.message = "Guardar como novo ficheiro .\(ext). Escolhe um nome que ainda não exista."
+        let session = mediaSession
+        panel.beginSheetModal(for: window) { [weak self] result in
+            guard let self else { return }
+            guard result == .OK, let url = panel.url, !session.isCancelled,
+                  !self.vaultLocked, !self.windowClosed else { self.ok(id, ["saved": false]); return }
+            guard url.isFileURL, DocumentExport.simpleExtension(url.lastPathComponent) == ext else {
+                self.fail(id,"Escolhe um nome simples com a extensão .\(ext)."); return
+            }
+            self.imaging.async { [weak self] in
+                guard !session.isCancelled else {
+                    DispatchQueue.main.async { [weak self] in self?.ok(id, ["saved": false]) }
+                    return
+                }
+                let fd = Darwin.open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+                guard fd >= 0 else {
+                    let error = errno == EEXIST ? "O ficheiro já existe. Escolhe outro nome." : "Não consegui criar o ficheiro."
+                    DispatchQueue.main.async { [weak self] in self?.fail(id, error) }
+                    return
+                }
+                do {
+                    let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                    try file.write(contentsOf: data)
+                    try file.close()
+                    DispatchQueue.main.async { [weak self] in self?.ok(id, ["saved": true]) }
+                } catch {
+                    DispatchQueue.main.async { [weak self] in self?.fail(id, "Não consegui concluir a gravação.") }
+                }
+            }
+        }
+    }
+
     func export(_ obj: Message, id: Any) {
         guard window.attachedSheet == nil else {
             fail(id, "Fecha o painel atual antes de guardar.")
@@ -1196,6 +1303,15 @@ private extension OrchardApp {
 }
 
 enum DocumentExport {
+    static func simpleExtension(_ name: String) -> String? {
+        let ext = (name as NSString).pathExtension.lowercased()
+        guard name.utf8.count <= 255, !name.hasPrefix("."),
+              name == name.trimmingCharacters(in: .whitespacesAndNewlines),
+              name.rangeOfCharacter(from: .controlCharacters.union(.init(charactersIn: "/\\:<>\"|?*"))) == nil,
+              ["docx","xlsx","pptx","pdf","md","txt","html","svg","mmd","csv"].contains(ext) else { return nil }
+        return ext
+    }
+
     static func data(_ obj: Message, format: String) throws -> Data {
         if format == "png" {
             var value = obj["image"] as? String ?? ""
@@ -1264,5 +1380,355 @@ enum DocumentExport {
         } while at < article.length
         ctx.closePDF()
         return bytes as Data
+    }
+}
+
+// Serviço de seleção, painel flutuante e atalhos. A segunda janela nunca tem acesso
+// à ponte da conversa, ao histórico, a ficheiros ou às permissões do serviço.
+private let quickPage = resources.appendingPathComponent("ui/accessQuick.html")
+private let shortcutCode: OSType = 0x4F524348
+
+private extension OrchardApp {
+    func endAccessSession() {
+        microphoneSession = UUID()
+        recording?.stop()
+        recording = nil
+        transcriptionJob?.cancel()
+        if let process = captureJob, process.isRunning { process.terminate() }
+        serviceSelection = nil
+        serviceFiles = nil
+        hideQuick()
+    }
+
+    func endAccess() {
+        endAccessSession()
+        _ = setShortcut(false)
+    }
+
+    func setShortcut(_ enabled: Bool) -> Bool {
+        guard enabled else {
+            if let key = shortcutKey { UnregisterEventHotKey(key) }
+            if let handler = shortcutHandler { RemoveEventHandler(handler) }
+            shortcutKey = nil
+            shortcutHandler = nil
+            return true
+        }
+        if shortcutKey != nil { return true }
+        guard NSApp.activationPolicy() != .prohibited else { return false }
+        let target = GetApplicationEventTarget()
+        var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        let status = InstallEventHandler(target, { _, event, _ in
+            var id = EventHotKeyID()
+            guard GetEventParameter(event, EventParamName(kEventParamDirectObject),
+                      EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id) == noErr,
+                  id.signature == shortcutCode, id.id == 1 else { return OSStatus(eventNotHandledErr) }
+            Task { @MainActor in
+                guard let app = NSApp.delegate as? OrchardApp, app.shortcutKey != nil else { return }
+                if app.quickWindow?.isKeyWindow == true { app.hideQuick() } else { app.openQuick() }
+            }
+            return noErr
+        }, 1, &type, nil, &shortcutHandler)
+        guard status == noErr else { return false }
+        let id = EventHotKeyID(signature: shortcutCode, id: 1)
+        guard RegisterEventHotKey(UInt32(kVK_Space), UInt32(optionKey), id, target, 0, &shortcutKey) == noErr else {
+            _ = setShortcut(false)
+            return false
+        }
+        return true
+    }
+
+    func openQuick(text: String = "") {
+        guard !vaultLocked, interfaceReady, window.attachedSheet == nil else { showWindow(); return }
+        if text.isEmpty, let panel = quickWindow, panel.isVisible {
+            panel.makeKeyAndOrderFront(nil)
+            NSApp.activate()
+            return
+        }
+        hideQuick()
+        serviceSelection = text
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        config.userContentController.add(self, name: "orchardQuick")
+        let frame = NSRect(x: 0, y: 0, width: 548, height: 259)
+        let panel = NSPanel(contentRect: frame, styleMask: [.titled,.closable], backing: .buffered, defer: false)
+        panel.title = "Orchard AI"
+        panel.isReleasedWhenClosed = false
+        panel.delegate = self
+        panel.isFloatingPanel = true
+        panel.level = .floating
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        let view = WKWebView(frame: frame, configuration: config)
+        quickWindow = panel
+        quickWeb = view
+        view.navigationDelegate = self
+        panel.contentView = view
+        view.loadFileURL(quickPage, allowingReadAccessTo: quickPage.deletingLastPathComponent())
+        panel.center()
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(view)
+        NSApp.activate()
+    }
+
+    func hideQuick() {
+        quickWeb?.configuration.userContentController.removeScriptMessageHandler(forName: "orchardQuick")
+        quickWeb?.navigationDelegate = nil
+        quickWeb = nil
+        quickWindow?.delegate = nil
+        quickWindow?.orderOut(nil)
+        quickWindow = nil
+        serviceSelection = nil
+    }
+
+    func quickMessage(_ message: WKScriptMessage) {
+        guard !vaultLocked, interfaceReady, let view = quickWeb, message.webView === view,
+              message.frameInfo.isMainFrame, message.frameInfo.request.url?.standardizedFileURL == quickPage.standardizedFileURL,
+              let data = message.body as? Message, let op = data["action"] as? String else { return }
+        if op == "ready" {
+            let text = serviceSelection ?? ""
+            serviceSelection = nil
+            view.callAsyncJavaScript("window.fillQuick(value)", arguments: ["value": text],
+                                     in: nil, in: .page, completionHandler: nil)
+        } else if op == "cancel" { hideQuick() }
+        else if op == "compose", let text = data["text"] as? String, text.utf16.count <= 12000,
+                !text.isEmpty, quickWindow?.isKeyWindow == true {
+            hideQuick()
+            showWindow()
+            emit(["event":"accessText","text":text])
+        }
+    }
+
+    // O Serviço é chamado pela aplicação de origem, com o conteúdo que o utilizador
+    // selecionou. Não há monitorização global do teclado nem leitura do clipboard.
+    @objc func orchardSelection(_ board: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        guard !vaultLocked, let text = board.string(forType: .string), !text.isEmpty, text.utf16.count <= 11500 else {
+            error.pointee = "Desbloqueia o Orchard e seleciona até 11 500 caracteres."; return
+        }
+        if interfaceReady { openQuick(text: text) } else { serviceSelection = text }
+    }
+
+    @objc func orchardFiles(_ board: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        guard !vaultLocked, let files = board.readObjects(forClasses: [NSURL.self],
+                options: [.urlReadingFileURLsOnly:true]) as? [URL],
+              (1...6).contains(files.count), files.allSatisfy({ $0.isFileURL && ($0.host ?? "").isEmpty }) else {
+            error.pointee = "Desbloqueia o Orchard e seleciona entre um e seis ficheiros locais."; return
+        }
+        serviceFiles = files.map(\.path)
+        flushServices()
+    }
+
+    func flushServices() {
+        guard !vaultLocked, interfaceReady else { return }
+        if let paths = serviceFiles {
+            serviceFiles = nil
+            showWindow()
+            web.onDrop?(paths)
+        } else if let text = serviceSelection, quickWindow == nil {
+            openQuick(text: text)
+        }
+    }
+
+    func captureRegion(_ id: Any) {
+        guard window.isKeyWindow, NSApp.isActive, captureJob == nil, !vaultLocked else {
+            fail(id, "Abre o Orchard antes de capturar uma região."); return
+        }
+        let session = mediaSession
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("orchard-snap-" + UUID().uuidString)
+        let file = dir.appendingPathComponent("regiao.png")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        process.arguments = ["-i", "-x", "-t", "png", file.path]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        process.terminationHandler = { [weak self] task in
+            let data = task.terminationStatus == 0 ? try? Media.read(file.path) : nil
+            try? FileManager.default.removeItem(at: dir)
+            Task { @MainActor in
+                guard let self else { return }
+                self.captureJob = nil
+                guard !session.isCancelled, !self.vaultLocked, !self.windowClosed else {
+                    self.fail(id, "Captura cancelada."); return
+                }
+                self.showWindow()
+                guard let data, !data.isEmpty else {
+                    self.fail(id, "Captura cancelada ou indisponível. Verifica a permissão de gravação do ecrã.")
+                    return
+                }
+                self.web.onImage?(data)
+                self.ok(id)
+            }
+        }
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions:0o700])
+            window.orderOut(nil)
+            captureJob = process
+            try process.run()
+        } catch {
+            captureJob = nil
+            try? FileManager.default.removeItem(at: dir)
+            showWindow()
+            fail(id, "Não foi possível iniciar a captura.")
+        }
+    }
+
+    func transcribeFile(_ id: Any) {
+        guard window.isKeyWindow, transcriptionJob == nil, recording == nil else {
+            fail(id, "Termina primeiro a gravação ou transcrição em curso."); return
+        }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.audio,.movie]
+        panel.prompt = "Transcrever no Mac"
+        let session = mediaSession
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard let self else { return }
+            guard response == .OK, let url = panel.url, !session.isCancelled, !self.vaultLocked else {
+                self.ok(id,""); return
+            }
+            self.transcriptionJob = Task {
+                defer { self.transcriptionJob = nil }
+                do {
+                    let text = try await Recording.file(url)
+                    try Task.checkCancellation()
+                    guard !session.isCancelled, !self.vaultLocked else { throw CancellationError() }
+                    self.ok(id, text)
+                } catch is CancellationError { self.ok(id, "") }
+                catch {
+                    self.fail(id, "Escolhe áudio ou vídeo local com voz em português, até 15 minutos e 500 MiB. Verifica o ditado local do Mac.")
+                }
+            }
+        }
+    }
+
+    func integrate(_ data: Message, id: Any) {
+        guard window.isKeyWindow, window.attachedSheet == nil, !vaultLocked,
+              let op = data["kind"] as? String, let text = data["text"] as? String,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              text.utf16.count <= (op == "note" ? 12000 : 160), !text.contains("\0") else {
+            fail(id,"Confirma o texto na janela do Orchard."); return
+        }
+        let alert = NSAlert()
+        var date: Date?
+        var minutes = 0
+        switch op {
+        case "calendar":
+            guard let at = data["at"] as? Double, at.isFinite, (0...253370764800000).contains(at),
+                  let length = data["minutes"] as? Int, (1...1440).contains(length) else {
+                fail(id,"Verifica a data e a duração."); return
+            }
+            let start = Date(timeIntervalSince1970: at / 1000)
+            date = start
+            minutes = length
+            alert.messageText = "Adicionar ao calendário predefinido?"
+            alert.informativeText = text + "\n" + start.formatted() + " · " + String(length) + " min\nO evento pode sincronizar com outros dispositivos."
+        case "note":
+            alert.messageText = "Criar esta nota nas Notas?"
+            alert.informativeText = "A conta predefinida pode sincronizar a nota com outros dispositivos.\n\n" + String(text.prefix(500)) + (text.count > 500 ? "…" : "")
+        case "shortcut":
+            alert.messageText = "Executar este atalho da Apple?"
+            alert.informativeText = "«" + text + "»\nO atalho usa as suas próprias permissões e pode comunicar com serviços externos. Confirma o conteúdo do atalho na app Atalhos."
+        default: fail(id,"Integração indisponível."); return
+        }
+        let session = mediaSession
+        alert.addButton(withTitle: "Cancelar")
+        alert.addButton(withTitle: "Autorizar uma vez")
+        alert.beginSheetModal(for: window) { [weak self] answer in
+            guard let self else { return }
+            guard answer == .alertSecondButtonReturn, !session.isCancelled, !self.vaultLocked else {
+                self.ok(id, false); return
+            }
+            Task { @MainActor in
+                do {
+                    guard !session.isCancelled, !self.vaultLocked else { throw CancellationError() }
+                    if let date {
+                        let store = EKEventStore()
+                        guard try await store.requestWriteOnlyAccessToEvents(), !session.isCancelled,
+                              !self.vaultLocked, let calendar = store.defaultCalendarForNewEvents else { throw CancellationError() }
+                        let event = EKEvent(eventStore: store)
+                        event.calendar = calendar
+                        event.title = text
+                        event.startDate = date
+                        event.endDate = date.addingTimeInterval(Double(minutes) * 60)
+                        try store.save(event, span: .thisEvent)
+                    } else if op == "note" {
+                        try Self.makeNote(text)
+                    } else {
+                        var url = URLComponents(string: "shortcuts://run-shortcut")!
+                        url.queryItems = [URLQueryItem(name:"name", value:text)]
+                        guard let target = url.url, NSWorkspace.shared.open(target) else { throw CancellationError() }
+                    }
+                    self.ok(id, true)
+                } catch {
+                    self.fail(id,"Não foi possível concluir. Confirma as permissões e a conta nas definições do sistema.")
+                }
+            }
+        }
+    }
+
+    static func makeNote(_ text: String) throws {
+        // O texto viaja como argumento, nunca interpolado no código AppleScript.
+        let script = NSAppleScript(source: """
+            on orchardnote(contentsHTML)
+               tell application id "com.apple.Notes"
+                  make new note with properties {body:contentsHTML}
+               end tell
+            end orchardnote
+            """)
+        let html = text.replacingOccurrences(of:"&",with:"&amp;").replacingOccurrences(of:"<",with:"&lt;")
+            .replacingOccurrences(of:">",with:"&gt;").replacingOccurrences(of:"\n",with:"<br>")
+        let params = NSAppleEventDescriptor.list()
+        params.insert(NSAppleEventDescriptor(string: html), at: 1)
+        let event = NSAppleEventDescriptor(eventClass: AEEventClass(kASAppleScriptSuite), eventID: AEEventID(kASSubroutineEvent),
+            targetDescriptor:nil,returnID:AEReturnID(kAutoGenerateReturnID),transactionID:AETransactionID(kAnyTransactionID))
+        event.setParam(NSAppleEventDescriptor(string:"orchardnote"),forKeyword:AEKeyword(keyASSubroutineName))
+        event.setParam(params,forKeyword:AEKeyword(keyDirectObject))
+        var reason: NSDictionary?
+        guard let script else { throw CancellationError() }
+        script.executeAppleEvent(event,error:&reason)
+        if reason != nil { throw CancellationError() }
+    }
+}
+
+private extension Recording {
+    static func file(_ url: URL) async throws -> String {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
+        guard url.isFileURL, values.isRegularFile == true, values.isSymbolicLink == false,
+              (values.fileSize ?? Int.max) <= 500 * 1024 * 1024 else { throw CocoaError(.fileReadTooLarge) }
+        let asset = AVURLAsset(url: url, options: [AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue])
+        let seconds = try await asset.load(.duration).seconds
+        guard seconds.isFinite, seconds > 0, seconds <= 900,
+              let track = try await asset.loadTracks(withMediaType: .audio).first else { throw CocoaError(.fileReadCorruptFile) }
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false
+        ])
+        guard reader.canAdd(output), let format = AVAudioFormat(commonFormat: .pcmFormatInt16,
+                    sampleRate: 16_000, channels: 1, interleaved: false) else { throw CocoaError(.fileReadCorruptFile) }
+        reader.add(output)
+        guard reader.startReading() else { throw CocoaError(.fileReadCorruptFile) }
+        defer { reader.cancelReading() }
+        var frames = 0
+        let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
+        while let sample = output.copyNextSampleBuffer() {
+            try Task.checkCancellation()
+            guard let data = sample.dataBuffer else { continue }
+            let bytes = CMBlockBufferGetDataLength(data)
+            frames += bytes/2
+            guard frames <= 16_000*900, bytes > 0, bytes % 2 == 0,
+                  let chunk = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(bytes/2)),
+                  let dst = chunk.int16ChannelData?[0],
+                  CMBlockBufferCopyDataBytes(data, atOffset:0, dataLength:bytes, destination:dst) == noErr else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            chunk.frameLength = chunk.frameCapacity
+            continuation.yield(AnalyzerInput(buffer: chunk))
+        }
+        continuation.finish()
+        guard reader.status == .completed, frames > 0 else { throw CocoaError(.fileReadCorruptFile) }
+        let text = try await words(stream)
+        guard !text.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        return text
     }
 }

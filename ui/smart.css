@@ -1,0 +1,30 @@
+.smartCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr));gap:10px;margin-bottom:16px}
+.smartCard{display:flex;align-items:flex-start;gap:12px;padding:14px 12px;border:1px solid var(--line);border-radius:13px;white-space:normal;line-height:1.45}
+.smartCard>svg{color:var(--focus);margin-top:2px}
+.smartCard strong,.smartSetting strong,#smartSuggestions strong{font-size:14px;font-weight:580}
+.smartSetting{display:flex;align-items:center;gap:24px;padding:14px 0;border-top:1px solid var(--line)}
+.smartSetting>span{flex:1}
+.smartSetting>[aria-pressed=true]{color:var(--focus);border-color:var(--tint);background:var(--tint)}
+#smartSuggestions:not(:empty){border-top:1px solid var(--line);padding-top:14px}
+#smartSuggestions button{padding:10px 12px;margin-top:8px;white-space:normal;background:var(--bubble);border-radius:10px;width:100%;justify-content:space-between;overflow-wrap:anywhere}
+#smartSuggestions button:hover,.smartCard:hover{background:var(--tint)}
+.smartStages{margin:8px 0 18px;padding-left:22px;line-height:1.8}
+.smartItems{margin-top:16px;max-height:48vh;overflow-y:auto}
+.smartItems p{padding:14px;border:1px dashed var(--rim);border-radius:12px}
+.smartItems>div{display:flex;gap:6px;align-items:center}
+.smartItems>div+div{border-top:1px solid var(--line)}
+.smartItems button[data-chat]{display:block;padding:11px 9px;white-space:normal;flex:1;overflow-wrap:anywhere}
+.smartItems button strong{font-weight:550}
+.actions [data-a=smartStar][aria-pressed=true] svg{fill:currentColor;color:var(--focus)}
+.actions{flex-wrap:wrap}
+.user{position:relative}
+.user [data-a=smartEdit]{position:absolute;right:calc(100% + 6px);bottom:6px;opacity:0}
+.user:hover [data-a=smartEdit],.user:focus-within [data-a=smartEdit]{opacity:1}
+@media (hover:none){.user [data-a=smartEdit]{opacity:1}}
+.smartReport{padding:6px 0;overflow-wrap:anywhere}
+.smartReport .value{padding:10px 12px;margin-top:5px;border:1px solid var(--line);border-radius:10px;max-height:230px;overflow:auto;color:var(--sub)}
+#toolsNote:has([data-a=smartCancelTeam]){display:flex;align-items:center;gap:7px;color:var(--focus);background:var(--tint);border-radius:12px;padding:1px 5px 1px 10px;width:fit-content}
+#smartThread{max-height:42vh;overflow:auto;margin:15px 0;user-select:text;-webkit-user-select:text}
+#smartThread>div{margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+#smartThread .smartQuestion{margin-left:auto;background:var(--bubble);padding:10px 12px;max-width:88%;width:fit-content;border-radius:12px 12px 4px 12px}
+#smartThread .smartReply{padding:6px 12px;border-left:3px solid var(--tint)}

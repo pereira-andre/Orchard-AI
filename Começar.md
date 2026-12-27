@@ -1,8 +1,21 @@
-# Orchard AI 2.6.0 para Mac
+# Orchard AI 3.0.0 para Mac
 
-Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.md).
+Se já usas uma versão compatível, incluindo a 2.6.0, segue os passos para [atualizar o Mac](README.md#atualizar-o-mac-para-a-versão-300). Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.md).
 
 Abre **Orchard AI** no Spotlight ou em `~/Applications/Orchard AI.app`. O primeiro pedido carrega o Qwen. Podes começar por escrever «Ajuda-me a preparar um jantar para seis pessoas. Faz primeiro duas perguntas sobre as preferências do grupo.»
+
+## Ferramentas
+
+Abre **Ferramentas** na barra lateral ou em **+** junto à mensagem. As opções relativas a documentos e tarefas usam o projeto selecionado.
+
+- **[Área de trabalho](Guia-Ferramentas.md)**. Em modo **Conversa**, pede uma lista de compras e escolhe **Abrir na área de trabalho** sob a resposta. Edita o texto, compara com o original, escolhe **PDF** e usa **Guardar como…**. Confere o destino na pasta do projeto. Se o projeto não tiver pasta associada, escolhe o destino na janela do sistema. Para localizar um ficheiro enviado anteriormente, usa **Ferramentas → Pesquisar nos anexos**.
+- **[Conversas e equipa](Guia-Conversas.md)**. Experimenta uma versão diferente de um pedido com o lápis junto à tua mensagem. A conversa original mantém-se. Para uma pergunta de texto fora do histórico, abre **Conversa temporária**. A **Equipa local** trabalha em quatro etapas consecutivas e permite rever cada contribuição.
+- **[Automatizações](Guia-Ferramentas.md)**. Escolhe **Nova regra** para analisar documentos numa pasta, encontrar duplicados ou comparar resultados de uma pesquisa. Confere a frequência e as permissões. Uma regra de pesquisa autorizada pode repetir o pedido à Internet sem nova pergunta a cada execução. Para um lembrete simples, usa [Agentes](#agentes-e-agendamentos).
+- **[Atividade e permissões](Guia-Ferramentas.md)**. Consulta as ações registadas no projeto. **Desfazer** aparece apenas nas operações compatíveis. O terminal e o envio para o Lixo ficam de fora.
+- **[Voz e atalhos](Guia-Acessos.md)**. Ativa **Atalho global** para preparar uma pergunta com **⌥ Espaço** durante a sessão. Também podes capturar uma região, transcrever uma gravação ou autorizar a criação de uma nota ou de um evento no Mac.
+- **[Guardian](Guia-Conversas.md#guardian)**. Se o ativares, acompanha alterações visíveis nos programas, nas ligações TCP e no arranque. A observação é parcial e termina ao sair ou bloquear o cofre.
+- **[Orchard Remote](Guia-Ferramentas.md)**. Escolhe as permissões para um telemóvel numa rede privada. A sessão HTTPS fica limitada ao projeto e termina ao bloquear o cofre, sair ou atingir oito horas.
+- **[Manutenção](Guia-Manutencao.md)**. Em **Cópias → Criar cópia**, guarda a base local num ficheiro encriptado. As cópias exigem as [dependências do cofre](#cofre-local) mesmo quando este está desligado. Mantém em separado os documentos originais, o código e os modelos. O painel também permite migrar para outro computador, consultar o espaço ocupado, fazer um diagnóstico e procurar atualizações no GitHub privado.
 
 ## Biblioteca e fontes
 
@@ -16,7 +29,7 @@ Abre **Orchard AI** no Spotlight ou em `~/Applications/Orchard AI.app`. O primei
 
 ### O que fica no Mac
 
-A biblioteca guarda o texto e um índice comprimido na base local de cada instalação. O cofre opcional abrange ambos. A importação é uma cópia do texto naquele momento. Se o original mudar, retira o documento e adiciona-o novamente. Os anexos de uma conversa continuam separados. A biblioteca não vigia pastas e funciona sem Internet nem modelos adicionais.
+A biblioteca guarda o texto e um índice comprimido na base local de cada instalação. O cofre opcional abrange ambos. A importação é uma cópia do texto naquele momento. Se o original mudar, retira o documento e adiciona-o novamente. Os anexos de uma conversa continuam separados. A biblioteca funciona sem Internet nem modelos adicionais. Para vigiar uma pasta em separado, cria uma regra em [Automatizações](Guia-Ferramentas.md).
 
 A pesquisa dá peso a termos distintivos e palavras próximas. Usa palavras do documento para obter melhores resultados. O modelo recebe até quatro excertos completos por pergunta, conforme o espaço disponível. Para documentos longos, pede uma página ou secção de cada vez. Um resumo pode deixar de fora pormenores.
 
@@ -74,16 +87,16 @@ Nenhum destes agendamentos usa o Qwen, executa comandos, grava nos ficheiros do 
 
 A encriptação é opcional. A atualização não escolhe uma palavra-passe nem altera a proteção por iniciativa própria.
 
-1. Confirma que o Orchard 2.6.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
+1. Confirma que o Orchard 3.0.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
 2. Em **Definições → Privacidade → Ativar encriptação**, escolhe uma palavra-passe única de pelo menos 12 caracteres. Guarda-a num local seguro. **Não existe recuperação da palavra-passe.**
-3. Usa **⇧⌘L** ou o cadeado para bloquear. Guarda primeiro os rascunhos. O bloqueio descarta mensagens ainda não enviadas e anexos pendentes. Os agentes só retomam ao desbloquear. Minimizar ou fechar a janela não equivale a bloquear o cofre.
+3. Usa **⇧⌘L** ou o cadeado para bloquear. Guarda primeiro o trabalho pendente. O bloqueio descarta os anexos por enviar e o texto ainda por guardar. A opção [Retomar sessão](Guia-Conversas.md#retomar-a-sessão-ou-conversar-temporariamente) permite guardar rascunhos de texto e a posição de leitura. Vem desligada. Os agentes só retomam ao desbloquear. Minimizar ou fechar a janela não equivale a bloquear o cofre.
 4. Para mudar a palavra-passe ou desativar a encriptação, confirma a palavra-passe atual em **Definições → Privacidade**. Desativa o cofre antes de voltares a uma versão anterior sem suporte para o formato.
 
 O cofre protege o conteúdo da base de dados local, incluindo conversas, biblioteca, referências, texto dos anexos, imagens guardadas, preferências, memórias, agentes e respetivos registos. Não cobre ficheiros originais, cópias de segurança anteriores, exportações, conteúdo do terminal fora da base ou dados em memória enquanto está aberto. A ativação não garante a eliminação de cópias antigas do disco. Se tiveres feito uma cópia sem encriptação, guarda-a de forma adequada.
 
 O formato usa [Argon2id](https://doc.libsodium.org/password_hashing/default_phf) e [XChaCha20-Poly1305](https://doc.libsodium.org/secret-key_cryptography/aead/chacha20-poly1305/xchacha20-poly1305_construction) da libsodium. A instalação precisa de Python com serialização SQLite e de `/opt/homebrew/opt/libsodium/lib/libsodium.dylib`. Mantém esta biblioteca instalada enquanto usares o cofre. O Orchard verifica a integridade antes da troca. O cofre abre a base em memória e volta a encriptá-la quando grava alterações. Por esse motivo, a ativação admite bases até 128 MiB, com crescimento até 160 MiB. Ao aproximar-te do limite, desativa a encriptação antes de guardar mais dados. A utilização normal sem cofre mantém a base SQLite em disco.
 
-## Outras funcionalidades da versão 2.0
+## Modos e definições
 
 A barra mantém **Conversa**, **Agente** e **Programador** no seletor de modo. O menu **+** reúne os anexos e as ferramentas disponíveis. Em modo Programador, as operações na pasta original ficam fora deste menu. A indicação de cópia isolada aplica-se à edição do código.
 
@@ -260,9 +273,9 @@ As opções Internet e Terminal aplicam-se à mensagem seguinte. Para desativar 
 
 ## Privacidade e dados locais
 
-O histórico, as pesquisas, os excertos, os comandos e saídas, as preferências, as memórias, as imagens geradas, as versões reduzidas das imagens anexadas e o texto extraído dos anexos ficam em `~/Library/Application Support/Orchard AI/Orchard.sqlite` na tua conta. A base não tem encriptação adicional da aplicação até ativares o [cofre local](#cofre-local). Apagar uma conversa também remove o texto dos anexos do respetivo histórico. Os ficheiros originais ficam na pasta onde estavam.
+Nas conversas normais, o histórico, as pesquisas, os excertos, os comandos e saídas, as preferências, as memórias, as imagens geradas, as versões reduzidas das imagens anexadas e o texto extraído dos anexos ficam em `~/Library/Application Support/Orchard AI/Orchard.sqlite` na tua conta. A base não tem encriptação adicional da aplicação até ativares o [cofre local](#cofre-local). Apagar uma conversa também remove o texto dos anexos do respetivo histórico. Os ficheiros originais ficam na pasta onde estavam.
 
-A interface comunica com o serviço Python por canais locais. A conversa local não requer chave de API, servidor web ou Internet. A pesquisa pública precisa de ligação. A aplicação reutiliza o Python MLX e as pastas `qwen4` e `qwen9` em `~/Library/Application Support/Orchard Works/Pilotagem/v4`. Mantém essa instalação. As duas variantes ficam separadas em `~/Library/Application Support/Orchard AI/Models`. Cada pasta inclui um ficheiro `origin.json` com a origem, a revisão e a soma de verificação dos pesos. A leitura de PDF pelo Agente e o método alternativo de extração usam o pdftotext local. A app está compilada para Apple Silicon com macOS 26 ou mais recente.
+A interface comunica com o serviço Python por canais locais. A conversa local não requer chave de API, servidor web ou Internet. A pesquisa pública, a verificação de sites e a consulta de atualizações precisam de ligação. Só ao ativares o Orchard Remote é que a app abre uma porta HTTPS na interface de rede escolhida para o telemóvel. A aplicação reutiliza o Python MLX e as pastas `qwen4` e `qwen9` em `~/Library/Application Support/Orchard Works/Pilotagem/v4`. Mantém essa instalação. As duas variantes ficam separadas em `~/Library/Application Support/Orchard AI/Models`. Cada pasta inclui um ficheiro `origin.json` com a origem, a revisão e a soma de verificação dos pesos. A leitura de PDF pelo Agente e o método alternativo de extração usam o pdftotext local. A app está compilada para Apple Silicon com macOS 26 ou mais recente.
 
 ## n8n opcional
 

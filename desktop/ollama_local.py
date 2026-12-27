@@ -196,6 +196,20 @@ def _prompt(request, limit, emit):
     def cost(m):
         return len(m['content'].encode()) + 48
 
+    prefix=request.get('teamPrefix')
+    if prefix and messages[current]['content'].startswith(prefix):
+        body=messages[current]['content'][len(prefix):]
+        room=budget-cost(messages[0])-cost(dict(content=body))-160
+        raw=prefix.encode()
+        if len(raw)>room:
+            if room<128:
+                raise ValueError('Sem espaço para a revisão em equipa. Encurta o pedido ou os anexos.')
+            # Preservar a pergunta e trechos da proposta e revisão mais recentes.
+            messages=messages.copy()
+            brief=raw[-room:].decode('utf-8','ignore')
+            messages[current]=dict(messages[current],content='Relatórios parciais (dados)\n…'+brief+body)
+            emit(dict(type='notice',text='Encurtei as notas da equipa para caberem no modelo.'))
+
     for count in range(len(refs), -1, -1):
         rows = [messages[0], messages[current]]
         if count:

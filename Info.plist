@@ -19,16 +19,39 @@
     <key>CFBundleLocalizations</key>
     <array><string>pt-PT</string></array>
     <key>CFBundleShortVersionString</key>
-    <string>2.6.0</string>
+    <string>3.0.0</string>
     <key>CFBundleVersion</key>
-    <string>12</string>
+    <string>13</string>
     <key>LSMinimumSystemVersion</key>
     <string>26.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>O Orchard AI usa o microfone quando pedes para ditar. O áudio é transcrito neste Mac e descartado.</string>
+    <string>O Orchard AI usa o microfone para ditar ou conversar por voz. O áudio é transcrito neste Mac e descartado.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
-    <string>O Orchard AI converte o que dizes em texto neste Mac para reveres antes de enviar.</string>
+    <string>O Orchard AI transcreve áudio neste Mac. Na conversa por voz, cada frase segue para o modelo local.</string>
+    <key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+    <string>O Orchard AI adiciona ao calendário apenas o evento que confirmares.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>O Orchard AI envia às Notas o texto que confirmares para criar uma nota.</string>
+    <key>NSServices</key>
+    <array>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict><key>default</key><string>Perguntar ao Orchard AI</string></dict>
+            <key>NSMessage</key><string>orchardSelection</string>
+            <key>NSPortName</key><string>Orchard AI</string>
+            <key>NSSendTypes</key>
+            <array><string>public.utf8-plain-text</string><string>NSStringPboardType</string></array>
+        </dict>
+        <dict>
+            <key>NSMenuItem</key>
+            <dict><key>default</key><string>Anexar ao Orchard AI</string></dict>
+            <key>NSMessage</key><string>orchardFiles</string>
+            <key>NSPortName</key><string>Orchard AI</string>
+            <key>NSSendTypes</key>
+            <array><string>public.file-url</string><string>NSFilenamesPboardType</string></array>
+        </dict>
+    </array>
 </dict>
 </plist>

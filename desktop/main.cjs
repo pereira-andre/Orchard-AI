@@ -14,6 +14,7 @@ let review = null
 let notificationGrant = false
 let selected = '', win, child, voice, quitting = false
 const agents = require('./agents.cjs').agents(require('electron'),send)
+const access = require('./access.cjs').access(require('electron'),send)
 
 function send(data) {
   if (!win?.isDestroyed() && win?.webContents.getURL() === url) win.webContents.send('orchard:reply', data)
@@ -97,6 +98,7 @@ function backend() {
       if (row.result?.setupReview) review = row.result.setupReview
       const state = row.result?.state || row.result
       agents.receive(row)
+      access.receive(state)
       if (state?.vault?.locked) { folders.clear(); selected=''; review=null; notificationGrant=false; silence() }
       if (Array.isArray(state?.projects)) {
         folders.clear()
@@ -108,6 +110,7 @@ function backend() {
 }
 
 async function dispatch(d) {
+  if(d.action.startsWith('access')||d.action==='saveDocumentAs')return access.request(d)
   if (['init','setupPlan','setupCancel','setupSkip','setupInfo'].includes(d.action)) review=null
   switch(d.action) {
     case 'routineWindow': throw Error('Apenas a janela pode indicar a sua visibilidade.')
@@ -203,6 +206,7 @@ async function start() {
     notificationGrant=false
     review=null
   })
+  access.attach(win)
   win.on('hide',()=>visibility(false))
   win.on('show',()=>visibility(true))
   win.on('closed',()=>app.quit())
@@ -218,6 +222,7 @@ else {
   app.on('before-quit',()=>{
     quitting=true
     agents.quit()
+    access.lock()
     silence()
     if (child) {
       child.stdin.end()

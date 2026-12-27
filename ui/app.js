@@ -135,6 +135,7 @@ function composer(){
   $('#mic').title=mic?'Terminar ditado':'Ditar em português'
   if(!mic)$('#recordTime').textContent=''
   if(box.value!==d.text)box.value=d.text
+  smartComposer(d)
   fit()
 }
 function renderMarkdown(text){
@@ -179,17 +180,18 @@ function answerHTML(t){
 function turnHTML(t,index){
   const m=t.meta||{}
   if(t.role==='user'){
-    return `<article class="user" data-turn="${esc(t.id)}"><div class="docs">${(m.docs||[]).map(attachmentView).join('')}</div><div class="bubble">${esc(t.text)}</div></article>`
+    return `<article class="user" data-turn="${esc(t.id)}"><div class="docs">${(m.docs||[]).map(attachmentView).join('')}</div><div class="bubble">${esc(t.text)}</div>${smartEdit(t)}</article>`
   }
   const live=!!t.live
   const tool=(a,i,label,cls='')=>`<button title="${label}" class="icon ${cls}" data-a="${a}" data-id="${t.id}">${icon(i,16)}</button>`
-  const steps=m.steps?.length?`<details class="steps"><summary>${m.steps.length===1?'1 operação':m.steps.length+' operações'}</summary>${m.steps.map(s=>`<p>${esc(s)}</p>`).join('')}</details>`:''
+  const steps=m.team?smartReport(m):m.steps?.length?`<details class="steps"><summary>${m.steps.length===1?'1 operação':m.steps.length+' operações'}</summary>${m.steps.map(s=>`<p>${esc(s)}</p>`).join('')}</details>`:''
   let actions=''
   if(!live){
     const voice=speaking===t.id
     if(t.text&&!m.art&&!m.artDeleted)actions+=tool('copy','copy','Copiar resposta')+tool('speak',voice?'stop':'audio',voice?'Parar leitura':'Ouvir resposta',voice?'playing':'')
     if(index===turns.length-1&&!m.written&&!m.installed&&!m.terminal&&!busy)actions+=tool('retry','retry','Gerar de novo')
     if(t.text&&!m.art&&!m.artDeleted)actions+=tool('remember','brain','Guardar na memória')
+    if(t.text&&!m.art&&!m.artDeleted)actions+=smartAnswer(t)+tool('openWork','pen','Abrir na área de trabalho')
     if(m.art)actions+=tool('artSave','download','Guardar imagem')
     if(t.text&&state.prefs.webhook)actions+=tool('automate','n8n','Enviar para o n8n')
     const thought=m.thoughtSeconds==null?'':' · Raciocinou '+(m.thoughtSeconds<1?'menos de 1':Math.round(m.thoughtSeconds))+' s'
@@ -207,6 +209,7 @@ function goEnd(){
 thread.onscroll=()=>{
   scrolling=thread.scrollHeight-thread.scrollTop-thread.clientHeight<70
   $('#down').hidden=scrolling
+  smartSchedule()
 }
 let paintTimer=null
 function appendDelta(turn,text){
@@ -235,12 +238,16 @@ function messages(bottom=false){
   if(bottom||scrolling)goEnd()
 }
 function render(bottom=false){
+  if(typeof hubFile!=='undefined'&&hubFile&&hubFile.pid!==pid&&$('#workPane')){
+    $('#workPane').remove();document.body.classList.remove('hasWork')
+  }
   navigation();messages(bottom);composer()
   if(bottom)goEnd()
 }
 async function openChat(id=null,folder=pid){
   if(sending)return
   if(mic)throw Error('Termina o ditado antes de mudar de conversa.')
+  smartFlush()
   hidePopup()
   if(modal.open)modal.close()
   if(speaking){rpc('stopSpeak');speaking=null}
@@ -285,17 +292,20 @@ async function send(retry=false,operation=''){
   if(programming&&!project().folder)return projectDialog(pid,'programmer')
   if(!project().folder&&!operation&&!retry&&(d.entry===RUN||(!d.entry&&/^\/(terminal|cmd|lixo|pasta|mover|copiar)\s/i.test(d.text.trim()))))return projectDialog(pid,'folder')
   const model=state.prefs.model, old=cid||'new'+pid
+  const team=!operation&&!retry&&!agent&&!d.entry?d.team||null:null
+  smartFlush()
   sending=true
   box.disabled=true
   try{
     const book=!retry&&!operation&&!agent&&!d.entry?d.book?.id:null
-    const res=await rpc('send',{model,cid,pid,book:book||null,useLibrary:!d.skipBooks,text:operation||d.text,entry:operation||programming?'':(d.entry||''),docs:retry||operation?[]:d.docs.map(f=>f.id),agent:agent||programming,programmer:programming,retry})
+    const res=await rpc('send',{model,cid,pid,team,book:book||null,useLibrary:!d.skipBooks,text:operation||d.text,entry:operation||programming?'':(d.entry||''),docs:retry||operation?[]:d.docs.map(f=>f.id),agent:agent||programming,programmer:programming,retry})
     if(!retry){
       drafts.delete(old)
       if(operation)drafts.set(res.cid,d)
     }
     state=res.state;cid=res.cid;turns=res.turns
     busy={cid,live:true,text:'',status:'A iniciar…',meta:{model:res.model||model,selection:res.selection,agent:agent||programming,programmer:programming,steps:[]}}
+    busy.meta.team=turns.at(-1)?.meta?.team
   }finally{sending=false;box.disabled=false;render(true);box.focus()}
 }
 async function stop(){
@@ -304,6 +314,10 @@ async function stop(){
   await rpc('stop',{cid:busy.cid})
 }
 function receiveEvent(e){
+  if(smartEvent(e))return
+  if(e.event==='guardianNotice'&&state)return guardianNotice(e)
+  if(typeof accessEvent==='function')accessEvent(e)
+  if(typeof hubEvent==='function'&&hubEvent(e))return
   if(e.event==='benchmarkProgress')return modelTests.progress(e)
   if(e.event==='backendError')modelTests.reset()
   if(e.event==='backendError'&&state?.vault?.encrypted){showLock({available:true});return}
@@ -486,6 +500,8 @@ function suggest(text){
 async function action(a,id,el){
   if(a.startsWith('vault'))return vaultAction(a,el)
   if(!state)return
+  if(a.startsWith('smart'))return smartAction(a,id,el)
+  if(a.startsWith('guardian'))return guardianAction(a)
   if(mic&&['new','settings','search','addProject','editProject','chatMenu','project','orchardProject','programMode'].includes(a))throw Error('Termina primeiro o ditado.')
   const findTurn=()=>turns.find(t=>t.id===id)
   const button=async(fn)=>{
@@ -501,6 +517,8 @@ async function action(a,id,el){
         confirmAction('Novo rascunho','Descartar a mensagem que ainda não enviaste?','Descartar',()=>{dropDraft('new'+pid);return openChat()})
       }else await openChat()
       break
+    case 'openWork':return hubOpenEditor(findTurn().text)
+    case 'center':return orchardCenter()
     case 'settings':settings();break
     case 'search':return showSearch()
     case 'searchBooks':return openBookshelf($('#query').value)

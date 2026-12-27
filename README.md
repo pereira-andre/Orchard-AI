@@ -1,12 +1,25 @@
 # Orchard AI
 
-Assistente pessoal com projetos, conversas e pesquisa em documentos no teu computador. [Orchard AI 2.6.0 para Mac, Windows e Linux](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.6.0)
+Assistente pessoal com projetos, conversas e pesquisa em documentos no teu computador. [Orchard AI 3.0.0 para Mac, Windows e Linux](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.0.0)
 
 | Sistema | Transferência | Primeiros passos |
 |---|---|---|
-| macOS 26 ou posterior · Apple Silicon | [ZIP para Mac](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.6.0/Orchard-AI-2.6.0-Mac-arm64.zip) | [Atualização do Mac](#atualizar-o-mac-para-a-versão-260) |
-| Windows x64 | [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.6.0/Orchard-AI-2.6.0-Windows-x64.zip) | Extrai a pasta e abre **OrchardAI.exe** |
-| Linux x64 | [TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.6.0/Orchard-AI-2.6.0-Linux-x64.tar.gz) | Extrai a pasta e executa `./OrchardAI/OrchardAI` |
+| macOS 26 ou posterior · Apple Silicon | [ZIP para Mac](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.0/Orchard-AI-3.0.0-Mac-arm64.zip) | [Atualização do Mac](#atualizar-o-mac-para-a-versão-300) |
+| Windows x64 | [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.0/Orchard-AI-3.0.0-Windows-x64.zip) | Extrai a pasta e abre **OrchardAI.exe** |
+| Linux x64 | [TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.0/Orchard-AI-3.0.0-Linux-x64.tar.gz) | Extrai a pasta e executa `./OrchardAI/OrchardAI` |
+
+## Explorar a versão 3.0.0
+
+Abre **Ferramentas** na barra lateral ou em **+** junto à mensagem. Confere o projeto selecionado antes de trabalhar com os seus ficheiros. A conversa local continua disponível offline com um modelo instalado.
+
+| Quero… | Onde começar |
+|---|---|
+| Transformar uma resposta num documento ou organizar uma pasta | [Área de trabalho e automatizações](Guia-Ferramentas.md) para editar e exportar texto, procurar duplicados ou extrair valores de faturas. |
+| Explorar outra resposta sem perder a original | [Conversas e equipa](Guia-Conversas.md) para criar ramos, guardar favoritos ou pedir uma análise em quatro etapas ao modelo local. |
+| Fazer uma pergunta noutra aplicação | [Voz e atalhos](Guia-Acessos.md) para abrir o acesso rápido, recortar o ecrã, conversar por voz ou transcrever uma gravação. |
+| Rever acessos e alterações | [Atividade e permissões](Guia-Ferramentas.md) para consultar ações do projeto e desfazer operações compatíveis. O [Guardian](Guia-Conversas.md#guardian) observa mudanças no computador se o ativares nessa sessão. |
+| Consultar um projeto pelo telemóvel | [Orchard Remote](Guia-Ferramentas.md) para autorizar uma sessão HTTPS temporária numa rede privada e escolher o que partilhar. |
+| Mudar de computador ou atualizar a app | [Manutenção](Guia-Manutencao.md) para criar e restaurar cópias encriptadas, consultar o espaço ocupado, diagnosticar problemas e procurar versões no GitHub privado. |
 
 ### Agendar uma tarefa
 
@@ -26,12 +39,10 @@ A [edição para PC](desktop/README.md) abre numa janela própria e usa os model
 
 ### Mac
 
-A 2.6.0 mantém o motor MLX e as preferências existentes. Em **Definições → Modelos** podes ajustar o intervalo de inatividade para libertar memória.
-
-Assistente pessoal para Mac com texto, visão e geração de imagens local. Conversas por projeto, memória explícita, pesquisa por mensagem e edição de código numa cópia isolada.
+A 3.0.0 mantém o motor MLX e as preferências existentes. Em **Definições → Modelos** podes ajustar o intervalo de inatividade para libertar memória.
 
 - Na [Biblioteca](Começar.md#biblioteca-e-fontes), adiciona documentos a um projeto e pesquisa-os offline. Na conversa, clica em **D1** para abrir a passagem consultada e conferir a página do PDF.
-- Em **Definições → Privacidade**, podes ativar o [cofre local](Começar.md#cofre-local). A encriptação da base é opcional e exige libsodium. Não inclui cópias anteriores nem ficheiros externos.
+- Em **Definições → Privacidade**, podes ativar o [cofre local](Começar.md#cofre-local). A encriptação da base é opcional. Tanto o cofre como as cópias encriptadas de Manutenção exigem libsodium. Não inclui cópias anteriores nem ficheiros externos.
 - **+** reúne anexos, análise e criação de imagens, pesquisa, terminal e operações em ficheiros.
 - Cola uma captura com **⌘V** ou arrasta um documento. Os modelos Qwen3.5 4B e 9B originais interpretam imagens. O Apple Vision extrai texto localmente.
 - Usa **Imagens** para criar, consultar e guardar PNG. O motor opcional Draw Things CLI e os pesos DreamShaper v8 ocupam cerca de 1,53 GB juntos.
@@ -53,6 +64,7 @@ Escolhe **+ → Desenvolver o Orchard AI**. Se a pasta do código estiver noutro
 
 | Release | Destaque | Pacote para Mac |
 |---|---|---|
+| [3.0.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.0.0) | Documentos, automatizações, equipa local, voz, acesso pelo telemóvel e cópias encriptadas | [Orchard-AI-3.0.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.0/Orchard-AI-3.0.0-Mac-arm64.zip) |
 | [2.6.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.6.0) | Agentes em segundo plano, notificações, alertas de preço e resumos por projeto | [Orchard-AI-2.6.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.6.0/Orchard-AI-2.6.0-Mac-arm64.zip) |
 | [2.5.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.5.0) | Escolha automática, testes de desempenho e recursos nos três sistemas | [Orchard-AI-2.5.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.5.0/Orchard-AI-2.5.0-Mac-arm64.zip) |
 | [2.2.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.2.1) | Correção de arranque e edições para Windows e Linux | [Orchard-AI-2.2.1-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.2.1/Orchard-AI-2.2.1-Mac-arm64.zip) |
@@ -65,26 +77,28 @@ Escolhe **+ → Desenvolver o Orchard AI**. Se a pasta do código estiver noutro
 | [1.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.1) | Raciocínio e ferramentas | [Orchard-AI-1.1.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.1/Orchard-AI-1.1.zip) |
 | [1.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.0) | Primeira versão local | [Orchard-AI-1.0.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.0/Orchard-AI-1.0.zip) |
 
-## Atualizar o Mac para a versão 2.6.0
+## Atualizar o Mac para a versão 3.0.0
 
-As compilações compatíveis da 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1 e 2.5.0 podem passar diretamente à 2.6.0. Guarda uma cópia segura dos teus dados e fecha o Orchard com **⌘Q**.
+As compilações compatíveis da 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0 e 2.6.0 podem passar diretamente à 3.0.0. Fecha o Orchard com **⌘Q** e guarda uma cópia privada de `~/Library/Application Support/Orchard AI`.
 
-Na [release 2.6.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.6.0), descarrega o ZIP **Mac-arm64**, o instalador **.command** e **SHA256SUMS.txt** para a mesma pasta. Verifica as duas somas correspondentes com `grep -E 'Mac-arm64|[.]command$' SHA256SUMS.txt | shasum -a 256 -c -`. Abre `Instalar-Orchard-AI-2.6.0.command` e escreve `INSTALAR` para confirmar. O instalador guarda a aplicação anterior. Os documentos entram na biblioteca só quando os selecionas.
+Na [release 3.0.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.0.0), descarrega o ZIP **Mac-arm64**, o instalador **.command** e **SHA256SUMS.txt** para a mesma pasta. Verifica as duas somas correspondentes com `grep -E 'Mac-arm64|[.]command$' SHA256SUMS.txt | shasum -a 256 -c -`. Abre `Instalar-Orchard-AI-3.0.0.command` e escreve `INSTALAR` para confirmar. O instalador guarda a aplicação anterior. Confirma a versão e abre uma conversa anterior.
+
+Para as versões seguintes, usa [Ferramentas → Manutenção → Atualizações](Guia-Manutencao.md#atualizar-pelo-github). É necessário acesso ao repositório privado. A procura automática é opcional e a instalação exige confirmação.
 
 ## Recuperar uma versão
 
-**Antes de abrir uma versão sem suporte para o cofre, desativa a encriptação na 2.6.0.** Pausa os agentes antes de recuar. A 2.5.0 apresenta os resumos e as tarefas com preço, excertos ou lembrete adicional como lembretes locais. Evita editá-los nessa versão para conservar as regras da 2.6.0.
+**Antes de abrir uma versão sem suporte para o cofre, desativa a encriptação na 3.0.0.** Pausa os agentes e as automatizações antes de recuar. A 2.5.0 apresenta os resumos e as tarefas com preço, excertos ou lembrete adicional como lembretes locais. Evita editá-los nessa versão para conservar as regras da 2.6.0.
 
 1. Fecha o Orchard AI com **⌘Q**. Guarda uma cópia da app atual e da pasta `~/Library/Application Support/Orchard AI` antes de abrir uma versão antiga. As versões partilham a base de dados local.
-2. Escolhe uma versão em [Releases](https://github.com/pereira-andre/Orchard-AI/releases) e descarrega **Orchard-AI-2.0.zip** e **SHA256SUMS.txt**. Os ficheiros “Source code” contêm o código do projeto. Para usar a aplicação, escolhe o ZIP com o nome Orchard-AI.
-3. Para verificar o pacote, executa `shasum -a 256 Orchard-AI-2.0.zip` na pasta da transferência e compara o valor do ZIP escolhido com a linha correspondente em SHA256SUMS.txt.
+2. Escolhe uma versão em [Releases](https://github.com/pereira-andre/Orchard-AI/releases) e descarrega o ZIP para Mac dessa versão e **SHA256SUMS.txt**. Os ficheiros “Source code” contêm o código do projeto. Para usar a aplicação, escolhe o ZIP com o nome Orchard-AI.
+3. Para verificar o pacote da 2.6.0, por exemplo, executa `shasum -a 256 Orchard-AI-2.6.0-Mac-arm64.zip` na pasta da transferência e compara o valor do ZIP escolhido com a linha correspondente em SHA256SUMS.txt.
 4. Descomprime o ZIP. Guarda a versão atual fora de `~/Applications` e copia **Orchard AI.app** para essa pasta. Abre a app e confirma o modelo, uma conversa e a função que precisas. Se houver problemas, fecha-a e repõe a cópia anterior.
 
 As aplicações têm assinatura local. Se o macOS impedir a abertura de um pacote descarregado, usa a cópia local de confiança ou recompila o código da versão pretendida. A reposição da app mantém o código do projeto inalterado.
 
 ## Código desta versão
 
-A versão 2.6.0 mantém o histórico e reutiliza os modelos já instalados. A pesquisa de documentos usa um índice local de palavras e dispensa modelos adicionais. As novas tabelas são criadas ao abrir o serviço. O gerador opcional é instalado em separado, conforme o [guia de imagens](Começar.md#imagens).
+A versão 3.0.0 mantém o histórico e reutiliza os modelos já instalados. A pesquisa de documentos usa um índice local de palavras e dispensa modelos adicionais. As novas tabelas são criadas ao abrir o serviço. O gerador opcional é instalado em separado, conforme o [guia de imagens](Começar.md#imagens).
 
 Com as ferramentas de compilação do Xcode instaladas, executa `./build.sh` na raiz do projeto. A aplicação compilada fica em `build/Orchard AI.app`.
 
@@ -92,4 +106,4 @@ Com as ferramentas de compilação do Xcode instaladas, executa `./build.sh` na 
 
 O arquivo local de releases deste Mac fica em `Resultados/Releases/`. As pastas de compilação, os ZIPs e os registos de execução ficam fora do controlo de versões.
 
-Para publicar uma fase nova, confirma primeiro a versão e o número da compilação em `Info.plist`. Testa a aplicação, revê as alterações, cria um commit e uma etiqueta nova. Publica o ZIP da app e as somas de verificação numa release com a mesma etiqueta. Preserva as etiquetas anteriores para permitir a recuperação.
+Para publicar uma fase nova, confirma primeiro a versão e o número da compilação em `Info.plist`. Testa a aplicação, revê as alterações, cria um commit e uma etiqueta nova. Publica os pacotes dos três sistemas, o instalador do Mac e as somas de verificação numa release com a mesma etiqueta. Preserva as etiquetas anteriores para permitir a recuperação.

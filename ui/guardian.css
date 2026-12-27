@@ -1,0 +1,16 @@
+.guardianBanner,.guardianRow{display:flex;align-items:flex-start;gap:12px;padding:14px 5px}
+.guardianBanner{align-items:center;background:var(--tint);color:var(--focus);padding:13px 15px;border-radius:12px;margin:6px 0 15px}
+.guardianRow{border-top:1px solid var(--line)}
+.guardianRow>svg{color:var(--focus);margin-top:2px}
+.guardianRow>span,.guardianBanner>span{flex:1}
+.guardianValues{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:10px}
+.guardianValues>div{border:1px solid var(--line);border-radius:11px;padding:10px 12px}
+.guardianValues strong{font-size:21px;font-weight:550;font-variant-numeric:tabular-nums}
+.guardianTitle{margin:18px 0 8px;font-size:14px;font-weight:600}
+.guardianChange{margin:10px 0;padding:11px 14px;background:var(--bubble);border-radius:10px}
+.guardianChange>div{user-select:text;-webkit-user-select:text;overflow-wrap:anywhere;margin:3px 0 5px;font:13px/1.5 ui-monospace,monospace}
+#guardianView details{padding:9px 0;font-size:13px;border-top:1px solid var(--line)}
+#guardianView summary{cursor:pointer;color:var(--sub)}
+#guardianView .guardianFoot{font-size:12px;margin:14px 0 0}
+#guardianView .bar{flex-wrap:wrap}
+#hubBadge{margin-left:auto;color:var(--focus);font-size:20px;line-height:1}
