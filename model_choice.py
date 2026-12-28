@@ -1,4 +1,5 @@
 """Escolha local, por mensagem, entre os tamanhos Qwen3.5 conhecidos pelo Orchard."""
+from orchard_language import tr
 import ctypes as c
 import os
 from pathlib import Path
@@ -15,7 +16,8 @@ _OLLAMA = {'qwen3.5:0.8b': 1300, 'qwen3.5:2b': 2600, 'qwen3.5:4b': 3200,
 _COMPLEX = re.compile(
     r'```|\b(?:programa(?:r|ção)?|implementa\w*|código|algoritmo|refatora\w*|python|'
     r'javascript|script|sql|debug\w*|analisa\w*|análise|compara\w*|racioc\w*|resolve\w*|'
-    r'passo a passo|em detalhe|code|analy[sz]e|compare|step by step)\b', re.IGNORECASE)
+    r'passo a passo|em detalhe|code|coding|program(?:ming)?|implement\w*|algorithms?|refactor\w*|'
+    r'analy[sz]\w*|compar\w*|reasoning|solve|in detail|step by step|step-by-step)\b', re.IGNORECASE)
 
 
 def _windows_ram():
@@ -148,7 +150,7 @@ def choose(catalog, preferred, text, *, stats, performance, agent=False, program
     """Usa os modelos instalados. A consulta de capacidades recebe apenas o identificador."""
     models = candidates(catalog)
     if not models:
-        raise ValueError('Sem Qwen3.5 original disponível. Seleciona um modelo manualmente.')
+        raise ValueError(tr('Sem Qwen3.5 original disponível. Seleciona um modelo manualmente.', 'No original Qwen3.5 model available. Choose a model manually.'))
     mac = hasattr(catalog, 'PATHS')
     estimates = _MLX if mac else _OLLAMA
     sizes = stats.get('sizes') or {}
@@ -167,29 +169,29 @@ def choose(catalog, preferred, text, *, stats, performance, agent=False, program
     # disponível é uma estimativa momentânea e favorece modelos leves sob pressão.
     safe = [m for m in models if not total or needs[m] <= total * .70]
     if not safe:
-        raise ValueError('Pouca RAM para a escolha automática. Seleciona um modelo manualmente.')
+        raise ValueError(tr('Pouca RAM para a escolha automática. Seleciona um modelo manualmente.', 'Too little RAM for automatic selection. Choose a model manually.'))
     fitting = [m for m in safe if available is None or needs[m] <= available]
     quality = programmer or agent or thinking or len(text) > 800 or _COMPLEX.search(text)
     if not fitting or not total:
         order = sorted(safe, key=needs.get)
-        reason = 'Modelo mais leve para limitar o uso de memória.'
+        reason = tr('Modelo mais leve para limitar o uso de memória.', 'Lighter model to limit memory use.')
     elif len(models) == 1:
         order = fitting
-        reason = 'Único modelo disponível para a escolha automática.'
+        reason = tr('Único modelo disponível para a escolha automática.', 'Only one model available for automatic selection.')
     elif quality:
         order = fitting[::-1]
         if order[0] != models[-1]:
-            reason = 'Modelo mais leve para deixar margem na memória.'
+            reason = tr('Modelo mais leve para deixar margem na memória.', 'Lighter model to leave some memory free.')
         elif programmer or agent:
-            reason = 'Mais capacidade para trabalhar com ferramentas.'
+            reason = tr('Mais capacidade para trabalhar com ferramentas.', 'More capacity for using tools.')
         elif thinking:
-            reason = 'Mais capacidade para raciocínio.'
+            reason = tr('Mais capacidade para raciocínio.', 'More capacity for reasoning.')
         else:
-            reason = 'Mais capacidade para código e análise.'
+            reason = tr('Mais capacidade para código e análise.', 'More capacity for coding and analysis.')
     else:
         order, measured = _fast(fitting, performance, loaded, preferred)
-        reason = ('Rapidez estimada pelos testes locais.' if measured
-                  else 'Modelo leve para um pedido curto.')
+        reason = (tr('Rapidez estimada pelos testes locais.', 'Speed estimated from local tests.') if measured
+                  else tr('Modelo leve para um pedido curto.', 'Lightweight model for a short request.'))
     required = {'completion'}
     if agent or programmer:
         required.add('tools')
@@ -201,6 +203,6 @@ def choose(catalog, preferred, text, *, stats, performance, agent=False, program
         # Ambos os originais MLX incluem visão, ferramentas e raciocínio.
         if mac or (capabilities and required <= capabilities(model)):
             if model != order[0]:
-                reason = 'Modelo com as capacidades necessárias para este pedido.'
+                reason = tr('Modelo com as capacidades necessárias para este pedido.', 'Model with the capabilities this request needs.')
             return model, reason
-    raise ValueError('Sem modelo compatível com este pedido no modo automático. Revê o modelo e as ferramentas.')
+    raise ValueError(tr('Sem modelo compatível com este pedido no modo automático. Revê o modelo e as ferramentas.', 'No compatible model for this request in automatic mode. Review your model and tools.'))

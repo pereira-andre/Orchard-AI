@@ -7,23 +7,24 @@
   <title>Orchard AI</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="access.css">
+  <script defer src="i18n.js"></script>
   <script defer src="accessQuick.js"></script>
 </head>
 <body class="accessQuick">
-  <div class="accessBrand"><img src="mark.svg" alt="">Acesso rápido<span class="fill"></span><small>Rever antes de enviar</small></div>
+  <div class="accessBrand"><img src="mark.svg" alt=""><span data-en="Quick access">Acesso rápido</span><span class="fill"></span><small data-en="Review before sending">Rever antes de enviar</small></div>
   <textarea id="quickText" autofocus aria-label="Texto para o Orchard" placeholder="Escreve uma pergunta ou cola a seleção de outra aplicação…" maxlength="11500" rows="4" spellcheck="false"></textarea>
   <div class="accessRow">
     <select id="quickChoice" aria-label="Ação">
-      <option value="plain">Perguntar</option>
-      <option value="explain">Explicar</option>
-      <option value="fix">Corrigir</option>
-      <option value="translate">Traduzir para português</option>
-      <option value="english">Traduzir para inglês</option>
-      <option value="digest">Resumir</option>
+      <option value="plain" data-en="Ask">Perguntar</option>
+      <option value="explain" data-en="Explain">Explicar</option>
+      <option value="fix" data-en="Proofread">Corrigir</option>
+      <option value="translate" data-en="Translate into Portuguese">Traduzir para português</option>
+      <option value="english" data-en="Translate into English">Traduzir para inglês</option>
+      <option value="digest" data-en="Summarize">Resumir</option>
     </select>
     <div class="fill"></div>
-    <button id="quickCancel" class="secondary">Cancelar</button>
-    <button id="quickCompose" class="primary" disabled>Preparar no Orchard</button>
+    <button id="quickCancel" class="secondary" data-en="Cancel">Cancelar</button>
+    <button id="quickCompose" class="primary" data-en="Draft in Orchard" disabled>Preparar no Orchard</button>
   </div>
 </body>
 </html>

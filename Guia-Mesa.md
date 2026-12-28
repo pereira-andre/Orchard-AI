@@ -1,8 +1,10 @@
 # Mesa de agentes
 
-[English](Guia-Mesa.en.md) · [Orchard AI 3.4.0](README.md)
+[English](Guia-Mesa.en.md) · [Orchard AI 3.4.1](README.pt.md)
 
 A Mesa liga fontes de texto, agentes e operações num circuito que podes testar por partes e repetir. Escolhe um projeto e abre **Mesa de agentes** na barra lateral. Usa **Guardar** para conservar o circuito no projeto ou [exporta um ficheiro JSON](#partilhar-um-circuito-em-json) para o partilhares.
+
+Este guia segue os nomes da interface portuguesa. Podes mudar o idioma em **Definições → Geral → Idioma / Language**. Os circuitos que já guardaste mantêm os nomes e as instruções originais.
 
 ## Experimentar sem modelo nem Internet
 

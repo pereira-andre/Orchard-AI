@@ -18,6 +18,8 @@ import recycle
 import routines
 import websearch
 
+from orchard_language import tr
+
 SCHEMA="""
 CREATE TABLE IF NOT EXISTS orchard_rules(
  id TEXT PRIMARY KEY,pid TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -28,7 +30,9 @@ CREATE TABLE IF NOT EXISTS orchard_jobs(
  created INTEGER NOT NULL,report TEXT NOT NULL,unread INTEGER NOT NULL);
 """
 ACTIONS={'flowList','flowReview','flowRun','flowPause','flowRemove','flowRead'}
-KINDS={'folder':'Resumir documentos','invoices':'Organizar faturas','news':'Pesquisar e comparar','site':'Ler página HTTPS','duplicates':'Identificar duplicados'}
+KINDS={'folder':('Resumir documentos', 'Summarize documents'),'invoices':('Organizar faturas', 'Organize invoices'),'news':('Pesquisar e comparar', 'Search and compare'),'site':('Ler página HTTPS',
+                                     'Read an HTTPS page'),'duplicates':('Identificar duplicados',
+                                     'Find duplicates')}
 EXTS={'md','txt','pdf','docx','xlsx','pptx','csv','rtf','odt'}
 check=hub.check
 now=lambda:int(time.time()*1000)
@@ -40,42 +44,55 @@ def preview(app,d):
     config=dict(kind=d.get('kind'),schedule=d.get('schedule'),root=root,
                 condition=routines._text(d.get('condition',''),100),format=d.get('format'))
     kind=config['kind']
-    check(kind in KINDS and config['format'] in ('notice','pdf','md','xlsx'),'Escolhe uma tarefa e o resultado.')
+    check(kind in KINDS and config['format'] in ('notice','pdf','md','xlsx'),tr('Escolhe uma tarefa e o resultado.',
+                                     'Choose a task and the output.'))
     repeat=config['schedule']
     check(repeat in ('once','interval','daily','weekly'))
     if repeat=='interval':
         minutes=d.get('minutes')
-        check(type(minutes) is int and 15<=minutes<=10080,'Usa um intervalo entre 15 e 10 080 minutos.')
+        check(type(minutes) is int and 15<=minutes<=10080,tr('Usa um intervalo entre 15 e 10 080 minutos.',
+                                     'Use an interval between 15 and 10,080 minutes.'))
         config.update(minutes=minutes)
     elif repeat!='once':
         at=d.get('at')
-        check(type(at) is int and now()<at<253370764800000,'Indica uma data e hora futuras.')
+        check(type(at) is int and now()<at<253370764800000,tr('Indica uma data e hora futuras.',
+                                     'Choose a date and time in the future.'))
         config.update(at=at,_local=datetime.fromtimestamp(at/1000).isoformat())
-    when='Agora, uma vez.' if repeat=='once' else routines._when(config)
+    when=tr('Agora, uma vez.', 'Run once now.') if repeat=='once' else routines._when(config)
     config.update(organize=kind=='invoices' and d.get('organize') is True,onlyNew=d.get('onlyNew') is True)
     with files._directory(root,[]) as (_,chain):config['rootChain']=chain
     if kind in ('news','site'):
         query=routines._text(d.get('query'),400,True)
         if kind=='news':
             config['query']=websearch.prepare_search(query)
-            access='Enviar apenas estes termos ao Bing e, se necessário, ao Naver. Comparar títulos, ligações e excertos.\n'+query
+            access=tr('Enviar apenas estes termos ao Bing e, se necessário, ao Naver. Comparar títulos, ligações e excertos.\n',
+                      'Send only these terms to Bing and, if necessary, to Naver. Compare titles, links and excerpts.\n')+query
         else:
             config['url']=monitor.validate_url(query)
-            access='Ler texto de uma página HTTPS pública, sem sessão nem redirecionamentos. O site recebe o IP.\n'+config['url']
+            access=tr('Ler texto de uma página HTTPS pública, sem sessão nem redirecionamentos. O site recebe o IP.\n',
+                      'Read the text of a public HTTPS page without a signed-in session or redirects. '
+                      'The website receives your IP address.\n')+config['url']
     else:
         source=files._parts(d.get('path') or '.',True)
         with files._directory(root,source) as (_,chain):config['chain']=chain
         config['source']=source
-        access=('Ler documentos diretamente nesta pasta, até 50 por execução e 20 MiB por ficheiro. '
-                'Extensões permitidas · '+', '.join(sorted(EXTS))+'.\n'+str(Path(root).joinpath(*source)))
-    extra='\nConter «'+config['condition']+'»' if config['condition'] else ''
-    if config['onlyNew']:extra+='\nApenas novidades após a primeira leitura, que inclui os atuais.'
-    extra+='\nGuardar registo no Orchard e avisar quando houver resultados.'
+        access=(tr('Ler documentos diretamente nesta pasta, até 50 por execução e 20 MiB por ficheiro. '
+                'Extensões permitidas · ',
+                   'Read documents directly in this folder, up to 50 per run and 20 MiB per file. Allowed extensions · ')+', '.join(sorted(EXTS))+'.\n'+str(Path(root).joinpath(*source)))
+    extra=tr('\nConter «', '\nContains “')+config['condition']+tr('»', '”') if config['condition'] else ''
+    if config['onlyNew']:extra+=tr('\nApenas novidades após a primeira leitura, que inclui os atuais.',
+                                   '\nThe first check includes current items. Subsequent checks include only new items.')
+    extra+=tr('\nGuardar registo no Orchard e avisar quando houver resultados.',
+              '\nKeep a record in Orchard and notify you of results.')
     if config['format']!='notice':
-        extra+='\nCriar relatório '+config['format'].upper()+' na pasta do projeto, fora do cofre.\n'+root
+        extra+=tr('\nCriar relatório ', '\nCreate a report in ')+config['format'].upper()+tr(' na pasta do projeto, fora do cofre.\n',
+                                     ' in the project folder, outside the vault.\n')+root
     if config['organize']:
-        extra+='\nCriar pastas Faturas-AAAA-MM e copiar faturas com datas reconhecidas na pasta do projeto. Preservar os originais. Sem substituir ficheiros.'
-    return hub.review(app,pid,'flow',KINDS[kind]+'\n'+when+'\n'+access+extra,config,'Autorizar automatização?')
+        extra+=tr('\nCriar pastas Faturas-AAAA-MM e copiar faturas com datas reconhecidas na pasta do projeto. Preservar os originais. Sem substituir ficheiros.',
+                  '\nCreate folders named Faturas-YYYY-MM and copy invoices with recognized dates into '
+                  'them in the project folder. Preserve originals and never overwrite files.')
+    return hub.review(app,pid,'flow',tr(*KINDS[kind])+'\n'+when+'\n'+access+extra,config,tr('Autorizar automatização?',
+                                     'Allow automation?'))
 
 
 def scope(app,pid,cfg):
@@ -88,11 +105,12 @@ def scope(app,pid,cfg):
 
 def activate(app,pid,cfg):
     scope(app,pid,cfg)
-    check(app.db.execute('SELECT count(*) FROM orchard_rules').fetchone()[0]<24,'Limite de 24 automatizações.')
+    check(app.db.execute('SELECT count(*) FROM orchard_rules').fetchone()[0]<24,tr('Limite de 24 automatizações.',
+                                     'Limit of 24 automations.'))
     rid=secrets.token_hex(16)
     app.db.execute("INSERT INTO orchard_rules VALUES(?,?,?,1,?,'{}',0)",(rid,pid,json.dumps(cfg),cfg.get('at',now())))
-    hub.event(app,pid,'Autorização concedida',KINDS[cfg['kind']])
-    return dict(message='Automatização autorizada.',rid=rid)
+    hub.event(app,pid,tr('Autorização concedida', 'Permission granted'),tr(*KINDS[cfg['kind']]))
+    return dict(message=tr('Automatização autorizada.', 'Automation authorized.'),rid=rid)
 
 
 def _invoice(text):
@@ -103,7 +121,7 @@ def _invoice(text):
     except ValueError:stamp=None
     totals={v.replace(' ','').replace('.','') for v in re.findall(
         r'(?im)\btotal(?:\s+(?:a pagar|com iva|da fatura))?\s*[:=]?\s*(?:€\s*)?([0-9][0-9. ]*,\d\d)\s*(?:€|eur\b)',text)}
-    amount=next(iter(totals)) if len(totals)==1 else 'Confirmar'
+    amount=next(iter(totals)) if len(totals)==1 else tr('Confirmar', 'Review')
     return stamp.strftime('%Y-%m-%d') if stamp else '',amount
 
 
@@ -126,10 +144,14 @@ def _read(cfg,previous,cancel):
             digest=hashlib.sha256(text.encode()).hexdigest()
             values[key]=digest
             if only and previous.get(key)==digest:continue
-            state='Alterado' if key in previous and previous[key]!=digest else 'Igual' if key in previous else 'Novo'
-            rows.append([state,key,files.select_context(text,condition,1050)])
+            state=tr('Alterado', 'Changed') if key in previous and previous[key]!=digest else tr('Igual', 'Unchanged') if key in previous else tr('Novo', 'New')
+            # A mudança de idioma não altera o conteúdo nem o resumo usado na comparação.
+            excerpt=files.select_context(text,condition,1050)
+            if kind=='site' and excerpt.startswith('Página · '):
+                excerpt=tr('Página · ', 'Page · ')+excerpt[len('Página · '):]
+            rows.append([state,key,excerpt])
         if kind=='news':
-            rows.extend(['Saiu dos resultados',key,''] for key in previous if key not in values)
+            rows.extend([tr('Saiu dos resultados', 'No longer in the results'),key,''] for key in previous if key not in values)
         return values,rows,copies
     seen={}
     volume=0
@@ -138,20 +160,20 @@ def _read(cfg,previous,cancel):
         with files.os.scandir(fd) as directory:
             entries=[]
             for i,entry in enumerate(directory):
-                check(i<4096,'Pasta demasiado grande. Escolhe uma subpasta.')
+                check(i<4096,tr('Pasta demasiado grande. Escolhe uma subpasta.', 'Folder too large. Choose a subfolder.'))
                 name=entry.name
                 if (not files._permitted(name) or name.startswith('Orchard-relatorio-') or files._kind(name) not in EXTS
                         or not entry.is_file(follow_symlinks=False)):continue
                 info=entry.stat(follow_symlinks=False)
                 if info.st_nlink!=1 or files._hidden(info) or not stat.S_ISREG(info.st_mode):continue
                 entries.append(name)
-        check(len(entries)<=50,'Escolhe uma pasta com até 50 documentos.')
+        check(len(entries)<=50,tr('Escolhe uma pasta com até 50 documentos.', 'Choose a folder with up to 50 documents.'))
         for name in sorted(entries):
-            if cancel.is_set():raise ValueError('Cancelada.')
+            if cancel.is_set():raise ValueError(tr('Cancelada.', 'Canceled.'))
             raw,info=files._file(fd,name,files.MAX_INPUT)
             check(raw is not None,files.CHANGED)
             volume+=len(raw)
-            check(volume<=100*1024**2,'O conjunto ultrapassa 100 MiB.')
+            check(volume<=100*1024**2,tr('O conjunto ultrapassa 100 MiB.', 'The total exceeds 100 MiB.'))
             digest=hashlib.sha256(raw).hexdigest()
             values[name]=digest
             if kind=='duplicates':
@@ -162,24 +184,27 @@ def _read(cfg,previous,cancel):
             if only and previous.get(name)==digest:continue
             try:text=files._extract(raw,files._kind(name))
             except (ValueError,OSError):
-                rows.append([name,'Ignorado','Conteúdo protegido, inválido ou sem texto legível.'])
+                rows.append([name,tr('Ignorado', 'Skipped'),tr('Conteúdo protegido, inválido ou sem texto legível.',
+                                     'Protected or invalid content, or no readable text.')])
                 values.pop(name,None)
                 continue
             if condition and condition not in text.casefold():continue
             if kind=='invoices':
                 date,amount=_invoice(text)
-                rows.append([name,date or 'Confirmar',amount])
+                rows.append([name,date or tr('Confirmar', 'Review'),amount])
                 if date and cfg['organize'] and re.search(r'\b(?:fatura|factura|invoice|recibo)\b',text,re.I):
                     copies.append(('/'.join(cfg['source']+[name]),'Faturas-'+date[:7],name,info))
             else:
-                lines=' '.join(files.select_context(text,condition or 'resumo total conclusão',740).split())
-                rows.append([name,'Igual' if previous.get(name)==digest else 'Alterado' if name in previous else 'Novo',lines])
+                lines=' '.join(files.select_context(text,condition or tr('resumo total conclusão', 'summary total conclusion'),740).split())
+                rows.append([name,tr('Igual', 'Unchanged') if previous.get(name)==digest else tr('Alterado', 'Changed') if name in previous else tr('Novo',
+                                     'New'),lines])
     return values,rows,copies
 
 
 def _worker(inbox,rid,cfg,previous,cancel):
     try:reply=(_read(cfg,previous,cancel),None)
-    except Exception as e:reply=(None,str(e)[:230] if isinstance(e,ValueError) else 'Não foi possível efetuar a leitura.')
+    except Exception as e:reply=(None,str(e)[:230] if isinstance(e,ValueError) else tr('Não foi possível efetuar a leitura.',
+                                     'Could not read the source.'))
     inbox.put(('flow',rid,cancel,*reply))
 
 
@@ -202,7 +227,7 @@ def tick(app):
     except (OSError,ValueError):
         with app.db:
             project_changed(app,row['pid'])
-            hub.event(app,row['pid'],'Automatização suspensa',files.CHANGED,'Pausada')
+            hub.event(app,row['pid'],tr('Automatização suspensa', 'Automation suspended'),files.CHANGED,tr('Pausada', 'Paused'))
         return
     rid=row['id']
     cancel=threading.Event()
@@ -213,9 +238,9 @@ def tick(app):
 
 
 def _output(app,pid,cfg,rows,copies):
-    headers={'invoices':['Documento','Data','Total em EUR'],'duplicates':['Documento','Igual a','Tamanho'],
-             'folder':['Documento','Estado','Excerto relevante']}.get(cfg['kind'],['Estado','Fonte','Texto'])
-    report=KINDS[cfg['kind']]+' · '+datetime.now().strftime('%d/%m/%Y %H:%M')+'\n\n'+'\n\n'.join(' · '.join(r) for r in rows)
+    headers={'invoices':[tr('Documento', 'Document'),tr('Data', 'Date'),tr('Total em EUR', 'Total in EUR')],'duplicates':[tr('Documento', 'Document'),tr('Igual a', 'Same as'),tr('Tamanho', 'Size')],
+             'folder':[tr('Documento', 'Document'),tr('Estado', 'Status'),tr('Excerto relevante', 'Relevant excerpt')]}.get(cfg['kind'],[tr('Estado', 'Status'),tr('Fonte', 'Source'),tr('Texto', 'Text')])
+    report=tr(*KINDS[cfg['kind']])+' · '+datetime.now().strftime(tr('%d/%m/%Y %H:%M', '%Y-%m-%d %H:%M'))+'\n\n'+'\n\n'.join(' · '.join(r) for r in rows)
     paths=[]
     if rows and cfg['format']!='notice':
         fmt=cfg['format']
@@ -230,7 +255,7 @@ def _output(app,pid,cfg,rows,copies):
         check(plan['scope']==cfg['rootChain'],files.CHANGED)
         hub.save_file(plan)
         paths.append(name)
-        hub.event(app,pid,'Criar relatório',name,undo=dict(op='export',root=cfg['root'],path=name,source=name,stamp=hub.stamp(cfg['root'],name)))
+        hub.event(app,pid,tr('Criar relatório', 'Create report'),name,undo=dict(op='export',root=cfg['root'],path=name,source=name,stamp=hub.stamp(cfg['root'],name)))
     active=dict(pid=pid,root=cfg['root'])
     for source,dest,name,info in copies:
         try:
@@ -244,7 +269,8 @@ def _output(app,pid,cfg,rows,copies):
             hub.apply_local(app,active,proposal)
             paths.append(dest+'/'+name)
         except (ValueError,OSError):
-            paths.append('Sem cópia · '+name+' (destino existente ou acesso recusado)')
+            paths.append(tr('Sem cópia · ', 'Copy skipped · ')+name+tr(' (destino existente ou acesso recusado)',
+                                     ' (destination already exists or access denied)'))
     return ('\n'.join(paths)+'\n\n' if paths else '')+report
 
 
@@ -255,25 +281,27 @@ def completed(app,rid,cancel,data,error):
     row=app.db.execute('SELECT * FROM orchard_rules WHERE id=?',(rid,)).fetchone()
     if not row:return
     pid,cfg=row['pid'],json.loads(row['spec'])
-    report='Sem novidades.'
+    report=tr('Sem novidades.', 'No updates.')
     with app.db:
         if not error:
             previous,rows,copies=data
             try:
                 scope(app,pid,cfg)
                 if rows:report=_output(app,pid,cfg,rows,copies)
-            except (ValueError,OSError) as exc:error=str(exc) if isinstance(exc,ValueError) else 'Erro ao criar o relatório.'
+            except (ValueError,OSError) as exc:error=str(exc) if isinstance(exc,ValueError) else tr('Erro ao criar o relatório.',
+                                     'Could not create the report.')
         if error:
-            report='Falha · '+error
+            report=tr('Falha · ', 'Failed · ')+error
             app.db.execute('UPDATE orchard_rules SET failures=failures+1, enabled=CASE WHEN failures>=2 THEN 0 ELSE enabled END WHERE id=?',(rid,))
-            if row['failures']>=2:report+=' · Pausa após três falhas.'
+            if row['failures']>=2:report+=tr(' · Pausa após três falhas.', ' · Paused after three failures.')
         else:
             app.db.execute('UPDATE orchard_rules SET previous=?,failures=0 WHERE id=?',(json.dumps(previous),rid))
         unread=int(bool(error or rows))
         app.db.execute('INSERT INTO orchard_jobs(rule,created,report,unread) VALUES(?,?,?,?)',(rid,now(),report[:24000],unread))
         app.db.execute('DELETE FROM orchard_jobs WHERE rule=? AND id NOT IN (SELECT id FROM orchard_jobs WHERE rule=? ORDER BY id DESC LIMIT 10)',(rid,rid))
-        hub.event(app,pid,KINDS[cfg['kind']],report.splitlines()[0],'Erro' if error else 'Concluída')
-    if unread:app.notice_extension('flowNotice',message='Há novidades em Ferramentas → Automatizações.')
+        hub.event(app,pid,tr(*KINDS[cfg['kind']]),report.splitlines()[0],tr('Erro', 'Error') if error else tr('Concluída', 'Completed'))
+    if unread:app.notice_extension('flowNotice',message=tr('Há novidades em Ferramentas → Automatizações.',
+                                     'Updates are available in Tools → Automations.'))
 
 
 def action(app,d):
@@ -286,7 +314,7 @@ def action(app,d):
             cfg=json.loads(row['spec'])
             source=cfg.get('url') or cfg.get('query',{}).get('query') or '/'.join(cfg.get('source',[])) or '.'
             history=app.rows('SELECT created,report,unread FROM orchard_jobs WHERE rule=? ORDER BY id DESC',row['id'])
-            result.append(dict(rid=row['id'],label=KINDS[cfg['kind']],enabled=bool(row['enabled']),due=row['due'],
+            result.append(dict(rid=row['id'],label=tr(*KINDS[cfg['kind']]),enabled=bool(row['enabled']),due=row['due'],
                 source=source,format=cfg['format'],condition=cfg['condition'],organize=cfg['organize'],history=history,
                 running=bool(getattr(app,'flow_job',None) and app.flow_job[0]==row['id'])))
         return result
@@ -295,11 +323,12 @@ def action(app,d):
     check(row and d.get('confirmed') is True)
     if op=='flowRead':app.db.execute('UPDATE orchard_jobs SET unread=0 WHERE rule=?',(rid,))
     elif op=='flowRun':
-        check(row['enabled'],'Cria uma nova autorização para retomar esta regra.')
+        check(row['enabled'],tr('Cria uma nova autorização para retomar esta regra.',
+                                'Grant permission again to resume this rule.'))
         app.db.execute('UPDATE orchard_rules SET due=? WHERE id=?',(now(),rid))
     else:
         stop(app,rid)
         if op=='flowRemove':app.db.execute('DELETE FROM orchard_rules WHERE id=?',(rid,))
         elif op=='flowPause':app.db.execute('UPDATE orchard_rules SET enabled=0 WHERE id=?',(rid,))
-        hub.event(app,pid,'Revogar automatização',KINDS[json.loads(row['spec'])['kind']])
+        hub.event(app,pid,tr('Revogar automatização', 'Revoke automation'),tr(*KINDS[json.loads(row['spec'])['kind']]))
     return True

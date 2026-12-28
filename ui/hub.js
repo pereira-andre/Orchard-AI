@@ -1,8 +1,8 @@
 'use strict'
 let hubFile=null, hubTimer=null, hubNonce=0
 const hubButton=(name,label,css='secondary',id='')=>'<button class="'+css+'" data-oaction="'+name+'" data-ref="'+esc(id)+'">'+label+'</button>'
-const hubBack=()=>hubButton('home','Ferramentas')
-const hubDate=stamp=>new Date(stamp).toLocaleString('pt-PT',{dateStyle:'short',timeStyle:'short'})
+const hubBack=()=>hubButton('home',uiText('Ferramentas','Tools'))
+const hubDate=stamp=>new Date(stamp).toLocaleString(uiLocale(),{dateStyle:'short',timeStyle:'short'})
 function hubReset(){
   ++hubNonce
   clearTimeout(hubTimer)
@@ -15,7 +15,7 @@ function hubEvent(e){
   if(e.event==='phoneExpired'||e.event==='flowNotice'||e.event==='extensionError'){
     if(state){
       $('#hubBadge').hidden=false
-      if(!modal.open)showToast(e.message||'Terminou a ligação ao telemóvel.')
+      if(!modal.open)showToast(e.message||uiText('Terminou a ligação ao telemóvel.','Phone disconnected.'))
     }
     return true
   }
@@ -33,46 +33,46 @@ function hubDialog(title,html,wide=true){
 function orchardCenter(){
   $('#hubBadge').hidden=true
   const items=[
-    ['work','pen','Área de trabalho','Editar, pré-visualizar e exportar'],
-    ['smart','brain','Conversas e equipa','Prompts, memória e subagentes'],
-    ['flows','clock','Regras do projeto','Pastas, faturas e pesquisas'],
-    ['activity','retry','Atividade e permissões','Ver acessos e desfazer ações'],
-    ['access','mic','Voz e atalhos','Ditar, transcrever e ligar aplicações'],
-    ['guardian','safety','Guardian','Alterações neste computador'],
-    ['phone','globe','Orchard Remote','Ligar um telemóvel ao projeto'],
-    ['care','lock','Manutenção','Cópias, atualizações e diagnóstico']]
-  hubDialog('Ferramentas','<div class="hubGrid">'+items.map(([a,i,t,s])=>hubButton(a,icon(i,21)+'<span>'+t+'<small>'+s+'</small></span>','hubCard')).join('')+
-    '</div><div class="hubRow"><small>'+icon('folder',14)+' '+esc(project().name)+'</small>'+hubButton('search','Pesquisar nos anexos','hubLink')+'</div>')
+    ['work','pen',uiText('Área de trabalho','Workspace'),uiText('Editar, pré-visualizar e exportar','Edit, preview and export')],
+    ['smart','brain',uiText('Conversas e equipa','Chats and teams'),uiText('Prompts, memória e subagentes','Prompts, memories and subagents')],
+    ['flows','clock',uiText('Regras do projeto','Project rules'),uiText('Pastas, faturas e pesquisas','Folders, invoices and searches')],
+    ['activity','retry',uiText('Atividade e permissões','Activity and permissions'),uiText('Ver acessos e desfazer ações','Review access and undo actions')],
+    ['access','mic',uiText('Voz e atalhos','Voice and shortcuts'),uiText('Ditar, transcrever e ligar aplicações','Dictate, transcribe and connect apps')],
+    ['guardian','safety','Guardian',uiText('Alterações neste computador','Changes on this computer')],
+    ['phone','globe','Orchard Remote',uiText('Ligar um telemóvel ao projeto','Connect a phone to this project')],
+    ['care','lock',uiText('Manutenção','Maintenance'),uiText('Cópias, atualizações e diagnóstico','Backups, updates and diagnostics')]]
+  hubDialog(uiText('Ferramentas','Tools'),'<div class="hubGrid">'+items.map(([a,i,t,s])=>hubButton(a,icon(i,21)+'<span>'+t+'<small>'+s+'</small></span>','hubCard')).join('')+
+    '</div><div class="hubRow"><small>'+icon('folder',14)+' '+esc(project().name)+'</small>'+hubButton('search',uiText('Pesquisar nos anexos','Search attachments'),'hubLink')+'</div>')
 }
 async function hubActivity(){
   const mine=pid, nonce=hubNonce
   const [events,link,guard,flows,routines]=await Promise.all([rpc('hubList',{pid}),rpc('remoteStatus'),rpc('guardianState'),rpc('flowList',{pid}),rpc('routineList')])
   if(!state||mine!==pid||nonce!==hubNonce)return
   const perm=(id,text,note)=>hubButton(id,'<span>'+text+'<small>'+esc(note)+'</small></span>'+icon('arrow',15),'hubCard')
-  hubDialog('Atividade e permissões','<p>'+esc(project().name)+' · Os pedidos de terminal e Internet têm autorização de utilização única.</p><div class="hubGrid">'+
-    perm('agents','Automatizações',routines.items.filter(x=>x.pid===pid&&x.enabled).length+' ativas neste projeto')+
-    perm('flows','Regras do projeto',flows.filter(x=>x.enabled).length+' ativas neste projeto')+
-    perm('phone','Remote',link.running?'Ligação aberta · rever acessos':'Desligado')+
-    perm('guardian','Guardian',guard.enabled?'Observação ativa':'Desligado')+
-    perm('care','Manutenção','Ver cópias e atualizações')+perm('access','Voz e atalhos','Rever integrações desta sessão')+
-    '</div><div class="hubRow"><strong>Histórico do projeto</strong>'+hubButton('clear','Limpar','hubLink')+'</div>'+
-    '<small>Até 200 ações recentes no computador. Podes desfazer até 20 operações de ficheiros compatíveis. Os comandos e o envio para o Lixo não têm reversão automática.</small>'+
-    (events.map(i=>'<div class="hubRow"><div><strong>'+esc(i.label)+'</strong><small>'+esc(i.detail)+'</small><small>'+hubDate(i.created)+' · '+esc(i.state)+'</small></div>'+(i.reversible?hubButton('undo','Desfazer','secondary',i.id):'')+'</div>').join('')||'<p>Ainda não há operações registadas.</p>')+
+  hubDialog(uiText('Atividade e permissões','Activity and permissions'),'<p>'+esc(project().name)+` ${uiText('· Os pedidos de terminal e Internet têm autorização de utilização única.','· Terminal and web requests need one-time approval.')}</p><div class="hubGrid">`+
+    perm('agents',uiText('Automatizações','Automations'),routines.items.filter(x=>x.pid===pid&&x.enabled).length+uiText(' ativas neste projeto',' active in this project'))+
+    perm('flows',uiText('Regras do projeto','Project rules'),flows.filter(x=>x.enabled).length+uiText(' ativas neste projeto',' active in this project'))+
+    perm('phone','Remote',link.running?uiText('Ligação aberta · rever acessos','Connected · review access'):uiText('Desligado','Disconnected'))+
+    perm('guardian','Guardian',guard.enabled?uiText('Observação ativa','Monitoring active'):uiText('Desligado','Disconnected'))+
+    perm('care',uiText('Manutenção','Maintenance'),uiText('Ver cópias e atualizações','View backups and updates'))+perm('access',uiText('Voz e atalhos','Voice and shortcuts'),uiText('Rever integrações desta sessão','Review integrations for this session'))+
+    `</div><div class="hubRow"><strong>${uiText('Histórico do projeto','Project history')}</strong>`+hubButton('clear',uiText('Limpar','Clean up'),'hubLink')+'</div>'+
+    `<small>${uiText('Até 200 ações recentes no computador. Podes desfazer até 20 operações de ficheiros compatíveis. Os comandos e o envio para o Lixo não têm reversão automática.','Up to 200 recent actions on this computer. You can undo up to 20 supported file operations. Commands and moves to Trash cannot be undone automatically.')}</small>`+
+    (events.map(i=>'<div class="hubRow"><div><strong>'+esc(i.label)+'</strong><small>'+esc(i.detail)+'</small><small>'+hubDate(i.created)+' · '+esc(i.state)+'</small></div>'+(i.reversible?hubButton('undo',uiText('Desfazer','Undo'),'secondary',i.id):'')+'</div>').join('')||`<p>${uiText('Ainda não há operações registadas.','No recorded actions yet.')}</p>`)+
     '<div class="bar">'+hubBack()+'</div>')
 }
 function hubSearch(){
-  hubDialog('Pesquisar nos anexos','<p>Texto dos ficheiros anexados às conversas de '+esc(project().name)+'.</p><input autofocus id="hubSearch" maxlength="120" placeholder="Termos ou nome do ficheiro"><div class="bar">'+hubBack()+hubButton('doSearch','Pesquisar','primary')+'</div><div id="hubHits"></div>')
+  hubDialog(uiText('Pesquisar nos anexos','Search attachments'),`<p>${uiText('Texto dos ficheiros anexados às conversas de','Text from files attached to chats in')} `+esc(project().name)+`.</p><input autofocus id="hubSearch" maxlength="120" placeholder="${uiText('Termos ou nome do ficheiro','Search terms or file name')}"><div class="bar">`+hubBack()+hubButton('doSearch',uiText('Pesquisar','Search'),'primary')+'</div><div id="hubHits"></div>')
   $('#hubSearch').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();perform(hubFind)}}
 }
 async function hubFind(){
   const el=$('#hubHits')
   const rows=await rpc('hubSearch',{pid,term:$('#hubSearch').value.trim()})
-  el.innerHTML=rows.map(r=>hubButton('jump','<span>'+esc(r.name)+' · '+esc(r.title)+'<small>'+esc(r.text)+'</small></span>','hubCard',JSON.stringify([r.cid,r.mid]))).join('')||'<p>Sem resultados.</p>'
+  el.innerHTML=rows.map(r=>hubButton('jump','<span>'+esc(r.name)+' · '+esc(r.title)+'<small>'+esc(r.text)+'</small></span>','hubCard',JSON.stringify([r.cid,r.mid]))).join('')||`<p>${uiText('Sem resultados.','No results.')}</p>`
 }
 function hubReview(r,kind){
-  const button=kind==='flow'?'Autorizar e ativar':kind==='undo'?'Confirmar reposição':'Guardar'
+  const button=kind==='flow'?uiText('Autorizar e ativar','Allow and enable'):kind==='undo'?uiText('Confirmar reposição','Confirm restore'):uiText('Guardar','Save')
   const scope=pid
-  hubDialog(r.title,'<pre class="review">'+esc(r.detail)+'</pre><div class="bar">'+hubButton('cancelGrant','Cancelar')+hubButton('grant',button,'primary')+'</div>')
+  hubDialog(r.title,'<pre class="review">'+esc(r.detail)+'</pre><div class="bar">'+hubButton('cancelGrant',uiText('Cancelar','Cancel'))+hubButton('grant',button,'primary')+'</div>')
   const grant=$('[data-oaction=grant]')
   grant.onclick=async e=>{
     if(!e.isTrusted&&!window.webkit.messageHandlers.test)return
@@ -84,8 +84,8 @@ function hubReview(r,kind){
       if(!state||pid!==scope)return
       if(result.choose){
         const outcome=await rpc('saveDocumentAs',{name:result.name,bytes:result.bytes})
-        if(!outcome?.saved){modal.close();showToast('Exportação cancelada.');return}
-        result.message='Documento exportado.'
+        if(!outcome?.saved){modal.close();showToast(uiText('Exportação cancelada.','Export cancelled.'));return}
+        result.message=uiText('Documento exportado.','Document exported.')
       }
       if(kind==='flow')await hubFlows()
       else if(kind==='undo')await hubActivity()
@@ -97,24 +97,24 @@ function hubReview(r,kind){
   }
 }
 function hubFlowsForm(){
-  hubDialog('Nova regra do projeto','<small>'+esc(project().name)+' · '+esc(project().folder||'Associa uma pasta ao projeto antes de autorizar.')+'</small>'+
-    '<label for="flowKind">Origem e tarefa</label><select id="flowKind"><option value="folder">Resumir documentos de uma pasta</option><option value="invoices">Extrair valores de faturas</option><option value="news">Pesquisar na Internet e comparar resultados</option><option value="site">Ler texto de uma página HTTPS</option><option value="duplicates">Procurar documentos duplicados</option></select>'+
-    '<label for="flowInput" id="flowLabel">Pasta relativa ao projeto</label><input id="flowInput" maxlength="400" value=".">'+
-    '<label for="flowCondition">Condição opcional</label><input id="flowCondition" maxlength="100" placeholder="Só se contiver esta expressão">'+
-    '<div class="line"><div class="fill"><label for="flowSchedule">Quando</label><select id="flowSchedule"><option value="once">Uma vez, agora</option><option value="interval">Por intervalo</option><option value="daily">Diariamente</option><option value="weekly">Semanalmente</option></select></div><div class="fill"><label for="flowFormat">Resultado</label><select id="flowFormat"><option value="notice">Aviso no Orchard</option><option value="pdf">Aviso e PDF</option><option value="xlsx">Aviso e Excel</option><option value="md">Aviso e Markdown</option></select></div></div>'+
-    '<div id="flowInterval" hidden><label for="flowMinutes">Agora e depois de quantos minutos?</label><input type="number" id="flowMinutes" min="15" max="10080" value="60"></div>'+
-    '<div id="flowAt" hidden><label for="flowTime">Primeira execução · hora local</label><input type="datetime-local" id="flowTime"></div>'+
-    '<label class="hubCheck" id="flowCopy" hidden><input type="checkbox" id="flowOrganize">Copiar para pastas por ano e mês, mantendo os originais</label>'+
-    '<label class="hubCheck"><input id="flowNew" type="checkbox" checked>Só novidades após a primeira verificação</label><small id="flowHint"></small>'+
-    '<div class="bar">'+hubButton('flows','Voltar')+hubButton('checkFlow','Rever autorização','primary')+'</div>')
+  hubDialog(uiText('Nova regra do projeto','New project rule'),'<small>'+esc(project().name)+' · '+esc(project().folder||uiText('Associa uma pasta ao projeto antes de autorizar.','Link a folder to this project before granting permission.'))+'</small>'+
+    `<label for="flowKind">${uiText('Origem e tarefa','Source and task')}</label><select id="flowKind"><option value="folder">${uiText('Resumir documentos de uma pasta','Summarize documents in a folder')}</option><option value="invoices">${uiText('Extrair valores de faturas','Extract invoice amounts')}</option><option value="news">${uiText('Pesquisar na Internet e comparar resultados','Search the web and compare results')}</option><option value="site">${uiText('Ler texto de uma página HTTPS','Read text from an HTTPS page')}</option><option value="duplicates">${uiText('Procurar documentos duplicados','Find duplicate documents')}</option></select>`+
+    `<label for="flowInput" id="flowLabel">${uiText('Pasta relativa ao projeto','Folder relative to project')}</label><input id="flowInput" maxlength="400" value=".">`+
+    `<label for="flowCondition">${uiText('Condição opcional','Optional condition')}</label><input id="flowCondition" maxlength="100" placeholder="${uiText('Só se contiver esta expressão','Only if it contains this phrase')}">`+
+    `<div class="line"><div class="fill"><label for="flowSchedule">${uiText('Quando','When')}</label><select id="flowSchedule"><option value="once">${uiText('Uma vez, agora','Once, now')}</option><option value="interval">${uiText('Por intervalo','At intervals')}</option><option value="daily">${uiText('Diariamente','Daily')}</option><option value="weekly">${uiText('Semanalmente','Weekly')}</option></select></div><div class="fill"><label for="flowFormat">${uiText('Resultado','Result')}</label><select id="flowFormat"><option value="notice">${uiText('Aviso no Orchard','Notification in Orchard')}</option><option value="pdf">${uiText('Aviso e PDF','Notification and PDF')}</option><option value="xlsx">${uiText('Aviso e Excel','Notification and Excel')}</option><option value="md">${uiText('Aviso e Markdown','Notification and Markdown')}</option></select></div></div>`+
+    `<div id="flowInterval" hidden><label for="flowMinutes">${uiText('Agora e depois de quantos minutos?','Run now and repeat every how many minutes?')}</label><input type="number" id="flowMinutes" min="15" max="10080" value="60"></div>`+
+    `<div id="flowAt" hidden><label for="flowTime">${uiText('Primeira execução · hora local','First run · local time')}</label><input type="datetime-local" id="flowTime"></div>`+
+    `<label class="hubCheck" id="flowCopy" hidden><input type="checkbox" id="flowOrganize">${uiText('Copiar para pastas por ano e mês, mantendo os originais','Copy to folders by year and month, keeping the originals')}</label>`+
+    `<label class="hubCheck"><input id="flowNew" type="checkbox" checked>${uiText('Só novidades após a primeira verificação','Only new items after the first check')}</label><small id="flowHint"></small>`+
+    '<div class="bar">'+hubButton('flows',uiText('Voltar','Back'))+hubButton('checkFlow',uiText('Rever autorização','Review permissions'),'primary')+'</div>')
   const update=()=>{
     const kind=$('#flowKind').value
-    $('#flowLabel').textContent=kind==='news'?'Termos públicos de pesquisa':kind==='site'?'URL HTTPS público':'Pasta relativa ao projeto'
+    $('#flowLabel').textContent=kind==='news'?uiText('Termos públicos de pesquisa','Public search terms'):kind==='site'?uiText('URL HTTPS público','Public HTTPS URL'):uiText('Pasta relativa ao projeto','Folder relative to project')
     $('#flowInput').value=['site','news'].includes(kind)?'':'.'
-    $('#flowInput').placeholder=kind==='news'?'Ex. inteligência artificial em Portugal':kind==='site'?'https://exemplo.pt':'Ex. Faturas'
+    $('#flowInput').placeholder=kind==='news'?uiText('Ex. inteligência artificial em Portugal','e.g. artificial intelligence in Portugal'):kind==='site'?uiText('https://exemplo.pt','https://example.org'):uiText('Ex. Faturas','e.g. Invoices')
     $('#flowCopy').hidden=kind!=='invoices'
     $('#flowFormat').value=kind==='invoices'?'xlsx':'notice'
-    $('#flowHint').textContent=({news:'Compara os excertos com a pesquisa anterior. A frequência aplica-se aos pedidos de rede.',site:'Página pública sem sessão nem execução de scripts.',invoices:'Confirma os valores extraídos. PDFs digitalizados sem texto ficam assinalados.',duplicates:'Compara o conteúdo dos ficheiros. Nenhum original é apagado.',folder:'Extrai passagens relevantes de até 50 documentos na pasta. Sem subpastas.'})[kind]
+    $('#flowHint').textContent=({news:uiText('Compara os excertos com a pesquisa anterior. A frequência aplica-se aos pedidos de rede.','Compare snippets with the previous search. The frequency applies to network requests.'),site:uiText('Página pública sem sessão nem execução de scripts.','Public page without sign-in or running scripts.'),invoices:uiText('Confirma os valores extraídos. PDFs digitalizados sem texto ficam assinalados.','Verify extracted amounts. Scanned PDFs without text are flagged.'),duplicates:uiText('Compara o conteúdo dos ficheiros. Nenhum original é apagado.','Compare file contents. All originals stay intact.'),folder:uiText('Extrai passagens relevantes de até 50 documentos na pasta. Sem subpastas.','Extract relevant passages from up to 50 documents in the folder. Subfolders are excluded.')})[kind]
   }
   update()
   $('#flowKind').onchange=update
@@ -128,27 +128,27 @@ function hubFlowsForm(){
 async function hubFlows(){
   const nonce=hubNonce, list=await rpc('flowList',{pid})
   if(!state||nonce!==hubNonce)return
-  hubDialog('Regras do projeto','<div class="hubRow"><small>'+esc(project().name)+' · Regras deste projeto</small>'+hubButton('newFlow','Nova regra','primary')+'</div>'+
-    '<p>Os relatórios e avisos aparecem aqui. As regras usam o segundo plano autorizado em Automatizações. O computador tem de estar acordado e o cofre desbloqueado.</p>'+
-    (list.map(r=>'<details class="hubRule"><summary>'+esc(r.label)+(r.history.some(h=>h.unread)?' · Por ler':'')+
-      '<small>'+esc(r.source)+' · '+(r.running?'Em execução':r.enabled?'Próxima · '+hubDate(r.due):'Inativa')+'</small></summary>'+
-      '<small>'+esc(r.format==='notice'?'Aviso no Orchard':r.format.toUpperCase())+(r.condition?' · Contém «'+esc(r.condition)+'»':'')+(r.organize?' · Cópias mensais':'')+'</small>'+
-      '<div class="bar">'+(r.enabled?hubButton('runFlow','Executar agora','secondary',r.rid):'')+(r.enabled||r.running?hubButton('pauseFlow','Parar','secondary',r.rid):'')+hubButton('removeFlow','Revogar e apagar','danger',r.rid)+'</div>'+
-      (r.history.length?hubButton('readFlow','Marcar como lido','hubLink',r.rid):'')+
-      r.history.map(h=>'<details><summary>'+hubDate(h.created)+(h.unread?' · Por ler':'')+'</summary><pre class="review">'+esc(h.report)+'</pre></details>').join('')+'</details>').join('')||
-      '<div class="hubEmpty">'+icon('clock',26)+'<b>Ainda não há regras</b><small>Experimenta resumir uma pasta ou receber uma tabela de faturas.</small></div>')+
-    '<div class="bar">'+hubBack()+hubButton('flows','Atualizar')+'</div>')
+  hubDialog(uiText('Regras do projeto','Project rules'),'<div class="hubRow"><small>'+esc(project().name)+` ${uiText('· Regras deste projeto','· Rules in this project')}</small>`+hubButton('newFlow',uiText('Nova regra','New rule'),'primary')+'</div>'+
+    `<p>${uiText('Os relatórios e avisos aparecem aqui. As regras usam o segundo plano autorizado em Automatizações. O computador tem de estar acordado e o cofre desbloqueado.','Reports and notifications appear here. Rules use the background permission granted in Automations. The computer must be awake and the vault unlocked.')}</p>`+
+    (list.map(r=>'<details class="hubRule"><summary>'+esc(r.label)+(r.history.some(h=>h.unread)?uiText(' · Por ler',' · Unread'):'')+
+      '<small>'+esc(r.source)+' · '+(r.running?uiText('Em execução','Running'):r.enabled?uiText('Próxima · ','Next · ')+hubDate(r.due):uiText('Inativa','Inactive'))+'</small></summary>'+
+      '<small>'+esc(r.format==='notice'?uiText('Aviso no Orchard','Notification in Orchard'):r.format.toUpperCase())+(r.condition?uiText(' · Contém «',' · Contains «')+esc(r.condition)+'»':'')+(r.organize?uiText(' · Cópias mensais',' · Monthly copies'):'')+'</small>'+
+      '<div class="bar">'+(r.enabled?hubButton('runFlow',uiText('Executar agora','Run now'),'secondary',r.rid):'')+(r.enabled||r.running?hubButton('pauseFlow',uiText('Parar','Stop'),'secondary',r.rid):'')+hubButton('removeFlow',uiText('Revogar e apagar','Revoke and delete'),'danger',r.rid)+'</div>'+
+      (r.history.length?hubButton('readFlow',uiText('Marcar como lido','Mark as read'),'hubLink',r.rid):'')+
+      r.history.map(h=>'<details><summary>'+hubDate(h.created)+(h.unread?uiText(' · Por ler',' · Unread'):'')+'</summary><pre class="review">'+esc(h.report)+'</pre></details>').join('')+'</details>').join('')||
+      '<div class="hubEmpty">'+icon('clock',26)+`<b>${uiText('Ainda não há regras','No rules yet')}</b><small>${uiText('Experimenta resumir uma pasta ou receber uma tabela de faturas.','Try summarizing a folder or receiving a table of invoices.')}</small></div>`)+
+    '<div class="bar">'+hubBack()+hubButton('flows',uiText('Atualizar','Refresh'))+'</div>')
 }
 async function hubPhone(){
   const nonce=hubNonce, status=await rpc('remoteStatus')
   if(!state||nonce!==hubNonce)return
   if(status.running){
-    hubDialog('Orchard Remote','<p>'+esc(project(status.pid)?.name)+' · '+Math.ceil(status.remaining/60)+' min restantes</p>'+
-      '<small>Abre no telemóvel</small><pre class="review">'+esc(status.address)+'</pre>'+
-      (!status.paired?'<small>Código de utilização única · expira em 5 minutos</small><div class="hubCode">'+esc(status.code.match(/.{4}/g).join(' '))+'</div>':'<p>Dispositivo emparelhado</p>')+
-      '<p>Confirma o certificado HTTPS antes de introduzir o código. Se não conseguires verificar a impressão digital de um certificado local, termina a sessão e usa uma ligação com certificado de confiança.</p><small>SHA-256</small><pre class="review">'+esc(status.fingerprint)+'</pre>'+
-      '<small>'+status.caps.map(k=>({chat:'Conversa',books:'Documentos ativos',agents:'Automatizações',approve:'Aprovações'})[k]).join(' · ')+'</small>'+
-      '<div class="bar">'+hubBack()+hubButton('endPhone','Terminar ligação','danger')+'</div>')
+    hubDialog('Orchard Remote','<p>'+esc(project(status.pid)?.name)+' · '+Math.ceil(status.remaining/60)+` ${uiText('min restantes','min left')}</p>`+
+      `<small>${uiText('Abre no telemóvel','Open on your phone')}</small><pre class="review">`+esc(status.address)+'</pre>'+
+      (!status.paired?`<small>${uiText('Código de utilização única · expira em 5 minutos','One-time code · expires in 5 minutes')}</small><div class="hubCode">`+esc(status.code.match(/.{4}/g).join(' '))+'</div>':`<p>${uiText('Dispositivo emparelhado','Device paired')}</p>`)+
+      `<p>${uiText('Confirma o certificado HTTPS antes de introduzir o código. Se não conseguires verificar a impressão digital de um certificado local, termina a sessão e usa uma ligação com certificado de confiança.','Verify the HTTPS certificate before entering your code. If you cannot verify a local certificate fingerprint, end the session and use a connection with a trusted certificate.')}</p><small>SHA-256</small><pre class="review">`+esc(status.fingerprint)+'</pre>'+
+      '<small>'+status.caps.map(k=>({chat:uiText('Conversa','Chat'),books:uiText('Documentos ativos','Active documents'),agents:uiText('Automatizações','Automations'),approve:uiText('Aprovações','Approvals')})[k]).join(' · ')+'</small>'+
+      '<div class="bar">'+hubBack()+hubButton('endPhone',uiText('Terminar ligação','Disconnect'),'danger')+'</div>')
     const opened=hubNonce
     const refresh=async()=>{
       if(!state||opened!==hubNonce||!modal.open)return
@@ -162,43 +162,43 @@ async function hubPhone(){
   }
   const support=await rpc('remoteInfo')
   if(!state||nonce!==hubNonce)return
-  hubDialog('Orchard Remote','<p>Partilha apenas o projeto <b>'+esc(project().name)+'</b> com um telemóvel. A sessão termina ao bloquear o cofre, sair ou após oito horas.</p>'+
-    '<label for="phoneMode">Ligação HTTPS privada</label><select id="phoneMode">'+(support.tailscale?'<option value="tailscale">Tailscale · rede privada</option>':'')+'<option value="local">Rede privada · certificado temporário</option><option value="certificate">Certificado próprio</option></select>'+
-    '<div id="phoneAddr"><label for="phoneIP">Endereço IPv4 deste computador</label><input id="phoneIP" list="addresses" value="'+esc(support.addresses[0]||'')+'"><datalist id="addresses">'+support.addresses.map(ip=>'<option value="'+esc(ip)+'">').join('')+'</datalist></div><small id="phoneHint"></small>'+
-    [['chat','Conversar · a nova conversa fica no projeto'],['books','Ler os documentos ativos da biblioteca'],['agents','Consultar avisos, marcar como lido e pausar automatizações'],['approve','Rever e aprovar pesquisas, gravações e organização de ficheiros neste projeto']].map(([key,title])=>'<label class="hubCheck"><input type="checkbox" name="remoteCap" value="'+key+'" '+(key==='chat'?'checked':'')+'>'+title+'</label>').join('')+
-    '<small>Abre a porta 8443 apenas na interface escolhida. Mantém a aplicação aberta. Sem terminal, instalações ou acesso a outras conversas.</small>'+
-    '<div class="bar">'+hubBack()+hubButton('startPhone','Autorizar e ligar','primary')+'</div>')
+  hubDialog('Orchard Remote',`<p>${uiText('Partilha apenas o projeto','Share only the project')} <b>`+esc(project().name)+`</b> ${uiText('com um telemóvel. A sessão termina ao bloquear o cofre, sair ou após oito horas.','with one phone. The session ends when you lock the vault, quit or reach eight hours.')}</p>`+
+    `<label for="phoneMode">${uiText('Ligação HTTPS privada','Private HTTPS connection')}</label><select id="phoneMode">`+(support.tailscale?`<option value="tailscale">${uiText('Tailscale · rede privada','Tailscale · private network')}</option>`:'')+`<option value="local">${uiText('Rede privada · certificado temporário','Private network · temporary certificate')}</option><option value="certificate">${uiText('Certificado próprio','Custom certificate')}</option></select>`+
+    `<div id="phoneAddr"><label for="phoneIP">${uiText('Endereço IPv4 deste computador','IPv4 address of this computer')}</label><input id="phoneIP" list="addresses" value="`+esc(support.addresses[0]||'')+'"><datalist id="addresses">'+support.addresses.map(ip=>'<option value="'+esc(ip)+'">').join('')+'</datalist></div><small id="phoneHint"></small>'+
+    [['chat',uiText('Conversar · a nova conversa fica no projeto','Chat · the new chat stays in this project')],['books',uiText('Ler os documentos ativos da biblioteca','Read active library documents')],['agents',uiText('Consultar avisos, marcar como lido e pausar automatizações','View notifications, mark them as read and pause automations')],['approve',uiText('Rever e aprovar pesquisas, gravações e organização de ficheiros neste projeto','Review and approve web searches, file writes and file management in this project')]].map(([key,title])=>'<label class="hubCheck"><input type="checkbox" name="remoteCap" value="'+key+'" '+(key==='chat'?'checked':'')+'>'+title+'</label>').join('')+
+    `<small>${uiText('Abre a porta 8443 apenas na interface escolhida. Mantém a aplicação aberta. Sem terminal, instalações ou acesso a outras conversas.','Opens port 8443 on the selected interface only. Keep the app open. No terminal, installations or access to other chats.')}</small>`+
+    '<div class="bar">'+hubBack()+hubButton('startPhone',uiText('Autorizar e ligar','Allow and connect'),'primary')+'</div>')
   function hint(){
     const mode=$('#phoneMode').value
     $('#phoneAddr').hidden=mode==='tailscale'
-    $('#phoneHint').textContent=mode==='tailscale'?'Pede um certificado ao Tailscale. O nome DNS do computador ficará no registo público dos certificados.':mode==='local'?'Usa a mesma rede privada ou VPN. Confirma a impressão digital no telemóvel. Para ligação com certificado de confiança, usa Tailscale com HTTPS ou certificado próprio.':'Coloca cert.pem e key.pem em '+support.folder+'. Usa um certificado válido para o IP escolhido.'
+    $('#phoneHint').textContent=mode==='tailscale'?uiText('Pede um certificado ao Tailscale. O nome DNS do computador ficará no registo público dos certificados.','Request a certificate from Tailscale. The computer’s DNS name will appear in the public certificate log.'):mode==='local'?uiText('Usa a mesma rede privada ou VPN. Confirma a impressão digital no telemóvel. Para ligação com certificado de confiança, usa Tailscale com HTTPS ou certificado próprio.','Use the same private network or VPN. Check the fingerprint on your phone. For a trusted certificate, use Tailscale with HTTPS or a custom certificate.'):uiText('Coloca cert.pem e key.pem em ','Place cert.pem and key.pem in ')+support.folder+uiText('. Usa um certificado válido para o IP escolhido.','. Use a certificate valid for the selected IP.')
   }
   $('#phoneMode').onchange=hint;hint()
 }
-const hubFormats={docx:'Word',xlsx:'Excel',pptx:'PowerPoint',pdf:'PDF',md:'Markdown',html:'HTML',svg:'SVG',mmd:'Mermaid',csv:'CSV',txt:'Texto'}
+const hubFormats={docx:'Word',xlsx:'Excel',pptx:'PowerPoint',pdf:'PDF',md:'Markdown',html:'HTML',svg:'SVG',mmd:'Mermaid',csv:'CSV',txt:uiText('Texto','Text')}
 function hubOpenEditor(text){
-  if(programmer)throw Error('Muda para Conversa para trabalhar na pasta original.')
+  if(programmer)throw Error(uiText('Muda para Conversa para trabalhar na pasta original.','Switch to Chat to work in the original folder.'))
   if(hubFile&&hubFile.text!==hubFile.original&&(hubFile.pid!==pid||typeof text==='string')){
-    if(!confirm('Descartar as alterações não guardadas na área de trabalho?'))return
+    if(!confirm(uiText('Descartar as alterações não guardadas na área de trabalho?','Discard unsaved changes in the workspace?')))return
   }
   if(modal.open)modal.close()
   if(!hubFile||hubFile.pid!==pid||typeof text==='string'){
     const original=text??''
-    hubFile={pid,text:original,original,format:'docx',name:'Documento'}
+    hubFile={pid,text:original,original,format:'docx',name:uiText('Documento','Document')}
   }
   const f=hubFile
   $('#workPane')?.remove()
   const pane=document.createElement('section')
   pane.id='workPane'
-  pane.setAttribute('aria-label','Área de trabalho')
-  pane.innerHTML='<div class="hubRow"><strong>'+icon('pen',16)+' Área de trabalho</strong>'+hubButton('closeWork',icon('x'),'icon')+'</div>'+
-    '<small class="ell">'+esc(project().name)+' · '+esc(project().folder||'Escolhe o destino ao guardar')+'</small>'+
-    '<div class="workFile"><input id="workName" aria-label="Nome do ficheiro" maxlength="125" value="'+esc(f.name)+'">'+
-    '<select aria-label="Formato do documento" id="workFormat">'+Object.entries(hubFormats).map(([v,n])=>'<option value="'+v+'">'+n+'</option>').join('')+'</select></div>'+
-    '<div class="workTabs">'+hubButton('write','Editar','hubLink')+hubButton('preview','Pré-visualizar','hubLink')+hubButton('compare','Comparar','hubLink')+'</div>'+
-    '<textarea id="workText" spellcheck="true" maxlength="120000" placeholder="Escreve aqui ou abre a área de trabalho sob uma resposta."></textarea>'+
+  pane.setAttribute('aria-label',uiText('Área de trabalho','Workspace'))
+  pane.innerHTML='<div class="hubRow"><strong>'+icon('pen',16)+` ${uiText('Área de trabalho','Workspace')}</strong>`+hubButton('closeWork',icon('x'),'icon')+'</div>'+
+    '<small class="ell">'+esc(project().name)+' · '+esc(project().folder||uiText('Escolhe o destino ao guardar','Choose a destination when saving'))+'</small>'+
+    `<div class="workFile"><input id="workName" aria-label="${uiText('Nome do ficheiro','File name')}" maxlength="125" value="`+esc(f.name)+'">'+
+    `<select aria-label="${uiText('Formato do documento','Document format')}" id="workFormat">`+Object.entries(hubFormats).map(([v,n])=>'<option value="'+v+'">'+n+'</option>').join('')+'</select></div>'+
+    '<div class="workTabs">'+hubButton('write',uiText('Editar','Edit'),'hubLink')+hubButton('preview',uiText('Pré-visualizar','Preview'),'hubLink')+hubButton('compare',uiText('Comparar','Compare'),'hubLink')+'</div>'+
+    `<textarea id="workText" spellcheck="true" maxlength="120000" placeholder="${uiText('Escreve aqui ou abre a área de trabalho sob uma resposta.','Type here or open the workspace from a reply.')}"></textarea>`+
     '<div id="workPreview" hidden></div><small id="workHint"></small>'+
-    '<div class="hubRow">'+hubButton('resetWork','Repor texto','hubLink')+hubButton('saveWork','Guardar como…','primary')+'</div>'
+    '<div class="hubRow">'+hubButton('resetWork',uiText('Repor texto','Restore text'),'hubLink')+hubButton('saveWork',uiText('Guardar como…','Save as…'),'primary')+'</div>'
   document.body.append(pane);document.body.classList.add('hasWork')
   $('#workFormat').value=f.format
   $('#workText').value=f.text
@@ -206,8 +206,8 @@ function hubOpenEditor(text){
   $('#workText').oninput=e=>{f.text=e.target.value}
   const change=()=>{
     f.format=$('#workFormat').value
-    $('#workHint').textContent=({xlsx:'Uma linha por registo. Separa colunas com ; ou tabulações.',csv:'Uma linha por registo. Separa colunas com ; ou tabulações.',
-       pptx:'Separa os diapositivos com --- numa linha ou começa cada um com # Título.',html:'Pré-visualização estática sem scripts, estilos ou pedidos externos.',svg:'Pré-visualização estática de formas simples. Sem ligações ou scripts.',mmd:'Fluxogramas simples, uma ligação por linha. Ex. A[Receber] --> B[Rever]',pdf:'Texto ocidental, até 100 páginas.'})[f.format]||'Texto editável · Fechar a aplicação descarta alterações não guardadas.'
+    $('#workHint').textContent=({xlsx:uiText('Uma linha por registo. Separa colunas com ; ou tabulações.','One record per line. Separate columns with semicolons or tabs.'),csv:uiText('Uma linha por registo. Separa colunas com ; ou tabulações.','One record per line. Separate columns with semicolons or tabs.'),
+       pptx:uiText('Separa os diapositivos com --- numa linha ou começa cada um com # Título.','Separate slides with --- on its own line or start each with # Title.'),html:uiText('Pré-visualização estática sem scripts, estilos ou pedidos externos.','Static preview with no scripts, styles or external requests.'),svg:uiText('Pré-visualização estática de formas simples. Sem ligações ou scripts.','Static preview of simple shapes. No links or scripts.'),mmd:uiText('Fluxogramas simples, uma ligação por linha. Ex. A[Receber] --> B[Rever]','Simple flowcharts, one connection per line. Example A[Receive] --> B[Review]'),pdf:uiText('Texto ocidental, até 100 páginas.','Latin text, up to 100 pages.')})[f.format]||uiText('Texto editável · Fechar a aplicação descarta alterações não guardadas.','Editable text · Quitting the app discards unsaved changes.')
     hubPreview('write')
   }
   $('#workFormat').onchange=change
@@ -221,7 +221,7 @@ function hubStatic(text,svg){
   temp.innerHTML=text
   let count=0
   function clean(parent,depth=0){
-    if(depth>32||count>2500)throw Error('Pré-visualização demasiado complexa.')
+    if(depth>32||count>2500)throw Error(uiText('Pré-visualização demasiado complexa.','Preview is too complex.'))
     const content=document.createDocumentFragment()
     for(const node of parent.childNodes){
       ++count
@@ -240,11 +240,11 @@ function hubStatic(text,svg){
 }
 function hubDiagram(text){
   const entries=text.split('\n').map(l=>l.trim()).filter(l=>l&&!/^(flowchart|graph)\b/.test(l))
-  if(!entries.length||entries.length>48)throw Error('Indica até 48 ligações, uma por linha.')
+  if(!entries.length||entries.length>48)throw Error(uiText('Indica até 48 ligações, uma por linha.','Enter up to 48 connections, one per line.'))
   const names=new Map()
   const lines=entries.map(value=>{
     const m=value.match(/^([\w-]+)(?:\[([^\]]+)\])?\s*-->\s*([\w-]+)(?:\[([^\]]+)\])?\s*;?$/)
-    if(!m)throw Error('Usa uma ligação por linha, por exemplo A[Pedido] --> B[Revisão].')
+    if(!m)throw Error(uiText('Usa uma ligação por linha, por exemplo A[Pedido] --> B[Revisão].','Use one connection per line, such as A[Request] --> B[Review].'))
     if(m[2])names.set(m[1],m[2])
     if(m[4])names.set(m[3],m[4])
     return [m[1],m[3]]
@@ -269,7 +269,7 @@ function hubPreview(mode){
   else if(f.format==='mmd')display.innerHTML=hubDiagram(txt)
   else if(['csv','xlsx'].includes(f.format)){
     const lines=txt.split('\n').slice(0,200),delimiter=['\t',';','|',','].find(d=>lines[0].includes(d))||';'
-    display.innerHTML='<small>Amostra · primeiras 200 linhas</small><table>'+lines.map(l=>'<tr>'+l.split(delimiter).slice(0,128).map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</table>'
+    display.innerHTML=`<small>${uiText('Amostra · primeiras 200 linhas','Sample · first 200 lines')}</small><table>`+lines.map(l=>'<tr>'+l.split(delimiter).slice(0,128).map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</table>'
   }else if(f.format==='pptx')display.innerHTML=txt.split(/^\s*---\s*$|(?=^#{1,2} )/m).filter(x=>x.trim()).map(s=>'<section class="workSlide">'+md.render(s)+'</section>').join('')
   else if(f.format==='txt')display.innerHTML='<pre>'+esc(txt)+'</pre>'
   else display.innerHTML=md.render(txt)
@@ -285,7 +285,7 @@ async function hubAction(key,id){
     case 'phone':return hubPhone()
     case 'startPhone':{
       const data={pid,mode:$('#phoneMode').value,address:$('#phoneIP').value.trim(),caps:$$('input[name=remoteCap]:checked').map(i=>i.value),confirmed:true}
-      $('#err').textContent='A preparar a ligação privada…'
+      $('#err').textContent=uiText('A preparar a ligação privada…','Preparing private connection…')
       await rpc('remoteStart',data)
       if(state)return hubPhone()
       return
@@ -302,13 +302,13 @@ async function hubAction(key,id){
     case 'runFlow':case 'pauseFlow':case 'removeFlow':case 'readFlow':{
       const action=({runFlow:'flowRun',pauseFlow:'flowPause',removeFlow:'flowRemove',readFlow:'flowRead'})[key]
       const performAction=async()=>{await rpc(action,{pid,rid:id,confirmed:true});return hubFlows()}
-      if(key==='removeFlow')return confirmAction('Apagar regra e histórico?','Os ficheiros criados ficam na pasta. As ações pendentes serão canceladas.','Apagar',performAction,true)
-      if(key==='pauseFlow')return confirmAction('Parar esta regra?','Para voltar a executar, cria uma nova autorização.','Parar',performAction)
+      if(key==='removeFlow')return confirmAction(uiText('Apagar regra e histórico?','Delete rule and history?'),uiText('Os ficheiros criados ficam na pasta. As ações pendentes serão canceladas.','Created files stay in the folder. Pending actions will be cancelled.'),uiText('Apagar','Delete'),performAction,true)
+      if(key==='pauseFlow')return confirmAction(uiText('Parar esta regra?','Stop this rule?'),uiText('Para voltar a executar, cria uma nova autorização.','To run again, grant permission again.'),uiText('Parar','Stop'),performAction)
       return performAction()
     }
     case 'activity':return hubActivity()
     case 'undo':return hubReview(await rpc('hubReview',{kind:'undo',pid,event:Number(id)}),'undo')
-    case 'clear':return confirmAction('Limpar histórico de operações?','Perdes a opção de desfazer estas ações. Os ficheiros e as conversas ficam intactos.','Limpar',async()=>{await rpc('hubClear',{pid,confirmed:true});return hubActivity()},true)
+    case 'clear':return confirmAction(uiText('Limpar histórico de operações?','Clear action history?'),uiText('Perdes a opção de desfazer estas ações. Os ficheiros e as conversas ficam intactos.','You will lose the option to undo these actions. Files and chats will stay intact.'),uiText('Limpar','Clean up'),async()=>{await rpc('hubClear',{pid,confirmed:true});return hubActivity()},true)
     case 'search':return hubSearch()
     case 'doSearch':return hubFind()
     case 'jump':{
@@ -323,13 +323,13 @@ async function hubAction(key,id){
     case 'write':case 'compare':case 'preview':return hubPreview(key)
     case 'resetWork':
       if(hubFile.text===hubFile.original)return
-      return confirmAction('Repor o texto inicial?','As alterações do editor serão descartadas.','Repor',()=>{
+      return confirmAction(uiText('Repor o texto inicial?','Restore the original text?'),uiText('As alterações do editor serão descartadas.','Changes in the editor will be discarded.'),uiText('Repor','Restore'),()=>{
         hubFile.text=hubFile.original;$('#workText').value=hubFile.original;hubPreview('write');modal.close()
       })
     case 'saveWork':{
-      if(programmer||hubFile.pid!==pid)throw Error('Volta ao projeto original em modo Conversa para guardar.')
+      if(programmer||hubFile.pid!==pid)throw Error(uiText('Volta ao projeto original em modo Conversa para guardar.','Return to the original project in Chat mode to save.'))
       const {format,text}=hubFile, filename=hubFile.name.trim()
-      if(!filename)throw Error('Indica um nome para o documento.')
+      if(!filename)throw Error(uiText('Indica um nome para o documento.','Enter a document name.'))
       const name=filename.toLowerCase().endsWith('.'+format)?filename:filename+'.'+format
       return hubReview(await rpc('hubReview',{kind:'export',format,pid,name,text,choose:!project().folder}),'export')
     }

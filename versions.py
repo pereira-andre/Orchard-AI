@@ -21,6 +21,15 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+# The standalone recovery supervisor cannot import the main app.
+def english():
+    return os.environ.get('ORCHARD_LANGUAGE') == 'en'
+
+
+def tr(pt, en):
+    return en if english() else pt
+
+
 BASE = Path.home() / "Library/Application Support/Orchard AI"
 TARGET = Path.home() / "Applications/Orchard AI.app"
 BUNDLE = "local.orchardworks.orchard-ai"
@@ -35,17 +44,26 @@ DIRS = {"Contents", "Contents/MacOS", "Contents/_CodeSignature", "Contents/Resou
         "Contents/Resources/ui"}
 RESOURCE = re.compile(r"Contents/Resources/(?:Orchard\.icns|[a-zA-Z0-9_]+\.py|"
                       r"ui/(?:[\w-]+/)*[\w-][\w.-]*\.(?:html|css|js|mjs|svg|txt|png|jpg|webp|woff2|json))")
-BAD = "O pacote do Orchard é inválido ou contém ficheiros inesperados."
-CHANGED = "A aplicação mudou. Volta a compilar e a rever a proposta."
-UNAVAILABLE = "A versão anterior não está disponível ou foi alterada."
+
+
+def _bad_package():
+    return tr("O pacote do Orchard é inválido ou contém ficheiros inesperados.", 'The Orchard package is invalid or contains unexpected files.')
+
+
+def _changed_app():
+    return tr("A aplicação mudou. Volta a compilar e a rever a proposta.", 'The app changed. Build again and review the proposal.')
+
+
+def _unavailable():
+    return tr("A versão anterior não está disponível ou foi alterada.", 'The previous version is missing or has changed.')
 MODULE = Path(__file__).absolute()
 # Guardar a versão já carregada. Nunca executar o supervisor vindo da candidata.
 SUPERVISOR = b"" if getattr(sys, "frozen", False) else MODULE.read_bytes()
 
 
-def _check(ok, message=BAD):
+def _check(ok, message=None):
     if not ok:
-        raise ValueError(message)
+        raise ValueError(message or _bad_package())
 
 
 def _identity(path):
@@ -101,7 +119,7 @@ def _info(app):
     version = info.get("CFBundleShortVersionString", "")
     number = info.get("CFBundleVersion", "")
     _check(all(isinstance(v, str) and re.fullmatch(r"[0-9][0-9.]{0,30}", v) for v in (version, number)))
-    return f"Orchard AI {version} · compilação {number}"
+    return (f'Orchard AI {version} · build {number}' if english() else f"Orchard AI {version} · compilação {number}")
 
 
 def validate(app):
@@ -111,17 +129,17 @@ def validate(app):
     for options in (["--verify", "--strict", "--all-architectures"], ["--display", "--verbose=2"]):
         result = subprocess.run(["/usr/bin/codesign", *options, str(app)], timeout=15,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        _check(result.returncode == 0, "A assinatura local da aplicação não é válida.")
+        _check(result.returncode == 0, tr("A assinatura local da aplicação não é válida.", "The app's local signature is invalid."))
     lines = result.stdout.decode("utf-8", errors="replace").splitlines()
     _check("Identifier=" + BUNDLE in lines and "Signature=adhoc" in lines and
            any(line.startswith("Format=app bundle with Mach-O ") and "arm64" in line for line in lines),
-           "O pacote não é uma compilação local do Orchard para Apple Silicon.")
+           tr("O pacote não é uma compilação local do Orchard para Apple Silicon.", 'This package is not a local build of Orchard for Apple Silicon.'))
 
 
 @contextmanager
 def _locked(base):
     _check(base == BASE and base.resolve(strict=True) == base and TARGET.parent.resolve() == TARGET.parent,
-           "A atualização só está disponível na instalação local do Orchard AI.")
+           tr("A atualização só está disponível na instalação local do Orchard AI.", 'Only the installed local copy of Orchard AI can be updated.'))
     # O cofre bloqueia a pasta base enquanto o histórico está aberto. A instalação
     # e a recuperação precisam de um bloqueio independente, comum aos supervisores.
     import fcntl
@@ -130,7 +148,7 @@ def _locked(base):
     fd = os.open(folder, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
-        _check(os.path.samestat(os.fstat(fd), folder.lstat()), CHANGED)
+        _check(os.path.samestat(os.fstat(fd), folder.lstat()), _changed_app())
         yield
     finally:
         os.close(fd)
@@ -162,7 +180,7 @@ def _record(base):
     state = folder / "estado.json"
     if not state.exists():
         return None
-    _check(state.resolve(strict=True) == state and state.is_file(), UNAVAILABLE)
+    _check(state.resolve(strict=True) == state and state.is_file(), _unavailable())
     return folder, json.loads(state.read_text(encoding="utf-8"))
 
 
@@ -183,7 +201,7 @@ def _helper(base):
     script = base / "Versions/recuperar.py"
     _write(script, SUPERVISOR)
     # A recuperação manual também funciona se o ambiente MLX estiver indisponível.
-    command = ("#!/bin/sh\npython=" + shlex.quote(sys.executable) +
+    command = ("#!/bin/sh\nexport ORCHARD_LANGUAGE=" + tr("pt", "en") + "\npython=" + shlex.quote(sys.executable) +
                '\n[ -x "$python" ] || python=/usr/bin/python3\nexec "$python" ' +
                shlex.join(["-I", "-B", str(script), "--restore"]) + "\n")
     _write(base / "Repor Orchard.command", command.encode(), 0o700)
@@ -203,11 +221,11 @@ def install(app, expected, base, *, watch=True):
         current = _identity(TARGET)
         previous_record = _record(base)
         _check(not previous_record or (previous_record[0] / "confirmada").exists(),
-               "Fecha e volta a abrir o Orchard para concluir a última atualização.")
-        _check(not watch or RUNNING == current, "Abre o Orchard instalado em Aplicações para atualizar.")
+               tr("Fecha e volta a abrir o Orchard para concluir a última atualização.", 'Quit and reopen Orchard to finish the last update.'))
+        _check(not watch or RUNNING == current, tr("Abre o Orchard instalado em Aplicações para atualizar.", 'Open the copy of Orchard installed in Applications to update it.'))
         validate(TARGET)
         before = digest(TARGET)
-        _check(digest(app) == expected, CHANGED)
+        _check(digest(app) == expected, _changed_app())
         versions = base / "Versions"
         versions.mkdir(mode=0o700, exist_ok=True)
         _check(versions.resolve(strict=True) == versions)
@@ -215,9 +233,9 @@ def install(app, expected, base, *, watch=True):
         with tempfile.TemporaryDirectory(dir=versions) as name:
             staged = Path(name) / OLD
             shutil.copytree(app, staged, symlinks=True)
-            _check(digest(staged) == expected, CHANGED)
+            _check(digest(staged) == expected, _changed_app())
             validate(staged)
-            _check((staged / "Contents/Resources/versions.py").is_file(), BAD)
+            _check((staged / "Contents/Resources/versions.py").is_file(), _bad_package())
             revision = _identity(staged)
             folder = versions / revision
             folder.mkdir(mode=0o700)
@@ -226,10 +244,10 @@ def install(app, expected, base, *, watch=True):
         owner = os.getppid()
         state = dict(label=_info(TARGET) + " · " + before[:8], old=before, new=expected, owner=owner)
         _write(folder / "estado.json", json.dumps(state).encode())
-        _check(_identity(TARGET) == current and digest(TARGET) == before, CHANGED)
+        _check(_identity(TARGET) == current and digest(TARGET) == before, _changed_app())
         _swap(TARGET, backup)
         try:
-            _check(digest(TARGET) == expected and digest(backup) == before, CHANGED)
+            _check(digest(TARGET) == expected and digest(backup) == before, _changed_app())
             validate(TARGET)
             if watch:
                 _launch(script, revision, owner)
@@ -237,9 +255,9 @@ def install(app, expected, base, *, watch=True):
             _swap(TARGET, backup)
             raise
     if not watch:
-        return "Versão instalada. Abre o Orchard para confirmar o arranque da nova versão."
-    return ("Versão instalada. Fecha o Orchard com ⌘Q e volta a abri-lo. Tens três minutos após o fecho "
-            "para o novo arranque ser confirmado. Se falhar, o Orchard repõe a app anterior.")
+        return tr("Versão instalada. Abre o Orchard para confirmar o arranque da nova versão.", 'Version installed. Open Orchard to confirm that the new version starts.')
+    return (tr("Versão instalada. Fecha o Orchard com ⌘Q e volta a abri-lo. Tens três minutos após o fecho "
+            "para o novo arranque ser confirmado. Se falhar, o Orchard repõe a app anterior.", 'Version installed. Quit Orchard with ⌘Q and reopen it within three minutes.'))
 
 
 def healthy(base):
@@ -260,20 +278,20 @@ def healthy(base):
 
 
 def _restore(record):
-    _check(record, UNAVAILABLE)
+    _check(record, _unavailable())
     folder, state = record
     backup = folder / OLD
-    _check(digest(backup) == state["old"], UNAVAILABLE)
+    _check(digest(backup) == state["old"], _unavailable())
     validate(backup)
-    _check(_identity(TARGET) == folder.name, CHANGED)
+    _check(_identity(TARGET) == folder.name, _changed_app())
     _swap(TARGET, backup)
     try:
-        _check(digest(TARGET) == state["old"], UNAVAILABLE)
+        _check(digest(TARGET) == state["old"], _unavailable())
         validate(TARGET)
     except BaseException:
         _swap(TARGET, backup)
         raise
-    return "Reposta a aplicação anterior. Fecha o Orchard com ⌘Q e volta a abri-lo. O projeto não foi alterado."
+    return tr("Reposta a aplicação anterior. Fecha o Orchard com ⌘Q e volta a abri-lo. O projeto não foi alterado.", 'Previous app restored. Quit Orchard with ⌘Q and reopen it. The project is unchanged.')
 
 
 def restore(base):
@@ -305,7 +323,7 @@ if __name__ == "__main__":
     elif sys.argv[1:] == ["--restore"]:
         label = previous(BASE)
         if not label:
-            sys.exit(UNAVAILABLE)
-        print(f"Versão a recuperar · {label}\nFecha primeiro o Orchard AI. Os ficheiros do projeto ficam intactos.")
-        if input("Escreve REPOR para continuar e carrega em Enter. ").strip() == "REPOR":
+            sys.exit(_unavailable())
+        print((f'Version to restore · {label}\nQuit Orchard AI first. Project files stay intact.' if english() else f"Versão a recuperar · {label}\nFecha primeiro o Orchard AI. Os ficheiros do projeto ficam intactos."))
+        if input(tr("Escreve REPOR para continuar e carrega em Enter. ", 'Type RESTORE and press Enter to continue. ')).strip() in ("REPOR", "RESTORE"):
             print(restore(BASE))

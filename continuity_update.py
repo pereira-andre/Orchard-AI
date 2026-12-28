@@ -18,20 +18,24 @@ import zipfile
 import versions
 import vault
 
+from orchard_language import tr
 
-CURRENT='3.4.0'
+
+CURRENT='3.4.1'
 _REPO='pereira-andre/Orchard-AI'
 _BASE='/repos/'+_REPO+'/releases/'
 _MAX=512*1024**2
-_ERROR='Não consegui verificar a versão. Confirma o acesso ao repositório privado e a ligação ao GitHub.'
-_UNSAFE='O pacote é incompatível ou mudou. A aplicação atual mantém-se.'
+_ERROR=('Não consegui verificar a versão. Confirma o acesso ao repositório e a ligação ao GitHub.',
+          'Could not check the version. Check repository access and your connection to GitHub.')
+_UNSAFE=('O pacote é incompatível ou mudou. A aplicação atual mantém-se.',
+           'The package is incompatible or changed. The current app was preserved.')
 _VERSION=re.compile(r'v([0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6})')
 _ASSET_HOSTS=('release-assets.githubusercontent.com','objects.githubusercontent.com','github-releases.githubusercontent.com')
 
 
-def _check(test,reason=_UNSAFE):
+def _check(test,reason=None):
     if not test:
-        raise ValueError(reason)
+        raise ValueError(reason if reason is not None else tr(*_UNSAFE))
 
 
 def client():
@@ -56,25 +60,26 @@ def _copy(response,out,limit):
     received=0
     while part:=response.read(262144):
         received+=len(part)
-        _check(received<=limit and time.monotonic()<deadline,_ERROR)
+        _check(received<=limit and time.monotonic()<deadline,tr(*_ERROR))
         out.write(part)
 
 
 def _api(path,credential,out,limit):
-    _check(path=='latest' or re.fullmatch('assets/[0-9]+',path),_ERROR)
+    _check(path=='latest' or re.fullmatch('assets/[0-9]+',path),tr(*_ERROR))
     route=_BASE+path
     accept='application/vnd.github+json' if path=='latest' else 'application/octet-stream'
     if not credential:
         cli=client()
-        _check(cli,'Configura a GitHub CLI ou indica um token de leitura para esta consulta.')
+        _check(cli,tr('Configura a GitHub CLI ou indica um token de leitura para esta consulta.',
+                      'Set up the GitHub CLI or provide a read token for this check.'))
         env=dict(os.environ,GH_PROMPT_DISABLED='1',GH_NO_UPDATE_NOTIFIER='1',GH_PAGER='cat')
         subprocess.run([cli,'api','--hostname','github.com','--method','GET','-H','Accept: '+accept,route],
                        cwd=Path.home(),env=env,stdin=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
                        stdout=out,check=True,timeout=40 if path=='latest' else 300)
-        _check(out.tell()<=limit,_ERROR)
+        _check(out.tell()<=limit,tr(*_ERROR))
         return
     _check(isinstance(credential,str) and re.fullmatch('[A-Za-z0-9_]{20,250}',credential),
-           'Indica um token de leitura válido.')
+           tr('Indica um token de leitura válido.', 'Enter a valid read token.'))
     # Nunca enviar a chave ao domínio temporário de transferência de ficheiros.
     headers={'Authorization':'Bearer '+credential,'Accept':accept,'User-Agent':'Orchard-AI/'+CURRENT}
     host='api.github.com'
@@ -86,9 +91,9 @@ def _api(path,credential,out,limit):
                 if response.status==200:
                     _copy(response,out,limit)
                     return
-                _check(not attempt and response.status==302 and path!='latest',_ERROR)
+                _check(not attempt and response.status==302 and path!='latest',tr(*_ERROR))
                 url=urlsplit(response.headers['Location'])
-                _check(url.scheme=='https' and url.netloc in _ASSET_HOSTS and url.path.startswith('/'),_ERROR)
+                _check(url.scheme=='https' and url.netloc in _ASSET_HOSTS and url.path.startswith('/'),tr(*_ERROR))
                 host=url.netloc
                 route=url.path+('?' + url.query if url.query else '')
                 headers={'User-Agent':'Orchard-AI/'+CURRENT}
@@ -98,18 +103,20 @@ def _api(path,credential,out,limit):
 
 def _descriptor(data):
     tag=_VERSION.fullmatch(data.get('tag_name',''))
-    _check(tag and data.get('draft') is False and data.get('prerelease') is False,_ERROR)
+    _check(tag and data.get('draft') is False and data.get('prerelease') is False,tr(*_ERROR))
     version=tag[1]
     if tuple(map(int,version.split('.')))<=tuple(map(int,CURRENT.split('.'))):
         return None
     suffix={'darwin':'Mac-arm64.zip','linux':'Linux-x64.tar.gz','win32':'Windows-x64.zip'}[sys.platform]
     name='Orchard-AI-'+version+'-'+suffix
     rows=[row for row in data['assets'] if row.get('name')==name and row.get('state')=='uploaded']
-    _check(len(rows)==1,'A nova versão ainda não tem um pacote para este sistema.')
+    _check(len(rows)==1,tr('A nova versão ainda não tem um pacote para este sistema.',
+                           'The new version has no package for this platform yet.'))
     asset=rows[0]
     _check(type(asset['size']) is int and 0<asset['size']<=_MAX and type(asset['id']) is int and asset['id']>0)
     _check(re.fullmatch('sha256:[a-f0-9]{64}',asset.get('digest') or ''),
-           'O GitHub não indica a soma SHA-256 do pacote. A instalação foi bloqueada.')
+           tr('O GitHub não indica a soma SHA-256 do pacote. A instalação foi bloqueada.',
+              'GitHub did not provide the package SHA-256 checksum. Installation blocked.'))
     return dict(name=name,version=version,id=asset['id'],size=asset['size'],sha=asset['digest'][7:])
 
 
@@ -120,7 +127,7 @@ def latest(credential):
             out.seek(0)
             data=json.load(out)
     except Exception:
-        raise ValueError(_ERROR) from None
+        raise ValueError(tr(*_ERROR)) from None
     return _descriptor(data)
 
 
@@ -133,7 +140,7 @@ def _verify(src,plan):
 
 def download(base,plan,credential):
     _check(shutil.disk_usage(base).free>plan['size']*4+100*1024**2,
-           'Liberta espaço no disco antes de transferir a atualização.')
+           tr('Liberta espaço no disco antes de transferir a atualização.', 'Free up disk space before downloading the update.'))
     with tempfile.NamedTemporaryFile(dir=base,prefix='.atualizar-',delete=False) as out:
         path=Path(out.name)
         try:
@@ -148,8 +155,9 @@ def download(base,plan,credential):
         except Exception:
             out.close()
             path.unlink(missing_ok=True)
-            raise ValueError(_ERROR) from None
-    return 'Pacote recebido e soma SHA-256 confirmada. Revê a versão para instalar.'
+            raise ValueError(tr(*_ERROR)) from None
+    return tr('Pacote recebido e soma SHA-256 confirmada. Revê a versão para instalar.',
+              'Package downloaded and SHA-256 checksum verified. Review the version before installing.')
 
 
 def discard(plan):
@@ -244,9 +252,11 @@ def install(base,plan,reveal):
                 info=json.loads((bundle/'resources/app/package.json').read_text(encoding='utf-8'))
                 _check(info.get('name')=='orchard-ai' and info.get('version')==plan['version'])
                 destination=base/('Orchard-AI-'+plan['version'])
-                _check(not os.path.lexists(destination),'Esta versão já tem uma pasta local. Confere a instalação.')
+                _check(not os.path.lexists(destination),tr('Esta versão já tem uma pasta local. Confere a instalação.',
+                                     'A local folder already exists for this version. Check your installation.'))
                 bundle.rename(destination)
         reveal(destination)
-        return 'Nova versão em '+str(destination)+'. Fecha a atual e abre OrchardAI na nova pasta. Podes regressar à pasta anterior.'
+        return tr('Nova versão em ', 'New version in ')+str(destination)+tr('. Fecha a atual e abre OrchardAI na nova pasta. Podes regressar à pasta anterior.',
+                                     '. Close this version and open OrchardAI in the new folder. You can return to the previous folder.')
     finally:
         discard(plan)

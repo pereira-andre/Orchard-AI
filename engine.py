@@ -10,6 +10,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import devtools_local
+from orchard_language import english, tr
 import citations
 import vision_local
 import mlx_catalog
@@ -28,25 +29,29 @@ def tool(name, description, required, **properties):
     }}
 
 
-PATH = {"type": "string", "description": "Caminho relativo à pasta do projeto."}
-TOOLS = [
-    tool("list_files", "Lista uma pasta do projeto. Usa . para a raiz.",
-         ["path"], path=PATH),
-    tool("read_file", "Lê um ficheiro do projeto. A primeira linha é a 1.",
-         ["path"], path=PATH, start_line={"type": "integer", "minimum": 1}),
-    tool("write_file", "Abre uma pré-visualização para criar ou substituir um ficheiro. Não grava. Chama diretamente para apresentar a proposta ao utilizador.",
-         ["path", "content"], path=PATH,
-         content={"type": "string", "description": "Texto completo, sem delimitadores de código."}),
-    tool("web_search", "Propõe uma pesquisa na Internet para responder com informação atual. Envia só termos públicos e sem dados privados.",
-         ["query"], query={"type":"string","description":"Termos da pesquisa."}),
-    tool("run_command", "Propõe um comando zsh na pasta do projeto. Usa para terminal e testes. Para apagar, usa trash_file.",
-         ["command"], command={"type":"string","description":"Comando local exato, uma só linha, sem rede e sem sudo."}),
-    tool("trash_file", "Propõe mover um ficheiro da pasta do projeto para o Lixo, incluindo ficheiros ZIP.",
-         ["path"], path=PATH),
-    tool("manage_file", "Cria uma pasta (mkdir), copia um ficheiro (copy) ou move/muda o nome de um ficheiro (move).",
-         ["operation","path"], operation={"type":"string","enum":["mkdir","copy","move"]},path=PATH,
-         destination={"type":"string","description":"Caminho relativo completo do destino. Omite para mkdir."}),
-]
+def tools():
+    PATH = {"type": "string", "description": tr("Caminho relativo à pasta do projeto.", 'Path relative to the project folder.')}
+    return [
+        tool("list_files", tr("Lista uma pasta do projeto. Usa . para a raiz.", 'List a project folder. Use . for its root.'),
+             ["path"], path=PATH),
+        tool("read_file", tr("Lê um ficheiro do projeto. A primeira linha é a 1.", 'Read a project file. Line numbers start at 1.'),
+             ["path"], path=PATH, start_line={"type": "integer", "minimum": 1}),
+        tool("write_file", tr("Abre uma pré-visualização para criar ou substituir um ficheiro. Não grava. Chama diretamente para apresentar a proposta ao utilizador.", 'Preview a new or replacement file. This does not save it. Call directly to present a proposal to the user.'),
+             ["path", "content"], path=PATH,
+             content={"type": "string", "description": tr("Texto completo, sem delimitadores de código.", 'Complete content without code fences.')}),
+        tool("web_search", tr("Propõe uma pesquisa na Internet para responder com informação atual. Envia só termos públicos e sem dados privados.", 'Propose a web search for up-to-date information. Send public terms only. Exclude private information.'),
+             ["query"], query={"type":"string","description":tr("Termos da pesquisa.", 'Search terms.')}),
+        tool("run_command", tr("Propõe um comando zsh na pasta do projeto. Usa para terminal e testes. Para apagar, usa trash_file.", 'Propose a terminal command in the project folder for local commands and tests. Use trash_file to delete.'),
+             ["command"], command={"type":"string","description":tr("Comando local exato, uma só linha, sem rede e sem sudo.", 'Exact local command on one line. No network or sudo.')}),
+        tool("trash_file", tr("Propõe mover um ficheiro da pasta do projeto para o Lixo, incluindo ficheiros ZIP.", 'Propose moving a file, including ZIP files, from the project folder to the Trash.'),
+             ["path"], path=PATH),
+        tool("manage_file", tr("Cria uma pasta (mkdir), copia um ficheiro (copy) ou move/muda o nome de um ficheiro (move).", 'Create a folder (mkdir), copy a file (copy), or move or rename a file (move).'),
+             ["operation","path"], operation={"type":"string","enum":["mkdir","copy","move"]},path=PATH,
+             destination={"type":"string","description":tr("Caminho relativo completo do destino. Omite para mkdir.", 'Full relative destination path. Omit it for mkdir.')}),
+    ]
+
+
+TOOLS = tools()
 NAMES = {t["function"]["name"] for t in TOOLS + devtools_local.TOOLS}
 
 
@@ -79,7 +84,7 @@ def prepare(messages):
                 if isinstance(args, str):
                     args = json.loads(args)
                 if fn["name"] not in NAMES or not isinstance(args, dict):
-                    raise RequestError("Não foi possível interpretar o histórico de ações.")
+                    raise RequestError(tr("Não foi possível interpretar o histórico de ações.", 'Could not read the action history.'))
                 args = {k: plain(v) if isinstance(v, str) else v for k, v in args.items()}
                 item["tool_calls"].append({"function": {"name": fn["name"], "arguments": args}})
         result.append(item)
@@ -102,7 +107,7 @@ def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False,
     first = int(bool(rows and rows[0]["role"] == "system"))
     users = [i for i, row in enumerate(rows) if row["role"] == "user"]
     if not users:
-        raise RequestError("Escreve uma mensagem para iniciar a conversa.")
+        raise RequestError(tr("Escreve uma mensagem para iniciar a conversa.", 'Type a message to start the chat.'))
 
     def render(parts):
         return tokenizer.apply_chat_template(
@@ -138,10 +143,10 @@ def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False,
         row = max(rows[first:] if programmer else rows, key=lambda x: len(x["content"]))
         ids = tokenizer.encode(row["content"], add_special_tokens=False)
         if len(ids) < 128:
-            raise RequestError("O pedido é demasiado longo. Envia um excerto mais curto.")
+            raise RequestError(tr("O pedido é demasiado longo. Envia um excerto mais curto.", 'The request is too long. Send a shorter excerpt.'))
         keep = max(48, len(ids) - (len(tokens) - limit) - 40)
         split = keep * 2 // 3
-        row["content"] = (tokenizer.decode(ids[:split]) + "\n[… excerto omitido …]\n"
+        row["content"] = (tokenizer.decode(ids[:split]) + tr("\n[… excerto omitido …]\n", '\n[… excerpt omitted …]\n')
                           + tokenizer.decode(ids[split - keep:]))
         tokens = render(rows)
     return tokens, True
@@ -161,7 +166,7 @@ def reference_budget(tokenizer, messages, refs, limit, thinking, *, fold_system=
 
 def parse_call(raw, programmer=False):
     """Aceita só uma chamada Qwen completa. Um ficheiro cortado nunca é proposto."""
-    invalid = RequestError("A ação ficou incompleta. Tenta um pedido mais curto ou específico.")
+    invalid = RequestError(tr("A ação ficou incompleta. Tenta um pedido mais curto ou específico.", 'The action is incomplete. Try a shorter or more specific request.'))
     fn = re.fullmatch(r"\s*<function=([a-z_]+)>(.*?)</function>\s*", raw, re.S)
     if not fn or fn[1] not in NAMES:
         raise invalid
@@ -277,12 +282,12 @@ class Engine:
         if self.text_only:
             key = "mlx:" + path.name
             if PATHS.get(key) != path or not installed(key):
-                raise RequestError("Volta a verificar a pasta do modelo MLX.")
+                raise RequestError(tr("Volta a verificar a pasta do modelo MLX.", 'Check the MLX model folder again.'))
             context = config.get("max_position_embeddings")
             if type(context) is int and context >= 512:
                 self.context = min(self.context, context)
         elif kind not in ("qwen3_5", "qwen3_5_text"):
-            raise RequestError("Configuração de modelo incompatível.")
+            raise RequestError(tr("Configuração de modelo incompatível.", 'Incompatible model configuration.'))
         self.model, self.tokenizer = load(str(path), model_config={"model_type": kind if self.text_only else "qwen3_5"},
                                           tokenizer_config={"trust_remote_code": False, "local_files_only": True},
                                           trust_remote_code=False)
@@ -339,13 +344,13 @@ class Engine:
         fold_system = getattr(self, "fold_system", False)
         if text_only:
             if agent or pictures:
-                raise RequestError("Este modelo MLX só aceita texto. Usa a Conversa ou escolhe outro modelo.")
+                raise RequestError(tr("Este modelo MLX só aceita texto. Usa a Conversa ou escolhe outro modelo.", 'This MLX model supports text only. Use Chat or choose another model.'))
             if thinking:
-                emit("notice", text="O raciocínio opcional está desligado para este modelo MLX de texto.")
+                emit("notice", text=tr("O raciocínio opcional está desligado para este modelo MLX de texto.", 'Optional reasoning is unavailable for this text-only MLX model.'))
                 thinking = False
                 request = dict(request, thinking=False)
         if len(pictures)>6:
-            raise RequestError("Demasiadas imagens.")
+            raise RequestError(tr("Demasiadas imagens.", 'Too many images.'))
         limit=INPUT_LIMIT-vision_local.cost(pictures)
         if text_only:
             limit = min(limit, self.context - min(1024, self.context // 4))
@@ -353,16 +358,16 @@ class Engine:
         if refs and not agent and not request.get('web'):
             rows, count=reference_budget(self.tokenizer,request['messages'],refs,limit,thinking,fold_system=fold_system)
             if not count and request.get('focused'):
-                raise RequestError('Não há espaço para este excerto. Encurta o pedido ou abre uma conversa nova.')
+                raise RequestError(tr('Não há espaço para este excerto. Encurta o pedido ou abre uma conversa nova.', 'This excerpt does not fit. Shorten the request or start a new chat.'))
             if count < len(refs):
-                emit("notice",text="Alguns excertos da biblioteca ficaram de fora por falta de espaço no contexto.")
+                emit("notice",text=tr("Alguns excertos da biblioteca ficaram de fora por falta de espaço no contexto.", 'Some library excerpts did not fit in the context window.'))
             request=dict(request,messages=rows)
             emit("library",count=count)
         tokens, trimmed = prompt_for(self.tokenizer, request["messages"], agent, thinking=thinking,
                                      limit=limit, programmer=programmer, read_only=request.get("readOnly") is True,
                                      fold_system=fold_system)
         if trimmed:
-            emit("notice", text="Usei apenas parte do histórico ou dos documentos para caber na memória.")
+            emit("notice", text=tr("Usei apenas parte do histórico ou dos documentos para caber na memória.", 'Only part of the chat history or documents fit in memory.'))
         if pictures:
             with vision_local.visual_prompt(self,tokens,pictures,emit) as prepared:
                 return _stream_answer(self,request,emit,*prepared)
@@ -421,8 +426,8 @@ def _stream_answer(engine,request,emit,suffix,cache):
                 break
             if not output.hidden and repetition.add(chunk.token):
                 if output.call is not None:
-                    raise RequestError("O modelo repetiu a mesma ação sem a concluir. Não foi executada.")
-                emit("notice", text="Interrompi a resposta porque o modelo entrou num ciclo de repetição.")
+                    raise RequestError(tr("O modelo repetiu a mesma ação sem a concluir. Não foi executada.", 'The model repeated the same action without completing it. The action did not run.'))
+                emit("notice", text=tr("Interrompi a resposta porque o modelo entrou num ciclo de repetição.", 'The model started repeating itself, so the response was stopped.'))
                 break
     finally:
         stream.close()
@@ -431,13 +436,13 @@ def _stream_answer(engine,request,emit,suffix,cache):
         emit("delta", text=trailing)
     if output.call is not None:
         if not agent:
-            raise RequestError("Abre o modo de agente para trabalhar com ficheiros.")
+            raise RequestError(tr("Abre o modo de agente para trabalhar com ficheiros.", 'Switch to Agent mode to work with files.'))
         if not output.closed:
-            raise RequestError("A ação ficou incompleta. Tenta um pedido mais curto.")
+            raise RequestError(tr("A ação ficou incompleta. Tenta um pedido mais curto.", 'The action is incomplete. Try a shorter request.'))
         emit("tool", **parse_call(output.call, programmer))
         return
     if not output.visible:
-        raise RequestError("O modelo não gerou uma resposta. Experimenta reformular o pedido.")
+        raise RequestError(tr("O modelo não gerou uma resposta. Experimenta reformular o pedido.", 'The model gave no response. Try rephrasing.'))
     emit("done", tps=round(chunk.generation_tps, 1), tokens=chunk.generation_tokens)
 
 
@@ -445,12 +450,12 @@ def main():
     os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
                       HF_HUB_DISABLE_TELEMETRY="1", TOKENIZERS_PARALLELISM="false")
     if len(sys.argv) != 2 or not installed(sys.argv[1]):
-        send("error", id=None, error="Seleciona um dos modelos locais instalados.")
+        send("error", id=None, error=tr("Seleciona um dos modelos locais instalados.", 'Choose an installed local model.'))
         return 1
     try:
         engine = Engine(PATHS[sys.argv[1]])
     except Exception:
-        send("error", id=None, error="Não consegui carregar o modelo. Verifica a compatibilidade com o MLX e os ficheiros locais.")
+        send("error", id=None, error=tr("Não consegui carregar o modelo. Verifica a compatibilidade com o MLX e os ficheiros locais.", 'Could not load the model. Check MLX compatibility and local files.'))
         return 1
     send("ready")
     for line in sys.stdin:
@@ -464,7 +469,7 @@ def main():
         except Exception as error:
             engine.cache = None
             reason = str(error) if isinstance(error, RequestError) else (
-                "Não consegui gerar a resposta. Tenta uma mensagem mais curta ou muda para o modelo 4B.")
+                tr("Não consegui gerar a resposta. Tenta uma mensagem mais curta ou muda para o modelo 4B.", 'Could not generate a response. Try a shorter message or switch to the 4B model.'))
             send("error", id=request_id, error=reason)
     return 0
 

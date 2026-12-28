@@ -1,4 +1,5 @@
 """Lotes de código. Só se promovem propostas revistas cujos originais ainda coincidem."""
+from orchard_language import tr
 import base64
 import hashlib
 import json
@@ -59,14 +60,14 @@ def _check(root,item):
         raw,stamp=files._file(fd,parts[-1],files.MAX_WRITE)
         h=checksum(raw)
         if h not in (item['original'],item['result']):
-            raise ValueError('O ficheiro '+item['path']+' mudou depois da gravação. Mantive a tua versão.')
+            raise ValueError(tr('O ficheiro ', "The file ")+item['path']+tr(' mudou depois da gravação. Mantive a tua versão.', " changed after it was saved. Your version was kept."))
         return h==item['result'], stamp
 
 
 def _original(item):
     original=base64.b64decode(item['data'], validate=True)
     if checksum(original)!=item['original']:
-        raise ValueError('A cópia do original está danificada.')
+        raise ValueError(tr('A cópia do original está danificada.', "The backup of the original is damaged."))
     return original
 
 
@@ -99,7 +100,7 @@ def _undo(root,item):
 def restore(base):
     path,record=_latest(base)
     if not record:
-        raise ValueError('Não há alterações de código para repor.')
+        raise ValueError(tr('Não há alterações de código para repor.', "No code changes to restore."))
     root=record['root']
     for item in record['items']:
         _check(root,item)
@@ -108,13 +109,13 @@ def restore(base):
     for item in reversed(record['items']):
         _undo(root,item)
     path.unlink()
-    return 'Reposto o código anterior em '+root+'. A app instalada mantém-se.'
+    return tr('Reposto o código anterior em ', "Restored previous code in ")+root+tr('. A app instalada mantém-se.', ". The installed app remains unchanged.")
 
 
 def apply(base,root,proposals):
     """Um diário durável precede a primeira substituição. A reposição é idempotente."""
     if not proposals:
-        raise ValueError('Não há alterações para guardar.')
+        raise ValueError(tr('Não há alterações para guardar.', "No changes to save."))
     items=[]
     for p in proposals:
         if files.prepare_write(root,p)!=p:
@@ -142,7 +143,7 @@ def apply(base,root,proposals):
                 _undo(root,item)
             path.unlink()
         except Exception:
-            raise ValueError('Gravação interrompida. Revê o projeto e usa Repor código nas definições. '+str(path)) from exc
+            raise ValueError(tr('Gravação interrompida. Revê o projeto e usa Repor código nas definições. ', "Saving was interrupted. Check the project and use Restore code in Settings. ")+str(path)) from exc
         raise
     for earlier in list(_records(base))[10:]:
         try:

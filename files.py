@@ -1,4 +1,5 @@
 """Orchard AI. Leitura de documentos e ferramentas limitadas à pasta autorizada."""
+from orchard_language import tr
 import codecs
 import difflib
 import email.errors
@@ -55,8 +56,25 @@ HIDDEN = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069
 UNSAFE_CONTENT = re.compile(r"[\u202a-\u202e\u2066-\u2069]")
 SKIP = {"node_modules", "__pycache__", "venv", "site-packages", "vendor", "keychains",
         "backups", "orchard ai"}
-TOO_LONG = "O documento ultrapassa o limite de 600 000 caracteres. Escolhe um excerto mais curto."
-CHANGED = "A pasta ou o ficheiro mudou desde a pré-visualização. Volta a pedir a alteração."
+
+
+def _too_long_message():
+    return tr('O documento ultrapassa o limite de 600 000 caracteres. Escolhe um excerto mais curto.',
+              'This document exceeds 600,000 characters. Choose a shorter excerpt.')
+
+
+def _changed_message():
+    return tr('A pasta ou o ficheiro mudou desde a pré-visualização. Volta a pedir a alteração.',
+              'The folder or file changed after the preview. Request the change again.')
+
+
+def __getattr__(name):
+    """Keep existing callers in sync with live language changes."""
+    if name == 'TOO_LONG':
+        return _too_long_message()
+    if name == 'CHANGED':
+        return _changed_message()
+    raise AttributeError(name)
 
 
 def _fold(text):
@@ -90,13 +108,13 @@ def _pdf(data):
     binary = next((p for p in ("/opt/homebrew/bin/pdftotext", "/usr/local/bin/pdftotext")
                    if os.access(p, os.X_OK)), None)
     if not binary:
-        raise ValueError("Não encontrei o pdftotext neste Mac. Podes colar o texto do PDF.")
+        raise ValueError(tr("Não encontrei o pdftotext neste Mac. Podes colar o texto do PDF.", "pdftotext was not found on this computer. You can paste text from the PDF."))
     return _convert(data, [binary, "-enc", "UTF-8", "-nopgbrk", "-", "-"], "PDF")
 
 
 def _rtf(data):
     if not data.startswith(b"{\\rtf"):
-        raise ValueError("O ficheiro não é um documento RTF válido.")
+        raise ValueError(tr("O ficheiro não é um documento RTF válido.", "This file is not a valid RTF document."))
     return _convert(data, ["/usr/bin/textutil", "-format", "rtf", "-convert", "txt",
                            "-encoding", "UTF-8", "-noload", "-nostore", "-stdin", "-stdout"], "RTF")
 
@@ -121,12 +139,12 @@ def _convert(data, command, kind):
                             break
                         result.extend(chunk)
                         if len(result) > MAX_TEXT * 4:
-                            raise ValueError(TOO_LONG)
+                            raise ValueError(_too_long_message())
                 if proc.wait(timeout=max(0, end - time.monotonic())):
-                    raise ValueError(f"Não consegui ler este {kind}. Verifica se está protegido ou danificado.")
+                    raise ValueError(tr(f"Não consegui ler este {kind}. Verifica se está protegido ou danificado.", f"Unable to read this {kind} file. Check whether it is protected or damaged."))
                 return result.decode("utf-8")
             except subprocess.TimeoutExpired:
-                raise ValueError(f"A leitura do {kind} demorou demasiado. Experimenta um excerto.") from None
+                raise ValueError(tr(f"A leitura do {kind} demorou demasiado. Experimenta um excerto.", f"Reading the {kind} file took too long. Try an excerpt.")) from None
             finally:
                 if proc.poll() is None:
                     proc.kill()
@@ -138,7 +156,7 @@ def _document(data, kind):
 
     def add(text):
         if output.tell() + len(text) > MAX_TEXT:
-            raise ValueError(TOO_LONG)
+            raise ValueError(_too_long_message())
         output.write(text)
 
     if kind in readers.SINGLE:
@@ -148,7 +166,7 @@ def _document(data, kind):
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         names = archive.namelist()
         if len(names) > 4096 or len(names) != len(set(names)):
-            raise ValueError("A estrutura deste documento é demasiado complexa ou ambígua.")
+            raise ValueError(tr("A estrutura deste documento é demasiado complexa ou ambígua.", "This document has an overly complex or ambiguous structure."))
         remaining = MAX_XML
         nodes = 0
 
@@ -156,17 +174,17 @@ def _document(data, kind):
             nonlocal remaining
             info = archive.getinfo(path)
             if info.flag_bits & 1 or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
-                raise ValueError("Documento protegido ou compressão não suportada.")
+                raise ValueError(tr("Documento protegido ou compressão não suportada.", "Protected document or unsupported compression."))
             remaining -= info.file_size
             if remaining < 0:
-                raise ValueError("O conteúdo descomprimido do documento ultrapassa 32 MiB.")
+                raise ValueError(tr("O conteúdo descomprimido do documento ultrapassa 32 MiB.", "The uncompressed document exceeds 32 MiB."))
             return archive.read(info)
 
         def elements(path, tags):
             nonlocal nodes
             xml = read(path)
             if b"\x00" in xml or b"<!DOCTYPE" in xml or b"<!ENTITY" in xml:
-                raise ValueError("O documento contém XML não suportado.")
+                raise ValueError(tr("O documento contém XML não suportado.", "This document contains unsupported XML."))
             tags = {tags} if isinstance(tags, str) else tags
             depth = 0
             for event, item in ET.iterparse(io.BytesIO(xml), events=("start", "end")):
@@ -174,7 +192,7 @@ def _document(data, kind):
                     nodes += 1
                     depth += 1
                     if depth > 128 or nodes > 500_000:
-                        raise ValueError("O documento contém XML demasiado complexo.")
+                        raise ValueError(tr("O documento contém XML demasiado complexo.", "The XML in this document is too complex."))
                     continue
                 depth -= 1
                 if item.tag.split("}")[-1] in tags:
@@ -200,7 +218,7 @@ def _document(data, kind):
             if "xl/sharedStrings.xml" in names:
                 for item in elements("xl/sharedStrings.xml", "si"):
                     if len(shared) >= 300_000:
-                        raise ValueError(TOO_LONG)
+                        raise ValueError(_too_long_message())
                     shared.append(strings(item))
             titles = {}
             if "xl/workbook.xml" in names and "xl/_rels/workbook.xml.rels" in names:
@@ -234,7 +252,7 @@ def _document(data, kind):
                                 value = "=" + formula
                         if value:
                             if start == output.tell():
-                                add(f"[Folha {label}]\n")
+                                add(tr(f"[Folha {label}]\n", f"[Sheet {label}]\n"))
                             add(("\t" if has_value else "") + cell.get("r", "?") + "=")
                             add(value)
                             has_value = True
@@ -246,15 +264,15 @@ def _document(data, kind):
 def _read(fd, cap):
     before = os.fstat(fd)
     if not stat.S_ISREG(before.st_mode):
-        raise ValueError("Só posso abrir ficheiros regulares.")
+        raise ValueError(tr("Só posso abrir ficheiros regulares.", "Only regular files can be opened."))
     if before.st_size > cap:
-        raise ValueError(f"O ficheiro ultrapassa {cap // 1024**2} MiB." if cap == MAX_INPUT
-                         else "Só posso substituir ficheiros até 256 KiB.")
+        raise ValueError(tr(f"O ficheiro ultrapassa {cap // 1024**2} MiB.", f"The file exceeds {cap // 1024 ** 2} MiB.") if cap == MAX_INPUT
+                         else tr("Só posso substituir ficheiros até 256 KiB.", "Only files up to 256 KiB can be replaced."))
     with os.fdopen(os.dup(fd), "rb") as stream:
         raw = stream.read(cap + 1)
     after = os.fstat(fd)
     if len(raw) != before.st_size or _stamp(before) != _stamp(after):
-        raise ValueError(CHANGED)
+        raise ValueError(_changed_message())
     return raw
 
 
@@ -269,20 +287,20 @@ def _extract(raw, kind):
         elif kind in DOCS:
             text = _document(raw, kind)
         else:
-            raise ValueError("Formato não suportado. Experimenta texto, código, PDF, RTF, DOCX, XLSX, PPTX, OpenDocument, EPUB ou EML.")
+            raise ValueError(tr("Formato não suportado. Experimenta texto, código, PDF, RTF, DOCX, XLSX, PPTX, OpenDocument, EPUB ou EML.", "Unsupported format. Try text, code, PDF, RTF, DOCX, XLSX, PPTX, OpenDocument, EPUB or EML."))
     except (UnicodeError, ET.ParseError, KeyError, zipfile.BadZipFile, RuntimeError,
             LookupError, OverflowError, NotImplementedError, zlib.error, EOFError, email.errors.MessageError):
-        raise ValueError("Não consegui ler o documento. Verifica o formato e se está protegido.") from None
+        raise ValueError(tr("Não consegui ler o documento. Verifica o formato e se está protegido.", "Unable to read the document. Check the format and whether it is protected.")) from None
     if len(text) > MAX_TEXT:
-        raise ValueError(TOO_LONG)
+        raise ValueError(_too_long_message())
     if CONTROL.search(text):
-        raise ValueError("O conteúdo parece ser binário. Escolhe um documento de texto.")
+        raise ValueError(tr("O conteúdo parece ser binário. Escolhe um documento de texto.", "This appears to be binary data. Choose a text document."))
     if CREDENTIAL.search(text):
-        raise ValueError("Este documento parece conter credenciais. Remove-as antes de o partilhares.")
+        raise ValueError(tr("Este documento parece conter credenciais. Remove-as antes de o partilhares.", "This document appears to contain credentials. Remove them before sharing it."))
     if not text.strip():
         if kind == "pdf":
-            raise ValueError("O PDF não tem texto selecionável. Podes usar OCR antes de o anexar.")
-        raise ValueError("O documento está vazio ou não contém texto legível.")
+            raise ValueError(tr("O PDF não tem texto selecionável. Podes usar OCR antes de o anexar.", "This PDF has no selectable text. You can use OCR before attaching it."))
+        raise ValueError(tr("O documento está vazio ou não contém texto legível.", "The document is empty or contains no readable text."))
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
@@ -291,20 +309,22 @@ def extract(path: str) -> str:
     try:
         name = os.path.basename(path)
         if not _permitted(name):
-            raise ValueError("Escolhe um documento visível sem credenciais nem dados secretos.")
+            raise ValueError(tr("Escolhe um documento visível sem credenciais nem dados secretos.", "Choose a visible document without credentials or secrets."))
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
         try:
             return _extract(_read(fd, MAX_INPUT), _kind(name))
         finally:
             os.close(fd)
     except OSError:
-        raise ValueError("Não consegui abrir o anexo. Verifica se existe e se tens acesso.") from None
+        raise ValueError(tr("Não consegui abrir o anexo. Verifica se existe e se tens acesso.", "Unable to open the attachment. Check that the file exists and you have access.")) from None
 
 
 STOP = set("""de do da as os um uma em para no na nos nas por que com dos das
 ao aos se ha esta este esse essa mais como qual quais onde quem sobre me meu minha
 uns umas quero gostaria fazer faz diz tem documento ficheiro texto analisa
-resume resumo explica please for the and of to an this in is what how file document""".split())
+resume resumo explica please for the and of to an this in is what how file document
+which where who does would could can your from about with its have has
+summarize summarise explain analyze analyse summary documents files""".split())
 
 
 def select_context(text: str, query: str, budget: int) -> str:
@@ -355,7 +375,7 @@ def select_context(text: str, query: str, budget: int) -> str:
 
 def _parts(path, folder=False):
     if not isinstance(path, str) or not path or len(path) > 1024:
-        raise ValueError("Indica um caminho relativo à pasta do projeto.")
+        raise ValueError(tr("Indica um caminho relativo à pasta do projeto.", "Enter a path relative to the project folder."))
     if folder and path in (".", "./"):
         return []
     path = path.removeprefix("./")
@@ -363,7 +383,7 @@ def _parts(path, folder=False):
         path = path.removesuffix("/")
     parts = path.split("/")
     if len(parts) > 32 or any(not p or p != p.strip() or not _permitted(p) for p in parts):
-        raise ValueError("Caminho inválido, privado ou fora da pasta do projeto.")
+        raise ValueError(tr("Caminho inválido, privado ou fora da pasta do projeto.", "Invalid or private path, or outside the project folder."))
     return parts
 
 
@@ -383,13 +403,13 @@ def _hidden(info):
 
 def _open_dir(root):
     if not isinstance(root, (str, Path)) or not os.path.isabs(root):
-        raise ValueError("Escolhe primeiro a pasta do projeto.")
+        raise ValueError(tr("Escolhe primeiro a pasta do projeto.", "Choose a project folder first."))
     # No Mac, /tmp e /var são aliases do sistema, inclusive para pastas temporárias.
     root = os.fspath(root)
     if os.uname().sysname == "Darwin" and root.startswith(("/var/", "/tmp/")):
         root = "/private" + root
     if ".." in Path(root).parts or Path(root) == Path("/") or Path(root).is_relative_to(BACKUPS.parent):
-        raise ValueError("Escolhe uma pasta de trabalho para o projeto.")
+        raise ValueError(tr("Escolhe uma pasta de trabalho para o projeto.", "Choose a working folder for the project."))
     return os.open(root, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW_ANY", os.O_NOFOLLOW))
 
 
@@ -405,17 +425,17 @@ def _directory(root, folders):
                 os.close(fd)
                 fd = new
                 if _hidden(os.fstat(fd)):
-                    raise ValueError("Não posso abrir pastas ocultas.")
+                    raise ValueError(tr("Não posso abrir pastas ocultas.", "Hidden folders cannot be opened."))
                 chain.append(_identity(fd))
             yield fd, chain
         finally:
             os.close(fd)
     except FileNotFoundError:
-        raise ValueError("O ficheiro ou a pasta não existe. Escolhe uma pasta já existente.") from None
+        raise ValueError(tr("O ficheiro ou a pasta não existe. Escolhe uma pasta já existente.", "The file or folder does not exist. Choose an existing folder.")) from None
     except PermissionError:
-        raise ValueError("O Orchard AI não tem acesso a este ficheiro ou pasta.") from None
+        raise ValueError(tr("O Orchard AI não tem acesso a este ficheiro ou pasta.", "Orchard AI does not have access to this file or folder.")) from None
     except OSError:
-        raise ValueError("Não foi possível aceder ao caminho em segurança. Verifica a pasta e os atalhos.") from None
+        raise ValueError(tr("Não foi possível aceder ao caminho em segurança. Verifica a pasta e os atalhos.", "Unable to access this path safely. Check the folder and any shortcuts.")) from None
 
 
 def _file(fd, name, limit):
@@ -426,9 +446,9 @@ def _file(fd, name, limit):
     try:
         info = os.fstat(f)
         if _hidden(info):
-            raise ValueError("Não posso abrir ficheiros ocultos.")
+            raise ValueError(tr("Não posso abrir ficheiros ocultos.", "Hidden files cannot be opened."))
         if info.st_nlink != 1 or info.st_dev != os.fstat(fd).st_dev:
-            raise ValueError("Não posso abrir um ficheiro com ligações adicionais.")
+            raise ValueError(tr("Não posso abrir um ficheiro com ligações adicionais.", "Files with additional links cannot be opened."))
         return _read(f, limit), _stamp(info)
     finally:
         os.close(f)
@@ -456,7 +476,7 @@ def _listing(fd):
                   (_kind(name) in READABLE and info.st_size <= MAX_INPUT or _kind(name) == "zip")):
                 entries.append(name)
     if not entries:
-        return "Não encontrei ficheiros ou subpastas legíveis nesta pasta."
+        return tr("Não encontrei ficheiros ou subpastas legíveis nesta pasta.", "No readable files or subfolders found in this folder.")
     result = "\n".join(sorted(entries, key=str.casefold))
     if len(result) > MAX_READ:
         result = result[:MAX_READ - 30].rsplit("\n", 1)[0] + "\n… (listagem parcial)"
@@ -465,59 +485,59 @@ def _listing(fd):
 
 def run_tool(root: str, name: str, arguments: dict) -> str:
     if not isinstance(arguments, dict):
-        raise ValueError("Faltam os dados do pedido.")
+        raise ValueError(tr("Faltam os dados do pedido.", "Request details are missing."))
     if name == "list_files":
         parts = _parts(arguments.get("path", "."), folder=True)
         with _directory(root, parts) as (fd, _):
             return _listing(fd)
     if name != "read_file":
-        raise ValueError("Essa ferramenta não está disponível para leitura.")
+        raise ValueError(tr("Essa ferramenta não está disponível para leitura.", "This tool is unavailable for reading."))
     parts = _parts(arguments.get("path"))
     start = arguments.get("start_line", 1)
     if type(start) is not int or start < 1:
-        raise ValueError("O número da primeira linha deve ser um inteiro positivo.")
+        raise ValueError(tr("O número da primeira linha deve ser um inteiro positivo.", "The starting line must be a positive integer."))
     with _directory(root, parts[:-1]) as (fd, _):
         data, _ = _file(fd, parts[-1], MAX_INPUT)
     if data is None:
-        raise ValueError("Não encontrei o ficheiro na pasta do projeto.")
+        raise ValueError(tr("Não encontrei o ficheiro na pasta do projeto.", "File not found in the project folder."))
     text = _extract(data, _kind(parts[-1]))
     lines = text.splitlines(keepends=True)
     if start > len(lines):
-        raise ValueError(f"O ficheiro contém apenas {len(lines)} linhas.")
+        raise ValueError(tr(f"O ficheiro contém apenas {len(lines)} linhas.", f"This file has only {len(lines)} lines."))
     end = start - 1
     used = 0
     while end < len(lines) and used + len(lines[end]) <= MAX_READ - 140:
         used += len(lines[end])
         end += 1
     if end == start - 1:
-        return f"[A linha {start} é demasiado longa. Mostro só o início.]\n" + lines[end][:MAX_READ-140]
+        return tr(f"[A linha {start} é demasiado longa. Mostro só o início.]\n", f"[Line {start} is too long. Showing only the beginning.]\n") + lines[end][:MAX_READ-140]
     if start == 1 and end == len(lines):
         return text
-    note = f" Continua com start_line={end + 1}." if end < len(lines) else ""
-    return f"[Linhas {start} a {end} de {len(lines)}.{note}]\n" + "".join(lines[start-1:end])
+    note = tr(f" Continua com start_line={end + 1}.", f" Continue with start_line={end + 1}.") if end < len(lines) else ""
+    return tr(f"[Linhas {start} a {end} de {len(lines)}.{note}]\n", f"[Lines {start} to {end} of {len(lines)}.{note}]\n") + "".join(lines[start-1:end])
 
 
 def _change(raw, content):
     if not isinstance(content, str) or CONTROL.search(content) or UNSAFE_CONTENT.search(content):
-        raise ValueError("Só posso escrever texto sem caracteres de controlo.")
+        raise ValueError(tr("Só posso escrever texto sem caracteres de controlo.", "Only text without control characters can be written."))
     if not content.strip():
-        raise ValueError("Não posso apagar o conteúdo do ficheiro. Indica o texto a escrever.")
+        raise ValueError(tr("Não posso apagar o conteúdo do ficheiro. Indica o texto a escrever.", "Clearing a file is not supported. Provide the text to write."))
     if CREDENTIAL.search(content):
-        raise ValueError("O texto parece conter credenciais. Remove-as antes de guardar.")
+        raise ValueError(tr("O texto parece conter credenciais. Remove-as antes de guardar.", "This text appears to contain credentials. Remove them before saving."))
     try:
         old = (raw or b"").decode("utf-8-sig")
     except UnicodeError:
-        raise ValueError("Só posso alterar ficheiros de texto em UTF-8.") from None
+        raise ValueError(tr("Só posso alterar ficheiros de texto em UTF-8.", "Only UTF-8 text files can be edited.")) from None
     if CONTROL.search(old) or CREDENTIAL.search(old):
-        raise ValueError("O original contém dados binários ou credenciais.")
+        raise ValueError(tr("O original contém dados binários ou credenciais.", "The original contains binary data or credentials."))
     new = content.replace("\r\n", "\n").replace("\r", "\n")
     if old and "\r\n" in old and old.count("\r\n") == old.count("\n"):
         new = new.replace("\n", "\r\n")
     data = new.encode("utf-8-sig" if raw and raw.startswith(codecs.BOM_UTF8) else "utf-8")
     if len(data) > MAX_WRITE:
-        raise ValueError("A alteração ultrapassa 256 KiB. Divide o texto em ficheiros mais pequenos.")
+        raise ValueError(tr("A alteração ultrapassa 256 KiB. Divide o texto em ficheiros mais pequenos.", "This change exceeds 256 KiB. Split the text into smaller files."))
     if data == raw:
-        raise ValueError("O ficheiro já tem este conteúdo. Não há alterações a guardar.")
+        raise ValueError(tr("O ficheiro já tem este conteúdo. Não há alterações a guardar.", "This file already has that content. There are no changes to save."))
     return old, new, data
 
 
@@ -531,20 +551,20 @@ def _diff(path, old, new, exists):
         changes.extend("+" + line for line in right)
     else:
         changes = difflib.unified_diff(left, right, before, after)
-    return "".join(line if line.endswith("\n") else line + "\n\\ Sem quebra de linha final\n" for line in changes)
+    return "".join(line if line.endswith("\n") else line + tr("\n\\ Sem quebra de linha final\n", "\n\\ No newline at end of file\n") for line in changes)
 
 
 def prepare_write(root: str, arguments: dict) -> dict:
     """Prepara dados para a pré-visualização. Não faz alterações."""
     if not isinstance(arguments, dict):
-        raise ValueError("Faltam os dados da alteração.")
+        raise ValueError(tr("Faltam os dados da alteração.", "Missing change details."))
     parts = _parts(arguments.get("path"))
     if _kind(parts[-1]) not in TEXT:
-        raise ValueError("Só posso criar ou editar texto e código. Escolhe, por exemplo, um ficheiro .md ou .txt.")
+        raise ValueError(tr("Só posso criar ou editar texto e código. Escolhe, por exemplo, um ficheiro .md ou .txt.", "Only text and code files can be created or edited. Choose a file such as .md or .txt."))
     with _directory(root, parts[:-1]) as (fd, chain):
         raw, stamp = _file(fd, parts[-1], MAX_WRITE)
     if stamp and not (stamp[2] & 0o200):
-        raise ValueError("O ficheiro é só de leitura.")
+        raise ValueError(tr("O ficheiro é só de leitura.", "The file is read-only."))
     old, new, data = _change(raw, arguments.get("content"))
     path = "/".join(parts)
     return {"path": path, "content": new, "exists": raw is not None, "diff": _diff(path, old, new, raw is not None),
@@ -580,18 +600,18 @@ def _backup(name, original):
 def apply_write(root: str, proposal: dict) -> str:
     """Usar exclusivamente a proposta guardada pelo processo local e aprovada na interface."""
     if not isinstance(proposal, dict) or prepare_write(root, proposal) != proposal:
-        raise ValueError(CHANGED)
+        raise ValueError(_changed_message())
     parts = _parts(proposal["path"])
     name = parts[-1]
     with _directory(root, parts[:-1]) as (fd, chain):
         if chain != proposal["chain"]:
-            raise ValueError(CHANGED)
+            raise ValueError(_changed_message())
         original, stamp = _file(fd, name, MAX_WRITE)
         if stamp != proposal["stamp"] or (original is not None and hashlib.sha256(original).hexdigest() != proposal["original"]):
-            raise ValueError(CHANGED)
+            raise ValueError(_changed_message())
         _, _, data = _change(original, proposal["content"])
         if hashlib.sha256(data).hexdigest() != proposal["result"]:
-            raise ValueError(CHANGED)
+            raise ValueError(_changed_message())
         tmp = ".orchard-" + secrets.token_hex(16)
         _create(fd, tmp, data, (stamp[2] & 0o777) if stamp else 0o600)
         try:
@@ -599,10 +619,10 @@ def apply_write(root: str, proposal: dict) -> str:
             # Reabrir o caminho evita alterações se uma pasta tiver sido trocada durante a gravação.
             with _directory(root, parts[:-1]) as (_, current):
                 if current != chain:
-                    raise ValueError(CHANGED)
+                    raise ValueError(_changed_message())
                 if stamp:
                     if _stamp(os.stat(name, dir_fd=fd, follow_symlinks=False)) != stamp:
-                        raise ValueError(CHANGED)
+                        raise ValueError(_changed_message())
                     os.replace(tmp, name, src_dir_fd=fd, dst_dir_fd=fd)
                 else:
                     # A criação falha se entretanto tiver aparecido um ficheiro neste caminho.
@@ -613,5 +633,5 @@ def apply_write(root: str, proposal: dict) -> str:
             except FileNotFoundError:
                 pass
     if saved:
-        return f"Alterei {proposal['path']}. Guardei o original em Backups/{saved}."
-    return f"Criei {proposal['path']}."
+        return tr(f"Alterei {proposal['path']}. Guardei o original em Backups/{saved}.", f"Updated {proposal['path']}. The original is saved in Backups/{saved}.")
+    return tr(f"Criei {proposal['path']}.", f"Created {proposal['path']}.")

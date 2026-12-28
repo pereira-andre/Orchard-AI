@@ -1,4 +1,5 @@
-"""Ditado português. PCM mono 16 kHz, apenas em memória durante o pedido."""
+"""Ditado português e inglês. PCM mono 16 kHz, apenas em memória durante o pedido."""
+from orchard_language import tr
 import base64
 import ctypes as c
 import json
@@ -28,20 +29,20 @@ def decode(raw):
             fn = getattr(v,'vosk_'+name)
             fn.argtypes, fn.restype = args,result
         v.vosk_set_log_level(-1)
-        model = v.vosk_model_new(str(home / 'pt').encode('utf-8'))
+        model = v.vosk_model_new(str(home / tr('pt','en')).encode('utf-8'))
         if not model:
-            raise ValueError('Não foi possível carregar o modelo de ditado.')
+            raise ValueError(tr('Não foi possível carregar o modelo de ditado.', 'Could not load the dictation model.'))
         try:
             rec = v.vosk_recognizer_new(model,16000)
             if not rec:
-                raise ValueError('Não foi possível iniciar o ditado.')
+                raise ValueError(tr('Não foi possível iniciar o ditado.', 'Could not start dictation.'))
             try:
                 parts = []
                 for i in range(0,len(raw),8000):
                     packet = raw[i:i+8000]
                     status = v.vosk_recognizer_accept_waveform(rec,packet,len(packet))
                     if status<0:
-                        raise ValueError('A gravação não pôde ser lida.')
+                        raise ValueError(tr('A gravação não pôde ser lida.', 'Could not read the recording.'))
                     if status:
                         parts.append(json.loads(v.vosk_recognizer_result(rec))['text'])
                 parts.append(json.loads(v.vosk_recognizer_final_result(rec))['text'])
@@ -54,11 +55,11 @@ def decode(raw):
 
 def transcribe(data):
     if not isinstance(data,str) or len(data)>1300000:
-        raise ValueError('A gravação ultrapassa o limite do ditado.')
+        raise ValueError(tr('A gravação ultrapassa o limite do ditado.', 'The recording exceeds the dictation limit.'))
     raw = base64.b64decode(data,validate=True)
     if not raw or len(raw)%2:
-        raise ValueError('Gravação incompleta.')
+        raise ValueError(tr('Gravação incompleta.', 'Incomplete recording.'))
     text = decode(raw)
     if not text:
-        raise ValueError('Não consegui perceber o ditado. Tenta novamente.')
+        raise ValueError(tr('Não consegui perceber o ditado. Tenta novamente.', 'Could not understand the dictation. Try again.'))
     return text

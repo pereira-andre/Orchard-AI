@@ -1,6 +1,6 @@
 'use strict'
 
-const automaticHint='O Orchard escolhe entre os modelos Qwen3.5 originais instalados, conforme a tarefa e os recursos disponíveis.'
+const automaticHint=uiText("O Orchard escolhe entre os modelos Qwen3.5 originais instalados, conforme a tarefa e os recursos disponíveis.","Orchard chooses among installed original Qwen3.5 models based on the task and available resources.")
 const canChooseAuto=()=>!!state.autoCandidates?.length
 
 function modelMenu(el){
@@ -12,13 +12,13 @@ function modelMenu(el){
   const items=state.models.filter(m=>!hidden.includes(m)||(!auto&&state.prefs.model===m))
     .sort((a,b)=>Number(favorites.includes(b))-Number(favorites.includes(a)))
     .map(m=>['chooseModel',favorites.includes(m)?'pin':'cpu',esc(modelLabel(m)),m,esc(modelDetail(m)),!auto&&state.prefs.model===m])
-  if(canChooseAuto()||auto)items.unshift(['chooseAuto','wand','Automático','',canChooseAuto()?
-    'Adapta o Qwen3.5 original a cada pedido':'Sem modelos compatíveis',auto])
-  const manage=['modelManager','settings','Gerir modelos']
+  if(canChooseAuto()||auto)items.unshift(['chooseAuto','wand',uiText("Automático","Automatic"),'',canChooseAuto()?
+    uiText("Adapta o Qwen3.5 original a cada pedido","Choose the original Qwen3.5 model for each request"):uiText("Sem modelos compatíveis","No compatible models"),auto])
+  const manage=['modelManager','settings',uiText("Gerir modelos","Manage models")]
   if(items.length>8)items.unshift(manage)
   else items.push(manage)
-  items.push(['modelTests','clock','Desempenho e recursos'])
-  if(pc)items.push(['setupOpen','cpu','Modelos e componentes'])
+  items.push(['modelTests','clock',uiText("Desempenho e recursos","Performance and resources")])
+  if(pc)items.push(['setupOpen','cpu',uiText("Modelos e componentes","Models and components")])
   menu(el,items)
 }
 
@@ -30,7 +30,7 @@ function bindModelSettings(){
   field.onchange=auto.onchange=()=>{
     field.disabled=!state.models.length||auto.checked
     $('#modelDetail').textContent=auto.checked?(canChooseAuto()?automaticHint:
-      'Sem modelos compatíveis. Desativa a escolha automática para escolher um modelo manualmente.'):modelDetail(field.value)
+      uiText("Sem modelos compatíveis. Desativa a escolha automática para escolher um modelo manualmente.","No compatible models. Turn off automatic selection to choose a model manually.")):modelDetail(field.value)
   }
   field.onchange()
 }
@@ -44,39 +44,39 @@ const modelTests=(()=>{
     sheet?.remove()
     sheet=null
   }
-  const number=(n,d=1)=>n.toLocaleString('pt-PT',{maximumFractionDigits:d})
+  const number=(n,d=1)=>n.toLocaleString(uiLocale(),{maximumFractionDigits:d})
   const memory=n=>!Number.isFinite(n)?'—':n>=1024?number(n/1024,2)+' GiB':number(n,0)+' MiB'
   const selected=()=>[...sheet.querySelectorAll('input:checked')].map(e=>e.value)
   function progress(e){
     if(!visible()||!sheet.querySelector('#benchCancel:enabled:not([hidden])'))return
-    sheet.querySelector('#benchStatus').textContent='A testar '+modelLabel(e.model)+' · '+e.index+' de '+e.total
+    sheet.querySelector('#benchStatus').textContent=uiText("A testar ","Testing ")+modelLabel(e.model)+' · '+e.index+uiText(" de "," of ")+e.total
     for(const input of sheet.querySelectorAll('input'))input.closest('.benchRow').classList.toggle('testing',input.value===e.model)
   }
   async function open(){
-    if(visible()||busy||sending||creating||mic)throw Error('Conclui primeiro a tarefa em curso.')
+    if(visible()||busy||sending||creating||mic)throw Error(uiText("Conclui primeiro a tarefa em curso.","Finish the current task first."))
     const panel=sheet=document.createElement('dialog')
     panel.id='modelTests'
     panel.setAttribute('aria-labelledby','benchTitle')
     panel.innerHTML=`
-      <div class="dialogTitle"><h2 id="benchTitle">Desempenho e recursos</h2>
-        <button id="benchClose" class="icon" aria-label="Fechar">${icon('x')}</button></div>
-      <div id="benchDevice">${icon('cpu',19)}<span>A consultar os recursos locais…</span></div>
+      <div class="dialogTitle"><h2 id="benchTitle">${uiText("Desempenho e recursos","Performance and resources")}</h2>
+        <button id="benchClose" class="icon" aria-label="${uiText("Fechar","Close")}">${icon('x')}</button></div>
+      <div id="benchDevice">${icon('cpu',19)}<span>${uiText("A consultar os recursos locais…","Checking local resources…")}</span></div>
       <div class="benchBody">
-        <p>Compara os modelos com o mesmo pedido de teste, um de cada vez. As tuas conversas ficam de fora.</p>
-        <div class="benchHead"><span>Modelo local</span><span>Velocidade</span><span>1.º texto</span><span>Memória</span></div>
+        <p>${uiText("Compara os modelos com o mesmo pedido de teste, um de cada vez. As tuas conversas ficam de fora.","Compare models one at a time with the same test prompt. Your chats stay private.")}</p>
+        <div class="benchHead"><span>${uiText("Modelo local","Local model")}</span><span>${uiText("Velocidade","Speed")}</span><span>${uiText("1.º texto","First text")}</span><span>${uiText("Memória","Memory")}</span></div>
         <div id="benchRows"></div>
-        <small>O tempo até à primeira resposta inclui o carregamento. ${state.platform==='desktop'?
-          'A memória indica o espaço reservado pelo Ollama quando disponível.':'A memória indica o pico do MLX ou o espaço reservado pelo Ollama quando disponível.'}
-          Os resultados ficam neste computador e ajudam a escolha automática.</small>
+        <small>${uiText("O tempo até à primeira resposta inclui o carregamento.","Time to first response includes loading.")} ${state.platform==='desktop'?
+          uiText("A memória indica o espaço reservado pelo Ollama quando disponível.","Memory shows the space reserved by Ollama when available."):uiText("A memória indica o pico do MLX ou o espaço reservado pelo Ollama quando disponível.","Memory shows peak MLX usage or the space reserved by Ollama when available.")}
+          ${uiText("Os resultados ficam neste computador e ajudam a escolha automática.","Results stay on this computer and help choose a model automatically.")}</small>
       </div>
       <div id="benchStatus" role="status" aria-live="polite"></div>
       <div class="bar">
-        <button id="benchClear" class="secondary">Limpar resultados</button>
+        <button id="benchClear" class="secondary">${uiText("Limpar resultados","Clear results")}</button>
         <div class="fill"></div>
-        <button id="benchNo" class="secondary" hidden>Voltar</button>
-        <button id="benchYes" class="danger" hidden>Limpar tudo</button>
-        <button id="benchCancel" class="secondary" hidden>Cancelar teste</button>
-        <button id="benchStart" class="primary">Testar seleção</button>
+        <button id="benchNo" class="secondary" hidden>${uiText("Voltar","Back")}</button>
+        <button id="benchYes" class="danger" hidden>${uiText("Limpar tudo","Clear all")}</button>
+        <button id="benchCancel" class="secondary" hidden>${uiText("Cancelar teste","Cancel test")}</button>
+        <button id="benchStart" class="primary">${uiText("Testar seleção","Test selection")}</button>
       </div>`
     document.body.append(panel)
     const get=id=>panel.querySelector('#bench'+id)
@@ -86,7 +86,7 @@ const modelTests=(()=>{
     function controls(){
       const count=selected().length
       start.disabled=!count||count>8||working
-      start.textContent=count?'Testar seleção ('+count+')':'Testar seleção'
+      start.textContent=count?uiText("Testar seleção (","Test selection (")+count+')':uiText("Testar seleção","Test selection")
       start.hidden=working||confirming
       clear.hidden=working||confirming||!Object.keys(state.performance||{}).length
       close.disabled=working
@@ -97,23 +97,23 @@ const modelTests=(()=>{
       get('Rows').innerHTML=state.models.map(id=>{
         const result=Object.hasOwn(state.performance||{},id)?state.performance[id]:null
         const failure=Object.hasOwn(errors,id)?errors[id]:''
-        const when=result?new Date(result.measuredAt*1000).toLocaleString('pt-PT',{dateStyle:'short',timeStyle:'short'}):''
+        const when=result?new Date(result.measuredAt*1000).toLocaleString(uiLocale(),{dateStyle:'short',timeStyle:'short'}):''
         const latency=result?.firstMs
         const values=result?[number(result.tps)+' tokens/s',latency>=1000?number(latency/1000,2)+' s':number(latency,0)+' ms',memory(result.memoryMiB)]:['—','—','—']
         return `<label class="benchRow">
           <span class="benchModel"><input type="checkbox" value="${esc(id)}" aria-label="${esc(modelLabel(id))}" ${choices.includes(id)?'checked':''}>
-          <span>${esc(modelLabel(id))}<small>${memory(resources.sizes?.[id])} no disco</small></span></span>
-          ${values.map((v,i)=>`<span class="benchValue" data-title="${['Velocidade','1.º texto','Memória'][i]}">${esc(v)}</span>`).join('')}
-          ${when?`<small class="benchWhen">Último teste · ${esc(when)} · ${number(result.tokens,0)} tokens em ${number(result.durationMs/1000,2)} s</small>`:''}
+          <span>${esc(modelLabel(id))}<small>${memory(resources.sizes?.[id])} ${uiText("no disco","on disk")}</small></span></span>
+          ${values.map((v,i)=>`<span class="benchValue" data-title="${[uiText("Velocidade","Speed"),uiText("1.º texto","First text"),uiText("Memória","Memory")][i]}">${esc(v)}</span>`).join('')}
+          ${when?`<small class="benchWhen">${uiText("Último teste ·","Last test ·")} ${esc(when)} · ${number(result.tokens,0)} ${uiText("tokens em","tokens in")} ${number(result.durationMs/1000,2)} s</small>`:''}
           ${failure?`<small class="benchWhen red">${esc(failure)}</small>`:''}
         </label>`
-      }).join('')||'<p>Sem modelos instalados para testar.</p>'
+      }).join('')||uiText("<p>Sem modelos instalados para testar.</p>","<p>No installed models to test.</p>")
       controls()
     }
     function review(value){
       confirming=value
       controls()
-      status.textContent=confirming?'Limpar os resultados de todos os modelos? Os modelos instalados mantêm-se.':''
+      status.textContent=confirming?uiText("Limpar os resultados de todos os modelos? Os modelos instalados mantêm-se.","Clear results for all models? Installed models will stay in place."):''
       ;(confirming?get('No'):clear).focus()
     }
     async function run(){
@@ -123,7 +123,7 @@ const modelTests=(()=>{
       controls()
       cancel.hidden=cancel.disabled=false
       cancel.focus()
-      status.textContent='A preparar o teste…'
+      status.textContent=uiText("A preparar o teste…","Preparing the test…")
       for(const row of panel.querySelectorAll('.benchWhen.red'))row.remove()
       try{
         const result=await rpc('benchmark',{models})
@@ -132,8 +132,8 @@ const modelTests=(()=>{
         state.loaded=null;state.preparation=null
         displayPreparation()
         rows(models,result.errors)
-        status.textContent=result.cancelled?'Teste cancelado.':Object.keys(result.errors).length?
-          'Alguns testes falharam. Consulta os detalhes junto de cada modelo.':'Teste concluído.'
+        status.textContent=result.cancelled?uiText("Teste cancelado.","Test canceled."):Object.keys(result.errors).length?
+          uiText("Alguns testes falharam. Consulta os detalhes junto de cada modelo.","Some tests failed. See the details next to each model."):uiText("Teste concluído.","Test complete.")
       }catch(err){
         status.textContent=err.message
       }finally{
@@ -148,7 +148,7 @@ const modelTests=(()=>{
     async function interrupt(){
       if(!working||cancel.hidden||cancel.disabled)return
       cancel.disabled=true
-      status.textContent='A cancelar o teste…'
+      status.textContent=uiText("A cancelar o teste…","Canceling the test…")
       try{await rpc('cancelBenchmark')}
       catch(err){if(!cancel.hidden){status.textContent=err.message;cancel.disabled=false}}
     }
@@ -162,13 +162,13 @@ const modelTests=(()=>{
         if(!active())return
         state.performance={}
         rows(selected())
-        status.textContent='Resultados apagados.'
+        status.textContent=uiText("Resultados apagados.","Results cleared.")
       }catch(err){status.textContent=err.message}
       finally{if(active()){working=false;controls();close.focus()}}
     }
     panel.onchange=()=>{
       controls()
-      status.textContent=selected().length>8?'Escolhe até oito modelos de cada vez.':''
+      status.textContent=selected().length>8?uiText("Escolhe até oito modelos de cada vez.","Choose up to eight models at a time."):''
     }
     panel.oncancel=e=>{
       e.preventDefault()
@@ -191,10 +191,10 @@ const modelTests=(()=>{
       resources=await rpc('modelResources')
       if(!active())return
       get('Device').querySelector('span').textContent='RAM '+memory(resources.ramMiB)+
-        (Number.isFinite(resources.availableMiB)?' · '+memory(resources.availableMiB)+' disponíveis':'')+
-        (Number.isFinite(resources.freeMiB)?' · '+memory(resources.freeMiB)+' livres no disco':'')
+        (Number.isFinite(resources.availableMiB)?' · '+memory(resources.availableMiB)+uiText(" disponíveis"," available"):'')+
+        (Number.isFinite(resources.freeMiB)?' · '+memory(resources.freeMiB)+uiText(" livres no disco"," free on disk"):'')
       for(const field of panel.querySelectorAll('input')){
-        field.closest('.benchModel').querySelector('small').textContent=memory(resources.sizes?.[field.value])+' no disco'
+        field.closest('.benchModel').querySelector('small').textContent=memory(resources.sizes?.[field.value])+uiText(" no disco"," on disk")
       }
     }catch(err){get('Device').querySelector('span').textContent=err.message}
   }

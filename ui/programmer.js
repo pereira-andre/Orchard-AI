@@ -6,12 +6,15 @@ function suggestedMode(d){
   if(agent||programmer||busy||sending||mic||d.ignoreMode||d.docs.length||d.book||d.team||d.entry)return ''
   const text=d.text.trimStart().slice(0,320).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
     .replace(/^(?:por favor[,\s]+)?(?:(?:podes|consegues|poderias)\s+)?/,'')
-  if(/\b(?:nao|apenas|explica\w*|sem (?:alterar|editar|executar|mexer|gravar))\b/.test(text))return ''
+    .replace(/^(?:please[,\s]+)?(?:(?:can|could|would) you\s+)?(?:please[,\s]+)?/,'')
+  if(/\b(?:nao|apenas|explica\w*|sem (?:alterar|editar|executar|mexer|gravar)|not|don['’]t|only|explain|without)\b/.test(text))return ''
   const edit=/^(?:implementa|corrig[ei]|melhora|altera|refatora|atualiza|edita|adiciona|cria|escreve|executa|corre)r?\b/.test(text)
-  const code=/\b(?:codigo|funcao|metodo|classe|testes?|bug|erro|compilacao|componente|funcionalidade)\b|\.(?:py|js|ts|jsx|tsx|swift|java|cpp|html|css|go|php|sql|sh)\b/.test(text)
-  if(edit&&code)return 'programmer'
+  const change=/^(?:implement|fix|improve|change|refactor|update|edit|add|create|write|run|build)\b/.test(text)
+  const code=/\b(?:codigo|funcao|metodo|classe|testes?|bug|erro|compilacao|componente|funcionalidade|code|function|method|class|tests?|error|build|component|feature)\b|\.(?:py|js|ts|jsx|tsx|swift|java|cpp|html|css|go|php|sql|sh)\b/.test(text)
+  if((edit||change)&&code)return 'programmer'
   const operation=/^(?:le|lista|procura|mostra|abr[ei]|cria|edita|altera|organiza|copia|move|renomeia|apaga|executa|corre)r?\b/.test(text)
-  if(operation&&/\b(?:ficheiros?|pastas?|diretorios?|terminal|comandos?)\b/.test(text))return 'agent'
+  const manage=/^(?:read|list|search|find|show|open|create|edit|change|organize|organise|copy|move|rename|delete|execute|run)\b/.test(text)
+  if((operation||manage)&&/\b(?:ficheiros?|pastas?|diretorios?|terminal|comandos?|files?|folders?|director(?:y|ies)|commands?)\b/.test(text))return 'agent'
   return ''
 }
 
@@ -20,20 +23,20 @@ function showModeSuggestion(d){
   row.hidden=!mode
   const button=row.querySelector('[data-a=tryMode]')
   if(!mode)return
-  button.title=project().folder?'Mudar de modo sem enviar':'Escolher a pasta antes de mudar de modo'
+  button.title=project().folder?uiText('Mudar de modo sem enviar','Switch modes without sending'):uiText('Escolher a pasta antes de mudar de modo','Choose a folder before switching modes')
   if(button.dataset.id===mode)return
-  const code=mode==='programmer',name=code?'Programador':'Agente'
-  row.querySelector('span').textContent=code?'Editar e testar numa cópia':'Trabalhar com ficheiros e comandos'
+  const code=mode==='programmer',name=code?uiText('Programador','Developer'):uiText('Agente','Agent')
+  row.querySelector('span').textContent=code?uiText('Editar e testar numa cópia','Edit and test in a copy'):uiText('Trabalhar com ficheiros e comandos','Work with files and commands')
   button.dataset.id=mode
-  button.textContent='Usar '+name
+  button.textContent=uiText('Usar ','Use ')+name
 }
 
 function modeMenu(el){
   const folder=project().folder
   const items=[
-    ['chatMode','chat','Conversa','','Usar mensagens e anexos',!agent],
-    ['agentMode','agent','Agente','',folder?'Ficheiros, terminal e pesquisa com autorização':'Associar uma pasta para começar',agent&&!programmer],
-    ['programMode','code','Programador','',folder?'Editar e testar numa cópia isolada':'Escolher a pasta e trabalhar numa cópia',programmer]
+    ['chatMode','chat',uiText('Conversa','Chat'),'',uiText('Usar mensagens e anexos','Use messages and attachments'),!agent],
+    ['agentMode','agent',uiText('Agente','Agent'),'',folder?uiText('Ficheiros, terminal e pesquisa com autorização','Files, terminal and web search with your approval'):uiText('Associar uma pasta para começar','Link a folder to get started'),agent&&!programmer],
+    ['programMode','code',uiText('Programador','Developer'),'',folder?uiText('Editar e testar numa cópia isolada','Edit and test in an isolated copy'):uiText('Escolher a pasta e trabalhar numa cópia','Choose a folder and work in a copy'),programmer]
   ]
   menu(el,items,true)
 }
@@ -60,7 +63,7 @@ function programmerState(){
   $('#web').hidden=$('#terminal').hidden=programmer
   $('#programBar').hidden=!programmer
   const folder=project().folder, orchard=folder&&folder===state.orchardSource
-  $('#welcome h1').textContent=programmer?(orchard?'O que queres melhorar no Orchard?':'O que queres desenvolver?'):'Como te posso ajudar?'
+  $('#welcome h1').textContent=programmer?(orchard?uiText('O que queres melhorar no Orchard?','What would you like to improve in Orchard?'):uiText('O que queres desenvolver?','What would you like to build?')):uiText('Como te posso ajudar?','How can I help?')
   box.spellcheck=!programmer
   if(!programmer)return
   const label=$('#programFolder'),model=$('#programBar button')
@@ -71,31 +74,31 @@ function programmerState(){
   const verify=$('[data-a=programCheck]')
   verify.hidden=!!draft().text.trim()||!!draft().docs.length
   verify.disabled=!!busy||sending||!!mic
-  verify.textContent=orchard?'Testar e compilar':'Correr testes'
-  box.placeholder=orchard?'Descreve uma melhoria para o Orchard AI…':'Descreve o que queres alterar ou corrigir no projeto…'
-  $('#hint').innerHTML='<span class="local"></span> Testes sem rede · Revê as alterações antes de as aplicar'
+  verify.textContent=orchard?uiText('Testar e compilar','Test and build'):uiText('Correr testes','Run tests')
+  box.placeholder=orchard?uiText('Descreve uma melhoria para o Orchard AI…','Describe an improvement to Orchard AI…'):uiText('Descreve o que queres alterar ou corrigir no projeto…','Describe what you want to change or fix in the project…')
+  $('#hint').innerHTML=`<span class="local"></span> ${uiText('Testes sem rede · Revê as alterações antes de as aplicar','Offline tests · Review changes before applying them')}`
 }
 
 function modelNotes({spec,overview,review}){
   const fields=[
-    ['Objetivo',spec?.goal],
-    ['Critérios de aceitação',spec?.criteria],
-    ['Como verificar',spec?.verification],
-    ['Resumo',overview],
-    ['Revisão final',review]
+    [uiText('Objetivo','Goal'),spec?.goal],
+    [uiText('Critérios de aceitação','Acceptance criteria'),spec?.criteria],
+    [uiText('Como verificar','How to verify'),spec?.verification],
+    [uiText('Resumo','Summary'),overview],
+    [uiText('Revisão final','Final review'),review]
   ]
   const notes=fields.filter(([,text])=>typeof text==='string'&&text.trim()).map(([label,text])=>
     `<div class="notice"><strong>${label}</strong></div><div class="value">${esc(text)}</div>`).join('')
   if(!notes)return ''
   return `<details class="modelNotes" style="padding:10px 13px;background:var(--code);border-radius:10px;font-size:13px">
-    <summary>${icon('chat',15)} <strong>Análise do modelo</strong></summary>${notes}</details>`
+    <summary>${icon('chat',15)} <strong>${uiText('Análise do modelo','Model analysis')}</strong></summary>${notes}</details>`
 }
 
 function checksView(checks){
   if(!checks?.length)return ''
-  return `<div class="checks"><div class="reviewLabel" style="padding:9px 13px;border-bottom:1px solid var(--line)">${icon('terminal',15)} Verificações automáticas</div>`+checks.map(c=>{
-    const verdict=c.ok?'Passou':'Falhou'
-    return `<details><summary><span class="${c.ok?'pass':'red'}">${icon(c.ok?'check':'x',14)} ${verdict}</span> ${esc(c.name)}</summary><pre class="review" dir="ltr">${esc(c.output||'Sem saída.')}</pre></details>`
+  return `<div class="checks"><div class="reviewLabel" style="padding:9px 13px;border-bottom:1px solid var(--line)">${icon('terminal',15)} ${uiText('Verificações automáticas','Automated checks')}</div>`+checks.map(c=>{
+    const verdict=c.ok?uiText('Passou','Passed'):uiText('Falhou','Failed')
+    return `<details><summary><span class="${c.ok?'pass':'red'}">${icon(c.ok?'check':'x',14)} ${verdict}</span> ${esc(c.name)}</summary><pre class="review" dir="ltr">${esc(c.output||uiText('Sem saída.','No output.'))}</pre></details>`
   }).join('')+'</div>'
 }
 
@@ -104,47 +107,47 @@ function programReport(m){
   const notes=modelNotes(m)
   if(!notes&&!m.checks?.length&&!m.changed?.length)return ''
   const files=(m.changed||[]).map(name=>`<li>${esc(name)}</li>`).join('')
-  return `<details class="programReport"><summary>${icon('code',15)} Relatório do Programador</summary>
-    ${files?`<div class="fieldname">${m.written?'Ficheiros alterados':'Ficheiros na cópia'}</div><ul>${files}</ul>`:''}
+  return `<details class="programReport"><summary>${icon('code',15)} ${uiText('Relatório do Programador','Developer report')}</summary>
+    ${files?`<div class="fieldname">${m.written?uiText('Ficheiros alterados','Changed files'):uiText('Ficheiros na cópia','Files in the copy')}</div><ul>${files}</ul>`:''}
     ${checksView(m.checks)}
     ${notes?`<div style="margin:3px 13px 10px">${notes}</div>`:''}</details>`
 }
 
 function programReview(p){
-  let title,label,body,warning,decline='Recusar'
+  let title,label,body,warning,decline=uiText('Recusar','Decline')
   const folder=(name,path)=>`<span class="fieldname">${name}</span><div class="value projectPath" dir="ltr">${icon('folder',15)} ${esc(path)}</div>`
   const summary=text=>text?`<p class="value">${esc(text)}</p>`:''
   if(p.kind==='program_start'&&p.readOnly){
-    title='Ler ficheiros do projeto?'
-    label='Autorizar leitura'
-    body=summary(p.summary)+folder('Pasta de origem',p.root)
-    warning='O Orchard só pode ler os ficheiros desta pasta. Não executa comandos nem testes e não altera ficheiros.'
+    title=uiText('Ler ficheiros do projeto?','Read project files?')
+    label=uiText('Autorizar leitura','Allow reading')
+    body=summary(p.summary)+folder(uiText('Pasta de origem','Source folder'),p.root)
+    warning=uiText('O Orchard só pode ler os ficheiros desta pasta. Não executa comandos nem testes e não altera ficheiros.','Orchard can only read files in this folder. It will not run commands or tests, or change any files.')
   }else if(p.kind==='program_start'){
-    title='Trabalhar numa cópia do projeto?'
-    label='Autorizar esta tarefa'
-    body=summary(p.summary)+folder('Pasta de origem',p.root)
-    if(p.commands?.length)body+=`<span class="fieldname">Verificações locais que podem ser repetidas</span><ol class="plan">${p.commands.map(step=>`<li>${esc(step)}</li>`).join('')}</ol>`
-    warning='Os testes e as correções decorrem sem rede, numa cópia isolada. Antes de alterar o projeto ou instalar uma aplicação, o Orchard pede nova confirmação.'
+    title=uiText('Trabalhar numa cópia do projeto?','Work in a copy of the project?')
+    label=uiText('Autorizar esta tarefa','Allow this task')
+    body=summary(p.summary)+folder(uiText('Pasta de origem','Source folder'),p.root)
+    if(p.commands?.length)body+=`<span class="fieldname">${uiText('Verificações locais que podem ser repetidas','Local checks that may run more than once')}</span><ol class="plan">${p.commands.map(step=>`<li>${esc(step)}</li>`).join('')}</ol>`
+    warning=uiText('Os testes e as correções decorrem sem rede, numa cópia isolada. Antes de alterar o projeto ou instalar uma aplicação, o Orchard pede nova confirmação.','Tests and fixes run offline in an isolated copy. Orchard will ask again before changing your project or installing an app.')
   }else if(p.kind==='program_changes'){
     const count=p.files.length, tests=new Set(p.testChanges||[])
-    title='Rever '+(count===1?'1 ficheiro':count+' ficheiros')
-    label='Aplicar ao projeto'
-    body=folder('Pasta de destino',p.root)+checksView(p.checks)
+    title=uiText('Rever ','Review ')+(count===1?uiText('1 ficheiro','1 file'):count+uiText(' ficheiros',' files'))
+    label=uiText('Aplicar ao projeto','Apply to project')
+    body=folder(uiText('Pasta de destino','Destination folder'),p.root)+checksView(p.checks)
     body+='<div class="changes">'+p.files.map((f,i)=>{
       const test=tests.has(f.path)
-      const kind=test?'<strong>Teste alterado</strong>':f.created?'Novo':'Alterado'
+      const kind=test?`<strong>${uiText('Teste alterado','Modified test')}</strong>`:f.created?uiText('Novo','New'):uiText('Alterado','Modified')
       return `<details ${i===0||test?'open':''}><summary><span class="value">${esc(f.path)}</span> <span class="kind">${kind}</span></summary><pre class="review" dir="ltr">${diffLines(f.diff)}</pre></details>`
     }).join('')+'</div>'+modelNotes(p)
-    warning=tests.size?'Revê as diferenças e confirma que os testes alterados preservam as verificações originais.':'Revê as diferenças e os resultados das verificações.'
-    warning+=' O Orchard guarda uma cópia dos originais antes de aplicar o conjunto.'+(p.orchard?' A instalação da aplicação é confirmada à parte.':'')
+    warning=tests.size?uiText('Revê as diferenças e confirma que os testes alterados preservam as verificações originais.','Review the differences and confirm that modified tests preserve the original checks.'):uiText('Revê as diferenças e os resultados das verificações.','Review the differences and check results.')
+    warning+=uiText(' O Orchard guarda uma cópia dos originais antes de aplicar o conjunto.',' Orchard backs up the originals before applying the changes.')+(p.orchard?uiText(' A instalação da aplicação é confirmada à parte.',' Installing the app requires separate approval.'):'')
   }else if(p.kind==='program_install'){
-    title='Instalar a nova versão do Orchard AI?'
-    label='Instalar aplicação'
-    decline='Manter a versão atual'
-    body=summary(p.summary)+(p.root?folder('Código de origem',p.root):'')+folder('Aplicação',p.path)
+    title=uiText('Instalar a nova versão do Orchard AI?','Install the new version of Orchard AI?')
+    label=uiText('Instalar aplicação','Install app')
+    decline=uiText('Manter a versão atual','Keep current version')
+    body=summary(p.summary)+(p.root?folder(uiText('Código de origem','Source code'),p.root):'')+folder(uiText('Aplicação','Application'),p.path)
     if(p.compiledOnly)body+=checksView(p.checks)
-    warning=(p.compiledOnly?'':'O código já foi aplicado ao projeto. ')+'A instalação substitui a aplicação no Mac. Depois de fechares o Orchard com ⌘Q, volta a abri-lo em três minutos. Se o arranque falhar ou o tempo acabar, a versão anterior será reposta.'
-  }else throw Error('Proposta de programação desconhecida.')
+    warning=(p.compiledOnly?'':uiText('O código já foi aplicado ao projeto. ','The changes have already been applied to the project. '))+uiText('A instalação substitui a aplicação no Mac. Depois de fechares o Orchard com ⌘Q, volta a abri-lo em três minutos. Se o arranque falhar ou o tempo acabar, a versão anterior será reposta.','Installation replaces the app on this computer. After quitting Orchard with ⌘Q, reopen it within three minutes. If startup fails or time runs out, the previous version will be restored.')
+  }else throw Error(uiText('Proposta de programação desconhecida.','Unknown development proposal.'))
   dialog(title,`<div class="programReview">${body}</div><div class="consentNote">${icon('safety',17)}<span>${warning}</span></div>
     <div class="bar"><button class="secondary" data-a="decline">${decline}</button><button class="primary" data-a="approve">${label}</button></div>`,'review',true)
   modal.querySelector('[data-a="decline"]').focus({preventScroll:true})
@@ -152,8 +155,8 @@ function programReview(p){
 
 function recoverySettings(){
   const item=(action,name,value)=>value?`<div class="line"><small class="fill">${esc(value)}</small><button class="secondary" data-a="${action}" ${busy?'disabled':''}>${name}</button></div>`:''
-  const rows=item('restoreCode','Repor código',state.previousCode)+item('restoreApp','Repor aplicação',state.previousApp)
-  return `<div id="recovery">${rows?'<label>Recuperação do Programador</label>'+rows:''}</div>`
+  const rows=item('restoreCode',uiText('Repor código','Restore code'),state.previousCode)+item('restoreApp',uiText('Repor aplicação','Restore app'),state.previousApp)
+  return `<div id="recovery">${rows?`<label>${uiText('Recuperação do Programador','Developer recovery')}</label>`+rows:''}</div>`
 }
 async function refreshRecovery(){
   const saved=await rpc('init')
@@ -167,10 +170,10 @@ function confirmRecovery(action){
   const app=action==='restoreApp'
   const description=app?state.previousApp:state.previousCode
   if(!description)return
-  const title=app?'Repor a aplicação anterior?':'Desfazer a última alteração ao código?'
-  const explanation=app?'A versão anterior substitui a aplicação instalada. O código do projeto mantém-se. Fecha e volta a abrir o Orchard depois da reposição.':'O Orchard repõe os ficheiros anteriores e remove os que criou nessa alteração. A aplicação instalada mantém-se.'
+  const title=app?uiText('Repor a aplicação anterior?','Restore the previous app?'):uiText('Desfazer a última alteração ao código?','Undo the last code change?')
+  const explanation=app?uiText('A versão anterior substitui a aplicação instalada. O código do projeto mantém-se. Fecha e volta a abrir o Orchard depois da reposição.','The previous version will replace the installed app. Your project code stays intact. Quit and reopen Orchard after restoring.'):uiText('O Orchard repõe os ficheiros anteriores e remove os que criou nessa alteração. A aplicação instalada mantém-se.','Orchard will restore the previous files and remove files created by that change. The installed app stays intact.')
   dialog(title,`<p class="value">${esc(description)}</p><p>${explanation}</p>
-    <div class="bar"><button class="secondary" data-a="close">Cancelar</button><button class="primary" data-a="recover" data-id="${action}">${app?'Repor aplicação':'Repor código'}</button></div>`,'recovery')
+    <div class="bar"><button class="secondary" data-a="close">${uiText('Cancelar','Cancel')}</button><button class="primary" data-a="recover" data-id="${action}">${app?uiText('Repor aplicação','Restore app'):uiText('Repor código','Restore code')}</button></div>`,'recovery')
   modal.querySelector('.secondary').focus({preventScroll:true})
 }
 async function restoreVersion(action){

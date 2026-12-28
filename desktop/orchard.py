@@ -11,6 +11,7 @@ if not getattr(sys,'frozen',False):
     sys.path.insert(0,str(ROOT / "desktop"))
 
 import backend
+from orchard_language import tr
 
 def data_folder():
     if os.name == 'nt':
@@ -24,10 +25,10 @@ def data_folder():
 def session(base):
     base.mkdir(mode=0o700,parents=True,exist_ok=True)
     if base.is_symlink() or base.is_junction() or not base.is_dir():
-        raise ValueError('Pasta de dados inválida.')
+        raise ValueError(tr('Pasta de dados inválida.', 'Invalid data folder.'))
     lock = base / '.session'
     if lock.is_symlink() or lock.is_junction() or (lock.exists() and (not lock.is_file() or lock.stat().st_nlink != 1)):
-        raise ValueError('Ficheiro de sessão inválido.')
+        raise ValueError(tr('Ficheiro de sessão inválido.', 'Invalid session file.'))
     with lock.open('a+b') as handle:
         try:
             if os.name == 'nt':
@@ -38,7 +39,7 @@ def session(base):
                 import fcntl
                 fcntl.flock(handle.fileno(),fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise ValueError('Já existe uma sessão do Orchard. Fecha-a antes de voltar a abrir.') from None
+            raise ValueError(tr('Já existe uma sessão do Orchard. Fecha-a antes de voltar a abrir.', 'An Orchard session is already running. Close it before reopening Orchard.')) from None
         yield
 
 
@@ -65,7 +66,7 @@ def main():
     except KeyboardInterrupt:
         return
     except Exception as exc:
-        print('Não foi possível iniciar o Orchard.',exc,file=sys.stderr,flush=True)
+        print(tr('Não foi possível iniciar o Orchard.', 'Could not start Orchard.'),exc,file=sys.stderr,flush=True)
         raise SystemExit(1)
 
 

@@ -14,6 +14,8 @@ import stat
 import tempfile
 import weakref
 
+from orchard_language import tr
+
 ENABLE_LIMIT = 128 * 1024**2
 LIMIT = ENABLE_LIMIT + 32 * 1024**2
 _MAGIC = b"OrchardVault\0\x01"
@@ -26,6 +28,19 @@ _CHANGED = "O ficheiro do histórico mudou. Fecha o Orchard e verifica a base de
 _BUSY = "Fecha a outra sessão do Orchard antes de abrir o histórico."
 _LARGE = "A ativação da proteção requer uma base de dados até 128 MiB."
 _WRITE = "Não foi possível guardar a alteração no cofre. Verifica o espaço disponível."
+
+_EN = {
+    _UNAVAILABLE: 'Protection requires libsodium and a Python installation with SQLite serialization.',
+    _BAD: 'Incorrect password or damaged database. The original was preserved.',
+    _CHANGED: 'The history file changed. Quit Orchard and check the database.',
+    _BUSY: 'Close the other Orchard session before opening your history.',
+    _LARGE: 'Enabling protection requires a database of 128 MiB or less.',
+    _WRITE: 'Could not save your change in the vault. Check free disk space.',
+}
+
+
+def message(code):
+    return tr(code, _EN[code])
 
 
 @functools.lru_cache(maxsize=1)
@@ -45,7 +60,7 @@ def _sodium():
             raise OSError()
         return lib
     except (OSError, AttributeError):
-        raise ValueError(_UNAVAILABLE) from None
+        raise ValueError(message(_UNAVAILABLE)) from None
 
 
 def available():
@@ -58,33 +73,36 @@ def available():
 
 def _derive(password, salt, *, new=False):
     if not isinstance(password, str) or not password.strip() or '\0' in password:
-        raise ValueError("Introduz uma palavra-passe válida.")
+        raise ValueError(tr("Introduz uma palavra-passe válida.", 'Enter a valid password.'))
     if new and len(password) < 12:
-        raise ValueError("Escolhe uma palavra-passe com pelo menos 12 caracteres.")
+        raise ValueError(tr("Escolhe uma palavra-passe com pelo menos 12 caracteres.",
+                            'Choose a password with at least 12 characters.'))
     try:
         encoded = password.encode('utf-8')
     except UnicodeError:
-        raise ValueError("Palavra-passe inválida.") from None
+        raise ValueError(tr("Palavra-passe inválida.", 'Invalid password.')) from None
     if len(encoded) > 1024:
-        raise ValueError("A palavra-passe não pode ultrapassar 1024 bytes em UTF-8.")
+        raise ValueError(tr("A palavra-passe não pode ultrapassar 1024 bytes em UTF-8.",
+                            'The password must not exceed 1,024 UTF-8 bytes.'))
     lib = _sodium()
     key = c.create_string_buffer(_KEY)
     if lib.crypto_pwhash(key, _KEY, encoded, len(encoded), salt, 3, 64 * 1024**2,
                          lib.crypto_pwhash_alg_argon2id13()) != 0:
         lib.sodium_memzero(key, _KEY)
-        raise ValueError("Memória insuficiente para abrir o cofre.")
+        raise ValueError(tr("Memória insuficiente para abrir o cofre.", 'Not enough memory to open the vault.'))
     return key
 
 
 def _encrypt(data, key, salt):
     if not data.startswith(_SQLITE) or len(data) > LIMIT:
-        raise ValueError("A proteção admite até 160 MiB. Desativa-a antes de guardar mais dados.")
+        raise ValueError(tr("A proteção admite até 160 MiB. Desativa-a antes de guardar mais dados.",
+                            'The vault supports up to 160 MiB. Disable it before saving more data.'))
     nonce = os.urandom(_NONCE)
     header = _MAGIC + salt + nonce
     out = c.create_string_buffer(len(data) + _TAG)
     if _sodium().crypto_aead_xchacha20poly1305_ietf_encrypt(
             out, None, data, len(data), header, len(header), None, nonce, key):
-        raise ValueError(_WRITE)
+        raise ValueError(message(_WRITE))
     return header + out.raw
 
 
@@ -92,13 +110,13 @@ def _decrypt(blob, key):
     header = blob[:_HEADER]
     ciphertext = blob[_HEADER:]
     if not header.startswith(_MAGIC) or not _TAG < len(ciphertext) <= LIMIT + _TAG:
-        raise ValueError(_BAD)
+        raise ValueError(message(_BAD))
     out = c.create_string_buffer(len(ciphertext) - _TAG)
     try:
         if _sodium().crypto_aead_xchacha20poly1305_ietf_decrypt(
                 out, None, None, ciphertext, len(ciphertext), header, _HEADER,
                 header[-_NONCE:], key):
-            raise ValueError(_BAD)
+            raise ValueError(message(_BAD))
         return out.raw
     finally:
         _sodium().sodium_memzero(out, len(out))
@@ -107,7 +125,7 @@ def _decrypt(blob, key):
 def _path(base):
     base = Path(base)
     if base.is_symlink() or not base.is_dir():
-        raise ValueError(_CHANGED)
+        raise ValueError(message(_CHANGED))
     return base.resolve(strict=True) / 'Orchard.sqlite'
 
 
@@ -120,21 +138,21 @@ class _Lease:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             os.close(fd)
-            raise ValueError(_BUSY) from None
+            raise ValueError(message(_BUSY)) from None
         self.fd = fd
         self.path = path
         self.close = weakref.finalize(self, os.close, fd)
 
     def verify(self):
         if not os.path.samestat(os.fstat(self.fd), self.path.parent.lstat()):
-            raise ValueError(_CHANGED)
+            raise ValueError(message(_CHANGED))
 
 
 def _stamp(info):
     if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
             or (os.name != 'nt' and info.st_uid != os.getuid())
             or getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
-        raise ValueError(_CHANGED)
+        raise ValueError(message(_CHANGED))
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
 
 
@@ -144,21 +162,22 @@ def _sidecars(path, *, plain=False):
         if os.path.lexists(extra):
             _stamp(extra.lstat())
             if not plain:
-                raise ValueError("O histórico tem ficheiros SQLite pendentes. Fecha as outras sessões.")
+                raise ValueError(tr("O histórico tem ficheiros SQLite pendentes. Fecha as outras sessões.",
+                                    'SQLite has pending history files. Close other sessions.'))
 
 
 def _read(path, *, header=False):
     before = _stamp(path.lstat())
     with open(path, 'rb', opener=lambda p, f: os.open(p, f | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))) as src:
         if _stamp(os.fstat(src.fileno())) != before:
-            raise ValueError(_CHANGED)
+            raise ValueError(message(_CHANGED))
         if header:
             return src.read(len(_SQLITE))
         if not _HEADER + _TAG < before[2] <= LIMIT + _HEADER + _TAG:
-            raise ValueError(_BAD)
+            raise ValueError(message(_BAD))
         blob = src.read(before[2])
         if _stamp(os.fstat(src.fileno())) != before or not blob.startswith(_MAGIC):
-            raise ValueError(_BAD)
+            raise ValueError(message(_BAD))
     return blob, before
 
 
@@ -180,17 +199,17 @@ def _publish(lease, data, expected, *, verify=False):
             if verify:
                 out.seek(0)
                 if out.read() != data:
-                    raise ValueError(_WRITE)
+                    raise ValueError(message(_WRITE))
             new = _stamp(os.fstat(out.fileno()))
         if os.name == 'nt':
             closed = _stamp(os.lstat(name))
             if closed[:3] != new[:3]:
-                raise ValueError(_CHANGED)
+                raise ValueError(message(_CHANGED))
             new = closed  # NTFS actualiza a data só ao fechar o último descritor.
         lease.verify()
         _sidecars(path)
         if _stamp(path.lstat()) != expected or _stamp(os.lstat(name)) != new:
-            raise ValueError(_CHANGED)
+            raise ValueError(message(_CHANGED))
         os.replace(name, path)
         name = None
         try:
@@ -216,7 +235,7 @@ def _setup(db):
 
 def _check(db):
     if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
-        raise ValueError(_BAD)
+        raise ValueError(message(_BAD))
 
 
 class _Connection(sqlite3.Connection):
@@ -244,7 +263,7 @@ class _Protected(_Connection):
 
     def _load(self, data):
         if not data.startswith(_SQLITE):
-            raise ValueError(_BAD)
+            raise ValueError(message(_BAD))
         self.deserialize(data)
         _setup(self)
         self.execute('PRAGMA journal_mode=MEMORY')
@@ -277,14 +296,14 @@ class _Protected(_Connection):
             try:
                 blob, stamp = _read(self._lease.path)
                 if stamp != self._stamp:
-                    raise ValueError(_CHANGED)
+                    raise ValueError(message(_CHANGED))
                 self._load(_decrypt(blob, self._key))
             except Exception:
                 self.close()
-                raise ValueError(_CHANGED) from None
+                raise ValueError(message(_CHANGED)) from None
             if isinstance(exc, ValueError):
                 raise
-            raise ValueError(_WRITE) from None
+            raise ValueError(message(_WRITE)) from None
 
     def __exit__(self, typ, value, traceback):
         if typ is None:
@@ -312,7 +331,7 @@ def _plain(lease):
     db = sqlite3.connect(path, factory=_Connection)
     try:
         if _stamp(path.lstat()) != original:
-            raise ValueError(_CHANGED)
+            raise ValueError(message(_CHANGED))
         if created:
             db.execute('PRAGMA user_version=0')
         _setup(db)
@@ -348,7 +367,7 @@ def connect(base, password=None):
 def _open(lease, base, password):
     if not is_locked(base):
         if password is not None:
-            raise ValueError(_CHANGED)
+            raise ValueError(message(_CHANGED))
         return _plain(lease)
     _sidecars(lease.path)
     blob, stamp = _read(lease.path)
@@ -367,12 +386,13 @@ def is_encrypted(db):
 
 def _ready(db, base, *, encrypted):
     if not isinstance(db, _Connection) or not db._lease or db._lease.path != _path(base):
-        raise ValueError(_CHANGED)
+        raise ValueError(message(_CHANGED))
     if is_encrypted(db) != encrypted or db.in_transaction:
-        raise ValueError("Conclui as alterações em curso antes de modificar a proteção.")
+        raise ValueError(tr("Conclui as alterações em curso antes de modificar a proteção.",
+                            'Finish pending changes before changing vault protection.'))
     db._lease.verify()
     if not encrypted and _stamp(db._lease.path.lstat())[:2] != db._identity:
-        raise ValueError(_CHANGED)
+        raise ValueError(message(_CHANGED))
     _sidecars(db._lease.path)
 
 
@@ -383,7 +403,7 @@ def _seal(db, password, stamp):
     try:
         encrypted = _encrypt(data, key, salt)
         if _decrypt(encrypted, key) != data:
-            raise ValueError(_WRITE)
+            raise ValueError(message(_WRITE))
         new = _protected(db._lease, data, key, salt, stamp)
         try:
             new.row_factory = db.row_factory
@@ -407,15 +427,16 @@ def enable(db, base, password):
     _ready(db, base, encrypted=False)
     _sodium()
     if db.execute('PRAGMA journal_mode').fetchone()[0] != 'delete':
-        raise ValueError("A base de dados tem um modo de registo incompatível com a migração.")
+        raise ValueError(tr("A base de dados tem um modo de registo incompatível com a migração.",
+                            'The database uses a journaling mode incompatible with migration.'))
     db.execute('BEGIN EXCLUSIVE')
     try:
         if size(db) > ENABLE_LIMIT:
-            raise ValueError(_LARGE)
+            raise ValueError(message(_LARGE))
         _check(db)
         stamp = _stamp(db._lease.path.lstat())
         if stamp[:2] != db._identity:
-            raise ValueError(_CHANGED)
+            raise ValueError(message(_CHANGED))
         return _seal_plain(db, password, stamp)
     except Exception:
         db.rollback()
@@ -426,7 +447,7 @@ def _authenticate(db, base, password):
     _ready(db, base, encrypted=True)
     blob, stamp = _read(db._lease.path)
     if stamp != db._stamp:
-        raise ValueError(_CHANGED)
+        raise ValueError(message(_CHANGED))
     key = _derive(password, db._salt)
     try:
         _decrypt(blob, key)

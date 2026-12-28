@@ -3,6 +3,7 @@
 Mantém as propostas, a validação antes de gravar, o diário e a cópia isolada do
 Programador do serviço comum. Só instala os adaptadores no processo de PC.
 """
+from orchard_language import tr
 from contextlib import contextmanager
 import ctypes
 import os
@@ -29,7 +30,8 @@ _original_parts = files._parts
 _original_hidden = files._hidden
 _posix_directory = files._directory
 _RESERVED = re.compile(r'(?:con|nul|prn|aux|conin\$|conout\$|com[0-9]|lpt[0-9])')
-_INVALID_ROOT = 'Escolhe uma pasta de projeto local, visível e sem atalhos.'
+def _invalid_root():
+    return tr('Escolhe uma pasta de projeto local, visível e sem atalhos.', 'Choose a visible local project folder without shortcuts.')
 
 
 def _permitted(name):
@@ -58,7 +60,7 @@ def _hidden(info):
 
 def _project_path(root):
     if not isinstance(root, (str, Path)) or not Path(root).is_absolute():
-        raise ValueError(_INVALID_ROOT)
+        raise ValueError(_invalid_root())
     path = Path(root)
     if sys.platform == 'darwin' and str(path).startswith(('/tmp/', '/var/')):
         path = Path('/private') / path.relative_to('/')
@@ -66,7 +68,7 @@ def _project_path(root):
     if (str(path) != str(path).strip() or path == Path(path.anchor) or path in (home, home / 'Library', *home.parents)
             or path.is_relative_to(files.BACKUPS.parent)
             or any(p.startswith('.') or not p.isprintable() for p in path.parts[1:])):
-        raise ValueError(_INVALID_ROOT)
+        raise ValueError(_invalid_root())
     if os.name == 'nt':
         pc_windows.local_path(path)
     return path
@@ -78,7 +80,7 @@ def project_root(folder):
     with _directory(root, []):
         resolved = root.resolve(strict=True)
         if resolved != root:
-            raise ValueError(_INVALID_ROOT)
+            raise ValueError(_invalid_root())
     return str(resolved)
 
 
@@ -103,11 +105,11 @@ def _directory(root, folders):
     root = _project_path(root)
     if (any(not _permitted(name) or not name or name.strip() != name for name in folders)
             or root.joinpath(*folders).is_relative_to(files.BACKUPS.parent)):
-        raise ValueError('Escolhe uma subpasta válida do projeto.')
+        raise ValueError(tr('Escolhe uma subpasta válida do projeto.', 'Choose a valid subfolder of the project.'))
     open_folder = pc_windows.directory if os.name == 'nt' else _posix_directory
     with open_folder(root, folders) as (fd, chain):
         if any(link[0] != chain[0][0] for link in chain):
-            raise ValueError('As pastas têm de estar no volume do projeto.')
+            raise ValueError(tr('As pastas têm de estar no volume do projeto.', 'Folders must be on the project volume.'))
         yield fd, chain
 
 
@@ -137,12 +139,12 @@ def _apply_trash(proposal):
         except ValueError:
             raise
         except Exception:
-            raise ValueError('O sistema não confirmou a operação. Verifica as permissões e o Lixo.') from None
+            raise ValueError(tr('O sistema não confirmou a operação. Verifica as permissões e o Lixo.', 'The system did not confirm the operation. Check permissions and the trash.')) from None
         try:
             recycle.os.stat(source, dir_fd=sf, follow_symlinks=False)
         except FileNotFoundError:
-            return f"Movi «{proposal['path']}» para o Lixo."
-        raise ValueError('O caminho ainda existe. Confirma o resultado no gestor de ficheiros.')
+            return tr(f"Movi «{proposal['path']}» para o Lixo.", f"Moved “{proposal['path']}” to the trash.")
+        raise ValueError(tr('O caminho ainda existe. Confirma o resultado no gestor de ficheiros.', 'The path still exists. Check the result in your file manager.'))
 
 
 def _linux_move(sf, source, df, target):
@@ -150,7 +152,7 @@ def _linux_move(sf, source, df, target):
     try:
         rename = ctypes.CDLL(None, use_errno=True).renameat2
     except AttributeError:
-        raise ValueError('Este sistema não permite mover sem substituir o destino.') from None
+        raise ValueError(tr('Este sistema não permite mover sem substituir o destino.', 'This system does not support moving without replacing the destination.')) from None
     rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
     rename.restype = ctypes.c_int
     if rename(sf, os.fsencode(source), df, os.fsencode(target), 1):  # RENAME_NOREPLACE

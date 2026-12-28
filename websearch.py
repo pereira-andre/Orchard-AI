@@ -5,6 +5,7 @@ from html.parser import HTMLParser
 import ipaddress
 import queue
 import re
+from orchard_language import english, tr
 import socket
 import ssl
 import threading
@@ -14,7 +15,8 @@ from urllib.parse import parse_qs, quote_plus, unquote, urlsplit
 
 BING = "www.bing.com"
 NAVER = "search.naver.com"
-PROVIDER = "Bing (www.bing.com) · Se necessário, Naver (search.naver.com)"
+def provider():
+    return tr("Bing (www.bing.com) · Se necessário, Naver (search.naver.com)", 'Bing (www.bing.com) · Naver (search.naver.com) if needed')
 MAX_BYTES = 1_500_000
 TIMEOUT = 8.0
 HEADERS = {"User-Agent": "OrchardAI/1.1 (macOS, pt-PT)", "Accept": "text/html",
@@ -35,12 +37,12 @@ def _hidden(ch):
 def prepare_search(query: str) -> dict:
     """Não estabelece ligações. A cadeia devolvida é exatamente a que será pesquisada."""
     if not isinstance(query, str) or not query.strip() or len(query) > 400:
-        raise ValueError("Escreve uma pesquisa de 1 a 400 caracteres.")
+        raise ValueError(tr("Escreve uma pesquisa de 1 a 400 caracteres.", 'Enter a search query of 1 to 400 characters.'))
     if any(_hidden(c) for c in query):
-        raise ValueError("A pesquisa deve ocupar uma linha, sem caracteres de controlo.")
+        raise ValueError(tr("A pesquisa deve ocupar uma linha, sem caracteres de controlo.", 'Use a single line without control characters.'))
     if CREDENTIAL.search(query):
-        raise ValueError("A pesquisa parece conter credenciais. Remove-as antes de continuar.")
-    return {"query": query.strip(), "provider": PROVIDER}
+        raise ValueError(tr("A pesquisa parece conter credenciais. Remove-as antes de continuar.", 'The search may contain credentials. Remove them before continuing.'))
+    return {"query": query.strip(), "provider": provider()}
 
 
 def _public_link(url):
@@ -147,18 +149,18 @@ def _parse(host, html):
 
 def _check(cancel):
     if cancel.is_set():
-        raise ValueError("Pesquisa interrompida.")
+        raise ValueError(tr("Pesquisa interrompida.", 'Search canceled.'))
 
 
 def _fetch(host, query, cancel):
     """O prazo inclui a resolução DNS. Não usa proxies, cookies ou redirecionamentos."""
     _check(cancel)
     if host not in (BING, NAVER):
-        raise ValueError("Motor de pesquisa desconhecido.")
+        raise ValueError(tr("Motor de pesquisa desconhecido.", 'Unknown search engine.'))
     deadline = time.monotonic() + TIMEOUT
     stop = threading.Event()
     result = queue.Queue()
-    path = ("/search?q=" + quote_plus(query) + "&setlang=pt-PT&cc=PT" if host == BING
+    path = ("/search?q=" + quote_plus(query) + tr("&setlang=pt-PT&cc=PT","&setlang=en-US") if host == BING
             else "/search.naver?query=" + quote_plus(query))
 
     def remaining():
@@ -194,12 +196,13 @@ def _fetch(host, query, cancel):
             connection = http.client.HTTPSConnection(host, context=context)
             connection.sock = secured
             secured.settimeout(remaining())
-            connection.request("GET", path, headers=HEADERS)
+            headers=HEADERS if not english() else {**HEADERS, "Accept-Language":"en-US,en;q=0.9", "User-Agent":"OrchardAI/3.4 (en)"}
+            connection.request("GET", path, headers=headers)
             with connection.getresponse() as r:
                 if r.status != 200 or r.getheader("Content-Encoding","identity") != "identity":
-                    raise ValueError("O serviço não disponibilizou resultados.")
+                    raise ValueError(tr("O serviço não disponibilizou resultados.", 'The service returned no results.'))
                 if r.length is not None and r.length > MAX_BYTES:
-                    raise ValueError("Resposta demasiado grande.")
+                    raise ValueError(tr("Resposta demasiado grande.", 'Response too large.'))
                 buf = bytearray()
                 while len(buf) <= MAX_BYTES:
                     remaining()
@@ -208,7 +211,7 @@ def _fetch(host, query, cancel):
                         break
                     buf.extend(chunk)
                 if len(buf) > MAX_BYTES:
-                    raise ValueError("Resposta demasiado grande.")
+                    raise ValueError(tr("Resposta demasiado grande.", 'Response too large.'))
             result.put(bytes(buf).decode("utf-8", "replace"))
         except (OSError, ValueError, http.client.HTTPException):
             result.put(None)
@@ -253,7 +256,7 @@ def _rank(query, rows):
         if terms and not coverage:
             continue
         pt = bool(re.search(r"^https://(?:pt\.|[^/]+\.pt/|[^/]+/pt(?:-pt)?/)", url, re.I))
-        score = 8 * coverage + len(terms & heading) / max(1,len(terms)) + pt * .7 + .25 / (i + 1)
+        score = 8 * coverage + len(terms & heading) / max(1,len(terms)) + (pt and not english()) * .7 + .25 / (i + 1)
         found[url] = (score, coverage, row)
     order = sorted(found.values(), key=lambda item: item[0], reverse=True)
     return [x[2] for x in order], sum(x[1] >= .66 for x in order)
@@ -262,7 +265,7 @@ def _rank(query, rows):
 def search(proposal: dict, cancel: threading.Event) -> list:
     """Só invocar após a confirmação explícita da proposta no Orchard AI."""
     if not isinstance(proposal, dict) or prepare_search(proposal.get("query")) != proposal:
-        raise ValueError("Revê a pesquisa antes de continuar.")
+        raise ValueError(tr("Revê a pesquisa antes de continuar.", 'Review the search query before continuing.'))
     query = proposal["query"]
     _check(cancel)
     items = _fetch(BING, query, cancel)
@@ -273,7 +276,7 @@ def search(proposal: dict, cancel: threading.Event) -> list:
         ranked, relevant = _rank(query, items)
     _check(cancel)
     if not ranked:
-        raise ValueError("Sem resultados relevantes. Verifica a ligação ou experimenta termos mais específicos.")
+        raise ValueError(tr("Sem resultados relevantes. Verifica a ligação ou experimenta termos mais específicos.", 'No relevant results. Check the connection or try more specific terms.'))
     selected, counts = [], {}
     for row in ranked:
         host = urlsplit(row["url"]).hostname

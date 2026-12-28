@@ -3,12 +3,18 @@
 ;(()=>{
   const input=document.querySelector('#quickText'), choice=document.querySelector('#quickChoice')
   const go=document.querySelector('#quickCompose')
+  if(uiEnglish()){
+    for(const el of document.querySelectorAll('[data-en]'))el.textContent=el.dataset.en
+    input.setAttribute('aria-label','Text for Orchard')
+    input.placeholder='Ask a question or paste selected text from another app…'
+    choice.setAttribute('aria-label','Action')
+  }
   const send=data=>window.orchardQuick?window.orchardQuick.post(data):window.webkit.messageHandlers.orchardQuick.postMessage(data)
   const prompt={
-    plain:'',explain:'Explica este texto em português de Portugal.',
-    fix:'Corrige a escrita e conserva o sentido do texto.',
-    translate:'Traduz este texto para português de Portugal.',
-    english:'Traduz este texto para inglês.',digest:'Resume este texto em português de Portugal.'
+    plain:'',explain:uiText('Explica este texto em português de Portugal.','Explain this text in English.'),
+    fix:uiText('Corrige a escrita e conserva o sentido do texto.','Proofread this text while preserving its meaning.'),
+    translate:uiText('Traduz este texto para português de Portugal.','Translate this text into European Portuguese.'),
+    english:uiText('Traduz este texto para inglês.','Translate this text into English.'),digest:uiText('Resume este texto em português de Portugal.','Summarize this text in English.')
   }
   document.documentElement.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'
   input.oninput=()=>{go.disabled=!input.value.trim()}

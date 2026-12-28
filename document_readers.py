@@ -7,6 +7,8 @@ import posixpath
 import re
 from urllib.parse import unquote, urlsplit
 
+from orchard_language import tr
+
 # Extensões adicionais só de leitura. Não entram na lista de edição do Programador.
 READ_TEXT = set("""
 mdown mkd adoc asciidoc bib texi textile patch diff strings stringsdict xcconfig
@@ -56,13 +58,13 @@ def single(raw, kind, add):
     if kind == "eml":
         # Limitar MIME antes de construir a árvore. Não extrair anexos nem mensagens anexas.
         if raw.lower().count(b"content-type:") > 256 or raw.count(b"\n") > 500_000:
-            raise ValueError("A mensagem tem demasiadas partes ou linhas.")
+            raise ValueError(tr("A mensagem tem demasiadas partes ou linhas.", 'The message has too many parts or lines.'))
         msg = BytesParser(policy=policy.default).parsebytes(raw)
         part = msg.get_body(preferencelist=("plain", "html"))
         if part is None:
-            raise ValueError("A mensagem não contém texto legível.")
+            raise ValueError(tr("A mensagem não contém texto legível.", 'The message contains no readable text.'))
         if msg.get("Subject"):
-            add("Assunto: " + str(msg["Subject"]) + "\n")
+            add(tr("Assunto: ", 'Subject: ') + str(msg["Subject"]) + "\n")
         body = part.get_content()
         if part.get_content_type() == "text/html":
             _html(body, add)
@@ -72,7 +74,7 @@ def single(raw, kind, add):
     # Nos notebooks interessam as células, sem executar código ou interpretar saídas.
     book = json.loads(raw.decode("utf-8-sig"))
     if not isinstance(book, dict) or not isinstance(book.get("cells"), list):
-        raise ValueError("O ficheiro não é um notebook Jupyter válido.")
+        raise ValueError(tr("O ficheiro não é um notebook Jupyter válido.", 'This file is not a valid Jupyter notebook.'))
     for cell in book["cells"]:
         if not isinstance(cell, dict) or cell.get("cell_type") not in {"markdown", "code", "raw"}:
             continue
@@ -101,7 +103,7 @@ def _epub(elements, read, add):
     package = next((e.get("full-path") for e in elements("META-INF/container.xml", "rootfile")
                     if e.get("full-path")), None)
     if not package:
-        raise ValueError("Não encontrei o índice deste EPUB.")
+        raise ValueError(tr("Não encontrei o índice deste EPUB.", 'Could not find the table of contents in this EPUB.'))
     chapters = {}
     spine = []
     for item in elements(package, {"item", "itemref"}):
@@ -138,7 +140,7 @@ def _slides(names, elements, add):
                            for el in line.iter() if el.tag.split("}")[-1] in {"t", "br"})
             if text.strip():
                 if first:
-                    add(f"[Diapositivo {number}]\n")
+                    add(tr(f"[Diapositivo {number}]\n", f"[Slide {number}]\n"))
                     first = False
                 add(text + "\n")
 

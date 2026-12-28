@@ -10,6 +10,8 @@ import zlib
 
 import files
 
+from orchard_language import tr
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS shelf_books(
     id TEXT PRIMARY KEY, pid TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -32,10 +34,10 @@ MAX_INDEX = 8 * 1024**2
 _IMAGES = set("png jpg jpeg jpe gif webp heic heif tiff tif bmp avif ico icns".split())
 RESULTS = 30
 _FIELDS = 'id,name,chars,parts,pages,ocr,enabled,added'
-_MISSING = 'O documento não está disponível nesta biblioteca.'
+_MISSING = ('O documento não está disponível nesta biblioteca.', 'This document is unavailable in this library.')
 _ACCENTS = re.compile(r'[\u0300-\u036f]')
 _WORD = re.compile(r'[^\W_]+')
-_PAGE = re.compile(r'\bpag(?:ina|\.)?\s+(\d{1,3})\b')
+_PAGE = re.compile(r'\b(?:pag(?:ina|\.)?|page)\s+(\d{1,3})\b')
 _STOP = files.STOP | set("""
 a o e i u ou eu nos vos ele ela eles elas estes estas seus suas meus minhas nosso
 nossa teus tua disso neste nesta desse desta daquele deste pelos pelas pelo pela
@@ -102,14 +104,16 @@ def _index(chunks):
             entries[word].append(f'{part}:{count}')
     lines = (word + '\t' + ','.join(entries[word]) for word in sorted(entries))
     raw = ('\n' + '\n'.join(lines) + '\n').encode()
-    _check(len(raw) <= MAX_INDEX,'O índice é demasiado grande. Divide o documento em partes.')
+    _check(len(raw) <= MAX_INDEX,tr('O índice é demasiado grande. Divide o documento em partes.',
+                                    'The index is too large. Split the document into parts.'))
     packed = zlib.compress(raw)
-    _check(len(packed) <= MAX_INDEX,'O índice é demasiado grande.')
+    _check(len(packed) <= MAX_INDEX,tr('O índice é demasiado grande.', 'The index is too large.'))
     return packed
 
 
 def _expand(packed):
-    message = 'O índice está danificado. Remove e volta a adicionar o documento.'
+    message = tr('O índice está danificado. Remove e volta a adicionar o documento.',
+                 'This index is damaged. Remove and add the document again.')
     _check(len(packed) <= MAX_INDEX,message)
     inflater = zlib.decompressobj()
     try:
@@ -132,13 +136,13 @@ def _occurrences(index, word):
 
 def _project(db, pid):
     _check(isinstance(pid,str) and db.execute('SELECT 1 FROM projects WHERE id=?',(pid,)).fetchone(),
-           'Escolhe um projeto disponível.')
+           tr('Escolhe um projeto disponível.', 'Choose an available project.'))
 
 
 def _book(db,pid,book):
-    _check(isinstance(book,str), _MISSING)
+    _check(isinstance(book,str), tr(*_MISSING))
     row = db.execute(f'SELECT {_FIELDS} FROM shelf_books WHERE pid=? AND id=?',(pid,book)).fetchone()
-    _check(row, _MISSING)
+    _check(row, tr(*_MISSING))
     return dict(dict(row), ocr=bool(row['ocr']), enabled=bool(row['enabled']))
 
 
@@ -153,42 +157,51 @@ def add(db, pid, name, pages):
     _project(db,pid)
     _check(isinstance(name,str) and 0 < len(name) <= 255 and name.strip() == name
            and files._permitted(name) and not files.CREDENTIAL.search(name),
-           'Escolhe um documento visível sem credenciais nem caminhos no nome.')
+           tr('Escolhe um documento visível sem credenciais nem caminhos no nome.',
+              'Choose a visible document without credentials or paths in its name.'))
     kind = files._kind(name)
-    _check(kind in files.READABLE or kind in _IMAGES,'O formato do ficheiro não é suportado.')
-    _check(isinstance(pages,list) and 0 < len(pages) <= 600,'Documento sem páginas legíveis ou demasiado longo.')
+    _check(kind in files.READABLE or kind in _IMAGES,tr('O formato do ficheiro não é suportado.', 'Unsupported file format.'))
+    _check(isinstance(pages,list) and 0 < len(pages) <= 600,tr('Documento sem páginas legíveis ou demasiado longo.',
+                                     'The document has no readable pages or is too long.'))
     chunks = []
     chars = numbered = last = 0
     digest = sha256()
     for entry in pages:
-        _check(isinstance(entry,dict),'Página inválida.')
+        _check(isinstance(entry,dict),tr('Página inválida.', 'Invalid page.'))
         page, text, ocr = entry.get('page'), entry.get('text'), entry.get('ocr')
         _check(type(page) is int and (page == 0 and len(pages) == 1 or
-               kind == 'pdf' and last < page <= 600),'Paginação inválida.')
+               kind == 'pdf' and last < page <= 600),tr('Paginação inválida.', 'Invalid page numbering.'))
         last = page
-        _check(isinstance(text,str) and type(ocr) is bool,'Texto ou indicação de OCR inválidos.')
-        _check(kind not in _IMAGES or ocr,'É preciso reconhecer o texto da imagem.')
+        _check(isinstance(text,str) and type(ocr) is bool,tr('Texto ou indicação de OCR inválidos.',
+                                     'Invalid text or OCR flag.'))
+        _check(kind not in _IMAGES or ocr,tr('É preciso reconhecer o texto da imagem.',
+                                     'Text recognition is required for this image.'))
         chars += len(text)
         _check(chars <= files.MAX_TEXT,files.TOO_LONG)
         _check(not (files.CONTROL.search(text) or files.CREDENTIAL.search(text) or
-                    files.UNSAFE_CONTENT.search(text)), 'O documento parece conter credenciais ou texto inseguro.')
+                    files.UNSAFE_CONTENT.search(text)), tr('O documento parece conter credenciais ou texto inseguro.',
+                                     'The document appears to contain credentials or unsafe text.'))
         if not text.strip():
             continue
         numbered += int(page > 0)
         digest.update(unicodedata.normalize('NFC',text.strip()).encode())
         digest.update(b'\x00')
         chunks.extend((page,int(ocr),value) for value in _split(text))
-    _check(len(chunks)<=MAX_PARTS,'Demasiadas passagens. Divide o documento em partes.')
-    _check(chunks,'O documento não tem texto legível.')
+    _check(len(chunks)<=MAX_PARTS,tr('Demasiadas passagens. Divide o documento em partes.',
+                                     'Too many passages. Split the document into parts.'))
+    _check(chunks,tr('O documento não tem texto legível.', 'The document has no readable text.'))
     key = unicodedata.normalize('NFC',name.casefold())
     fingerprint = digest.digest()
     _check(not db.execute('SELECT 1 FROM shelf_books WHERE pid=? AND digest=?',(pid,fingerprint)).fetchone(),
-           'Este conteúdo já existe na biblioteca do projeto.')
+           tr('Este conteúdo já existe na biblioteca do projeto.', 'This content is already in the project library.'))
     _check(not db.execute('SELECT 1 FROM shelf_books WHERE pid=? AND name_key=?',(pid,key)).fetchone(),
-           'Já existe um documento com este nome. Muda o nome da nova versão ou remove a anterior.')
+           tr('Já existe um documento com este nome. Muda o nome da nova versão ou remove a anterior.',
+              'A document with this name already exists. Rename the new version or remove the previous one.'))
     current = _list(db,pid)
-    _check(len(current['items']) < MAX_BOOKS, f'A biblioteca admite até {MAX_BOOKS} documentos por projeto.')
-    _check(current['chars'] + chars <= MAX_CHARS, 'A biblioteca admite até 8 milhões de caracteres por projeto.')
+    _check(len(current['items']) < MAX_BOOKS, tr(f'A biblioteca admite até {MAX_BOOKS} documentos por projeto.',
+                                     f'The library allows up to {MAX_BOOKS} documents per project.'))
+    _check(current['chars'] + chars <= MAX_CHARS, tr('A biblioteca admite até 8 milhões de caracteres por projeto.',
+                                     'The library allows up to 8 million characters per project.'))
     book = uuid.uuid4().hex
     db.execute('''INSERT INTO shelf_books(id,pid,name,name_key,digest,chars,parts,pages,ocr,enabled,added,terms)
                   VALUES(?,?,?,?,?,?,?,?,?,1,?,?)''',
@@ -200,11 +213,11 @@ def add(db, pid, name, pages):
 
 
 def _read(db,pid,book,part):
-    _check(isinstance(book,str) and type(part) is int and 1 <= part <= MAX_PARTS,'Passagem inválida.')
+    _check(isinstance(book,str) and type(part) is int and 1 <= part <= MAX_PARTS,tr('Passagem inválida.', 'Invalid passage.'))
     row = db.execute('''SELECT p.book,b.name,p.part,b.parts,p.page,p.ocr,p.text
                         FROM shelf_parts p JOIN shelf_books b ON b.id=p.book
                         WHERE b.pid=? AND p.book=? AND p.part=?''',(pid,book,part)).fetchone()
-    _check(row,'A passagem não está disponível nesta biblioteca.')
+    _check(row,tr('A passagem não está disponível nesta biblioteca.', 'This passage is unavailable in this library.'))
     return dict(dict(row),ocr=bool(row['ocr']))
 
 
@@ -215,18 +228,20 @@ def action(db,d):
         return _read(db,pid,book,d.get('part'))
     if op == 'shelfSearch':
         query = d.get('query')
-        _check(isinstance(query,str) and len(query)<=250, 'Pesquisa com até 250 caracteres.')
+        _check(isinstance(query,str) and len(query)<=250, tr('Pesquisa com até 250 caracteres.',
+                                     'Search using up to 250 characters.'))
         return _search(db,pid,query,manual=True)
     if op == 'shelfToggle':
         _book(db,pid,book)
         enabled = d.get('enabled')
-        _check(type(enabled) is bool,'Escolhe se queres usar o documento nas conversas.')
+        _check(type(enabled) is bool,tr('Escolhe se queres usar o documento nas conversas.',
+                                     'Choose whether to use the document in chats.'))
         db.execute('UPDATE shelf_books SET enabled=? WHERE pid=? AND id=?',(int(enabled),pid,book))
     elif op == 'shelfDelete':
         _book(db,pid,book)
         db.execute('DELETE FROM shelf_books WHERE pid=? AND id=?',(pid,book))
     elif op != 'shelfList':
-        raise ValueError('Operação da biblioteca desconhecida.')
+        raise ValueError(tr('Operação da biblioteca desconhecida.', 'Unknown library operation.'))
     return _list(db,pid)
 
 
@@ -327,8 +342,9 @@ def _search(db,pid,query,*,book=None,manual=False):
 def retrieve(db,pid,query,book=None):
     """A seleção expressa vale para uma pergunta e não modifica a inclusão automática."""
     _project(db,pid)
-    _check(isinstance(query,str),'Pergunta inválida.')
+    _check(isinstance(query,str),tr('Pergunta inválida.', 'Invalid question.'))
     if book is not None:
         row = _book(db,pid,book)
-        _check(row['enabled'],'O documento está suspenso. Ativa-o na biblioteca antes de perguntar.')
+        _check(row['enabled'],tr('O documento está suspenso. Ativa-o na biblioteca antes de perguntar.',
+                                 'This document is paused. Enable it in the library before asking a question.'))
     return _search(db,pid,query,book=book)

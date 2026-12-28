@@ -4,6 +4,7 @@ from collections import deque
 import json
 import re
 
+from orchard_language import tr
 import files
 import monitor
 
@@ -13,9 +14,9 @@ MAX_EDGES = 64
 MAX_VALUE = 48_000
 SOURCES = {'text', 'project', 'file', 'site'}
 EXTERNAL = {'project', 'file', 'site', 'agent'}
-LABELS = {'text':'Texto', 'project':'Projeto', 'file':'Ficheiro', 'site':'Site',
-          'agent':'Agente', 'fn':'Função', 'code':'Código', 'condition':'Condição',
-          'merge':'Juntar', 'output':'Resultado'}
+LABELS = {'text':('Texto', 'Text'), 'project':('Projeto', 'Project'), 'file':('Ficheiro', 'File'), 'site':('Site', 'Website'),
+          'agent':('Agente', 'Agent'), 'fn':('Função', 'Function'), 'code':('Código', 'Code'), 'condition':('Condição', 'Condition'),
+          'merge':('Juntar', 'Merge'), 'output':('Resultado', 'Result')}
 FIELDS = {'text':{'text':12000}, 'file':{'path':1024}, 'site':{'url':2048},
           'agent':{'role':2000, 'model':256}, 'fn':{'op':16}, 'code':{'expr':2000},
           'condition':{'contains':250}}
@@ -29,8 +30,10 @@ FUNCTIONS = {
 }
 _METHODS = {f.__name__:f for f in (str.strip, str.lstrip, str.rstrip, str.upper, str.lower,
                                    str.title, str.capitalize, str.casefold)}
-_INVALID_CODE = "Usa text e métodos de texto simples, como text.strip().replace('a','b').upper()."
-_TOO_LONG = 'O resultado excede 48 000 caracteres. Reduz a entrada ou divide o trabalho.'
+_INVALID_CODE = ("Usa text e métodos de texto simples, como text.strip().replace('a','b').upper().",
+                "Use text with simple string methods such as text.strip().replace('a','b').upper().")
+_TOO_LONG = ('O resultado excede 48 000 caracteres. Reduz a entrada ou divide o trabalho.',
+            'The result exceeds 48,000 characters. Shorten the input or split the task.')
 
 
 def _check(test, message):
@@ -42,13 +45,13 @@ def _string(s, limit, single=False):
     _check(isinstance(s, str) and len(s) <= limit and not files.CONTROL.search(s)
            and not files.UNSAFE_CONTENT.search(s) and not re.search(r'[\ud800-\udfff]', s)
            and not (single and files.HIDDEN.search(s)),
-           f'Usa texto válido até {limit} caracteres.')
+           tr(f'Usa texto válido até {limit} caracteres.', f'Use valid text up to {limit:,} characters.'))
     return s
 
 
 def checked_value(text):
-    _check(isinstance(text, str), 'O bloco não devolveu texto.')
-    _check(len(text) <= MAX_VALUE, _TOO_LONG)
+    _check(isinstance(text, str), tr('O bloco não devolveu texto.', 'The block did not return text.'))
+    _check(len(text) <= MAX_VALUE, tr(*_TOO_LONG))
     return _string(text, MAX_VALUE)
 
 
@@ -57,24 +60,24 @@ def _expression(expr, text):
     try:
         tree = ast.parse(expr.strip(), mode='eval').body
     except (SyntaxError, ValueError, RecursionError, OverflowError):
-        raise ValueError(_INVALID_CODE) from None
+        raise ValueError(tr(*_INVALID_CODE)) from None
     calls = []
     while isinstance(tree, ast.Call):
         _check(len(calls) < 12 and isinstance(tree.func, ast.Attribute) and not tree.keywords,
-               _INVALID_CODE)
+               tr(*_INVALID_CODE))
         name = tree.func.attr
         if name == 'replace':
             _check(len(tree.args) == 2 and all(isinstance(a, ast.Constant)
-                   and isinstance(a.value, str) for a in tree.args), _INVALID_CODE)
+                   and isinstance(a.value, str) for a in tree.args), tr(*_INVALID_CODE))
         else:
-            _check(name in _METHODS and not tree.args, _INVALID_CODE)
+            _check(name in _METHODS and not tree.args, tr(*_INVALID_CODE))
         calls.append((name, [_string(a.value, 2000) for a in tree.args]))
         tree = tree.func.value
-    _check(isinstance(tree, ast.Name) and tree.id == 'text', _INVALID_CODE)
+    _check(isinstance(tree, ast.Name) and tree.id == 'text', tr(*_INVALID_CODE))
     for name, args in reversed(calls):
         if name == 'replace':
             old, new = args
-            _check(len(text) + text.count(old) * (len(new) - len(old)) <= MAX_VALUE, _TOO_LONG)
+            _check(len(text) + text.count(old) * (len(new) - len(old)) <= MAX_VALUE, tr(*_TOO_LONG))
             text = text.replace(old, new)
         else:
             text = checked_value(_METHODS[name](text))
@@ -87,27 +90,27 @@ def _identifier(value):
            and value not in ('__proto__', 'constructor', 'prototype', 'toString', 'valueOf',
                              'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable', 'toLocaleString',
                              '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__'),
-           'Identificador de bloco inválido.')
+           tr('Identificador de bloco inválido.', 'Invalid block ID.'))
     return value
 
 
 def _node(raw):
     _check(isinstance(raw, dict) and raw.keys() <= {'id','type','name','x','y','config'},
-           'Definição de bloco inválida.')
+           tr('Definição de bloco inválida.', 'Invalid block definition.'))
     ident = _identifier(raw.get('id'))
     kind = raw.get('type')
-    _check(isinstance(kind, str) and kind in LABELS, 'Tipo de bloco desconhecido.')
-    name = _string(raw.get('name', ''), 80, True).strip() or LABELS[kind]
+    _check(isinstance(kind, str) and kind in LABELS, tr('Tipo de bloco desconhecido.', 'Unknown block type.'))
+    name = _string(raw.get('name', ''), 80, True).strip() or tr(*LABELS[kind])
     x, y = raw.get('x', 0), raw.get('y', 0)
     _check(all(type(v) in (float, int) and -100000 <= v <= 100000 for v in (x, y)),
-           'Posição de bloco inválida.')
+           tr('Posição de bloco inválida.', 'Invalid block position.'))
     cfg = raw.get('config', {})
     fields = FIELDS.get(kind, {})
-    _check(isinstance(cfg, dict) and cfg.keys() <= fields.keys(), f'Confirma as opções de «{name}».')
+    _check(isinstance(cfg, dict) and cfg.keys() <= fields.keys(), tr(f'Confirma as opções de «{name}».', f'Check the settings for “{name}”.'))
     config = {k:_string(cfg.get(k, 'trim' if k=='op' else ''), size, k in ('model','path','op','url'))
               for k, size in fields.items()}
     if kind == 'fn':
-        _check(config['op'] in FUNCTIONS, f'Escolhe uma função em «{name}».')
+        _check(config['op'] in FUNCTIONS, tr(f'Escolhe uma função em «{name}».', f'Choose a function for “{name}”.'))
     return dict(id=ident, type=kind, name=name, x=x, y=y, config=config)
 
 
@@ -120,11 +123,11 @@ def _ready(node):
     elif kind == 'file':
         cfg['path'] = '/'.join(files._parts(cfg['path']))
     elif kind == 'text':
-        _check(cfg['text'].strip(), 'Escreve o texto de entrada.')
+        _check(cfg['text'].strip(), tr('Escreve o texto de entrada.', 'Enter the input text.'))
     elif kind == 'agent':
-        _check(cfg['role'].strip(), 'Define a tarefa do agente.')
+        _check(cfg['role'].strip(), tr('Define a tarefa do agente.', 'Describe the agent’s task.'))
     elif kind == 'condition':
-        _check(cfg['contains'].strip(), 'Indica o texto a procurar.')
+        _check(cfg['contains'].strip(), tr('Indica o texto a procurar.', 'Enter the text to find.'))
     elif kind == 'code':
         _expression(cfg['expr'], '')
 
@@ -146,39 +149,39 @@ def _ordered(graph):
             indegree[dest] -= 1
             if not indegree[dest]:
                 ready.append(dest)
-    _check(len(order) == len(incoming), 'O circuito tem um ciclo. Retira a ligação de regresso.')
+    _check(len(order) == len(incoming), tr('O circuito tem um ciclo. Retira a ligação de regresso.', 'The circuit contains a cycle. Remove the connection that loops back.'))
     return order, incoming, outgoing
 
 
 def validate(graph, strict=False, target=''):
     """Normaliza uma cópia. Para um ensaio parcial devolve apenas o alvo e os antecessores."""
-    _check(isinstance(graph, dict) and graph.keys() == {'nodes', 'edges'}, 'Circuito inválido.')
+    _check(isinstance(graph, dict) and graph.keys() == {'nodes', 'edges'}, tr('Circuito inválido.', 'Invalid circuit.'))
     _check(isinstance(graph['nodes'], list) and len(graph['nodes']) <= MAX_NODES and
            isinstance(graph['edges'], list) and len(graph['edges']) <= MAX_EDGES,
-           'Usa até 32 blocos e 64 ligações por circuito.')
+           tr('Usa até 32 blocos e 64 ligações por circuito.', 'Use up to 32 blocks and 64 connections per circuit.'))
     nodes = {}
     for raw in graph['nodes']:
         node = _node(raw)
-        _check(node['id'] not in nodes, 'Há dois blocos com o mesmo identificador.')
+        _check(node['id'] not in nodes, tr('Há dois blocos com o mesmo identificador.', 'Two blocks have the same ID.'))
         nodes[node['id']] = node
     edges = []
     for edge in graph['edges']:
-        _check(isinstance(edge, dict) and edge.keys() == {'from','to','port'}, 'Ligação inválida.')
+        _check(isinstance(edge, dict) and edge.keys() == {'from','to','port'}, tr('Ligação inválida.', 'Invalid connection.'))
         start, end = _identifier(edge['from']), _identifier(edge['to'])
-        _check(start in nodes and end in nodes, 'Uma ligação aponta para um bloco inexistente.')
+        _check(start in nodes and end in nodes, tr('Uma ligação aponta para um bloco inexistente.', 'A connection points to a missing block.'))
         source, dest = nodes[start]['type'], nodes[end]['type']
-        _check(source != 'output' and dest not in SOURCES, 'Confirma o sentido da ligação.')
+        _check(source != 'output' and dest not in SOURCES, tr('Confirma o sentido da ligação.', 'Check the direction of the connection.'))
         _check(edge['port'] in (('yes','no') if source == 'condition' else ('out',)),
-               'Porta de saída inválida.')
-        _check(edge not in edges, 'A ligação já existe.')
+               tr('Porta de saída inválida.', 'Invalid output port.'))
+        _check(edge not in edges, tr('A ligação já existe.', 'This connection already exists.'))
         edges.append(dict(edge))
     result = dict(nodes=list(nodes.values()), edges=edges)
     order, incoming, outgoing = _ordered(result)
     for ident, links in incoming.items():
         _check(len(links) <= 1 or nodes[ident]['type'] == 'merge',
-               'Usa o bloco Juntar para receber várias entradas.')
+               tr('Usa o bloco Juntar para receber várias entradas.', 'Use a Merge block to receive multiple inputs.'))
     if target != '':
-        _check(_identifier(target) in nodes, 'Seleciona um bloco existente.')
+        _check(_identifier(target) in nodes, tr('Seleciona um bloco existente.', 'Select an existing block.'))
         keep = {target}
         for ident in reversed(order):
             if ident in keep:
@@ -187,23 +190,23 @@ def validate(graph, strict=False, target=''):
         result['edges'] = [e for e in edges if e['to'] in keep]
     if strict:
         _check(target or any(n['type'] == 'output' for n in result['nodes']),
-               'Adiciona um bloco de resultado ao circuito.')
+               tr('Adiciona um bloco de resultado ao circuito.', 'Add a Result block to the circuit.'))
         for node in result['nodes']:
             ident, kind = node['id'], node['type']
             try:
-                _check(kind in SOURCES or incoming[ident], 'Liga uma entrada.')
-                _check(kind != 'merge' or len(incoming[ident]) >= 2, 'Liga pelo menos duas entradas.')
-                _check(kind == 'output' or ident == target or outgoing[ident], 'Liga a saída.')
+                _check(kind in SOURCES or incoming[ident], tr('Liga uma entrada.', 'Connect an input.'))
+                _check(kind != 'merge' or len(incoming[ident]) >= 2, tr('Liga pelo menos duas entradas.', 'Connect at least two inputs.'))
+                _check(kind == 'output' or ident == target or outgoing[ident], tr('Liga a saída.', 'Connect the output.'))
                 _ready(node)
             except ValueError as exc:
-                raise ValueError(f'«{node["name"]}» · {exc}') from None
+                raise ValueError(tr(f'«{node["name"]}» · {exc}', f'“{node["name"]}” · {exc}')) from None
     return result
 
 
 class StepError(ValueError):
     """Falha de cálculo antes do primeiro evento de um bloco."""
     def __init__(self, node, message):
-        super().__init__(f'«{node["name"]}» · {message}')
+        super().__init__(tr(f'«{node["name"]}» · {message}', f'“{node["name"]}” · {message}'))
         self.node_id = node['id']
 
 
@@ -222,7 +225,7 @@ def steps(graph, target=''):
             yield dict(node=node, input='', skipped=True)
             continue
         try:
-            _check(sum(map(len, inputs)) + 2 * (len(inputs)-1) <= MAX_VALUE, _TOO_LONG)
+            _check(sum(map(len, inputs)) + 2 * (len(inputs)-1) <= MAX_VALUE, tr(*_TOO_LONG))
             text = '\n\n'.join(inputs)
             step = dict(node=node, input=text, skipped=False)
             port = 'out'
@@ -248,10 +251,10 @@ def steps(graph, target=''):
 def plan_prompt(description, graph):
     """Fornecer ao modelo a forma do exemplo, sem copiar instruções, nomes ou dados dos blocos."""
     description = _string(description, 4000).strip()
-    _check(description, 'Descreve o que queres montar.')
+    _check(description, tr('Descreve o que queres montar.', 'Describe what you want to build.'))
     valid = validate(graph)
     types = [node['type'] for node in valid['nodes']]
-    return """Propõe um circuito novo para a Mesa do Orchard. Responde apenas com JSON compacto, numa linha.
+    return tr("""Propõe um circuito novo para a Mesa do Orchard. Responde apenas com JSON compacto, numa linha.
 Exemplo válido para contar palavras:
 {"name":"Contagem","nodes":[{"id":"a","type":"text","name":"Notas","config":{"text":"Comprar pão"}},{"id":"b","type":"fn","name":"Contar","config":{"op":"count"}},{"id":"c","type":"output","name":"Resultado","config":{}}],"edges":[{"from":"a","to":"b","port":"out"},{"from":"b","to":"c","port":"out"}]}
 Usa identificadores curtos em ASCII, nomes em português e poucos blocos.
@@ -270,7 +273,27 @@ condition {"contains":"termo"} com port "yes" ou "no" nas ligações que saem de
 merge {} junta dois ou mais antecessores. output {} recebe uma entrada e termina o percurso.
 Cada ligação tem from, to e port. Usa port "out" exceto à saída de uma condição.
 Sem ciclos. Liga tudo desde as entradas até pelo menos um output. Não incluas posições, modelos, permissões nem horários.
-Tipos na mesa atual, apenas para referência: """ + json.dumps(types) + '\nPedido: ' + description
+Tipos na mesa atual, apenas para referência: """,
+           """Design a new circuit for the Orchard Agent Canvas. Respond with compact JSON on one line.
+A valid word count circuit looks like this.
+{"name":"Word count","nodes":[{"id":"a","type":"text","name":"Notes","config":{"text":"Buy bread"}},{"id":"b","type":"fn","name":"Count","config":{"op":"count"}},{"id":"c","type":"output","name":"Result","config":{}}],"edges":[{"from":"a","to":"b","port":"out"},{"from":"b","to":"c","port":"out"}]}
+Use short ASCII identifiers, English names and few blocks.
+Each block has id, type, name and config. Use only the following types and config fields.
+Inputs have no predecessors. Use just one configuration per block.
+type text with config {"text":"content"}
+type file with config {"path":"relative path in project"}
+type site with config {"url":"public HTTPS URL"}
+type project with config {} (project description).
+Use only URLs or paths provided by the user.
+Transformations have a single input.
+agent {"role":"instructions to process incoming text"} without tools, commands or network access.
+fn {"op":"trim"} with one of trim, upper, lower, sort, unique, count (words), first or lines (line count).
+code {"expr":"text.strip().upper()"} only uses the string methods strip, lower, upper or replace with two strings.
+condition {"contains":"term"} uses port "yes" or "no" on outgoing connections.
+merge {} combines two or more inputs. output {} receives a single input and ends the path.
+Each connection has from, to and port. Use port "out" except for the outputs of a condition.
+No cycles. Connect inputs all the way to at least one output. Exclude positions, models, permissions and schedules.
+Current canvas types for reference only: """) + json.dumps(types) + tr('\nPedido: ', '\nRequest: ') + description
 
 
 def _layout(graph):
@@ -293,13 +316,14 @@ def parse_plan(response):
     text = _string(response, 64000).strip()
     if text.startswith('```') and text.endswith('```'):
         text = re.sub(r'^```(?:json)?\s*', '', text[:-3], count=1, flags=re.I)
-    error = 'O modelo não devolveu um circuito válido. Experimenta descrever menos passos.'
+    error = tr('O modelo não devolveu um circuito válido. Experimenta descrever menos passos.',
+            'The model did not return a valid circuit. Try describing fewer steps.')
     try:
         proposal = json.loads(text)
     except (ValueError, RecursionError):
         raise ValueError(error) from None
     _check(isinstance(proposal, dict), error)
-    name = _string(proposal.pop('name', ''), 80, True).strip() or 'Proposta da IA'
+    name = _string(proposal.pop('name', ''), 80, True).strip() or tr('Proposta da IA', 'AI draft')
     graph = proposal['graph'] if proposal.keys() == {'graph'} else proposal
     _check(isinstance(graph, dict) and isinstance(graph.get('nodes'), list)
            and isinstance(graph.get('edges'), list), error)

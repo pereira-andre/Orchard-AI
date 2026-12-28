@@ -6,6 +6,8 @@ import textwrap
 from xml.sax.saxutils import escape
 import zipfile
 
+from orchard_language import tr
+
 NS='http://schemas.openxmlformats.org/'
 REL=NS+'officeDocument/2006/relationships'
 CT='application/vnd.openxmlformats-officedocument.'
@@ -23,9 +25,10 @@ def cells(text):
             if row and not row[-1].strip():row.pop()
             if all(re.fullmatch(r':?-+:?',x.strip()) for x in row):continue
         if len(rows)>=4000 or len(row)>128 or any(len(c)>30000 for c in row):
-            raise ValueError('Usa até 4000 linhas, 128 colunas e 30 000 caracteres por célula.')
+            raise ValueError(tr('Usa até 4000 linhas, 128 colunas e 30 000 caracteres por célula.',
+                                'Use up to 4,000 rows, 128 columns and 30,000 characters per cell.'))
         rows.append([x.strip() for x in row])
-    if not rows:raise ValueError('Indica os valores da tabela.')
+    if not rows:raise ValueError(tr('Indica os valores da tabela.', 'Enter table values.'))
     return rows
 
 
@@ -86,10 +89,11 @@ def office(fmt,text):
                 for line in lines:body.extend(textwrap.wrap(line,68) or [''])
                 for i in range(0,max(1,len(body)),9):
                     slides.append((title[:65],body[i:i+9]))
-            if not 1<=len(slides)<=100:raise ValueError('A apresentação pode ter entre 1 e 100 diapositivos.')
+            if not 1<=len(slides)<=100:raise ValueError(tr('A apresentação pode ter entre 1 e 100 diapositivos.', 'A presentation must have 1 to 100 slides.'))
+            language=tr('pt-PT', 'en-US')
             def shape(n,top,height,content,size,color):
-                paras=''.join(f'<a:p><a:r><a:rPr lang="pt-PT" sz="{size}" b="{int(n==2)}"><a:solidFill><a:srgbClr val="{color}"/></a:solidFill><a:latin typeface="Aptos"/></a:rPr><a:t>{escape(x)}</a:t></a:r></a:p>' for x in content)
-                return f'<p:sp><p:nvSpPr><p:cNvPr id="{n}" name="Texto {n}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="720000" y="{top}"/><a:ext cx="10752000" cy="{height}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr><a:normAutofit/></a:bodyPr><a:lstStyle/>{paras}</p:txBody></p:sp>'
+                paras=''.join(f'<a:p><a:r><a:rPr lang="{language}" sz="{size}" b="{int(n==2)}"><a:solidFill><a:srgbClr val="{color}"/></a:solidFill><a:latin typeface="Aptos"/></a:rPr><a:t>{escape(x)}</a:t></a:r></a:p>' for x in content)
+                return f'<p:sp><p:nvSpPr><p:cNvPr id="{n}" name="{tr("Texto", "Text")} {n}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="720000" y="{top}"/><a:ext cx="10752000" cy="{height}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr><a:normAutofit/></a:bodyPr><a:lstStyle/>{paras}</p:txBody></p:sp>'
             ids=''
             for i,(title,body) in enumerate(slides,1):
                 ids+=f'<p:sldId id="{255+i}" r:id="rId{i+1}"/>'
@@ -116,10 +120,12 @@ def office(fmt,text):
 def pdf(text):
     lines=[]
     for line in text.splitlines():lines.extend(textwrap.wrap(line,78) or [''])
-    if len(lines)>4800:raise ValueError('Usa um relatório mais curto, até 100 páginas.')
+    if len(lines)>4800:raise ValueError(tr('Usa um relatório mais curto, até 100 páginas.',
+                                     'Use a shorter report of up to 100 pages.'))
     def string(line):
         try:return line.encode('cp1252').hex()
-        except UnicodeError:raise ValueError('Para texto fora do alfabeto ocidental ou emoji, escolhe Word ou Markdown.') from None
+        except UnicodeError:raise ValueError(tr('Para texto fora do alfabeto ocidental ou emoji, escolhe Word ou Markdown.',
+                                     'Choose Word or Markdown for text outside the Western alphabet or for emoji.')) from None
     objs=['<< /Type /Catalog /Pages 2 0 R >>','', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>']
     pages=[]
     for start in range(0,len(lines),48):
@@ -144,7 +150,8 @@ def pdf(text):
 def export(fmt,text):
     if (fmt not in FORMATS or not isinstance(text,str) or not text.strip() or len(text)>120000
             or re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]',text)):
-        raise ValueError('Indica um formato e um conteúdo válido com até 120 000 caracteres.')
+        raise ValueError(tr('Indica um formato e um conteúdo válido com até 120 000 caracteres.',
+                            'Choose a format and provide valid content of up to 120,000 characters.'))
     if fmt in ('docx','xlsx','pptx'):return office(fmt,text)
     if fmt=='pdf':return pdf(text)
     if fmt=='csv':

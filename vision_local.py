@@ -2,13 +2,14 @@
 import base64
 import json
 import math
+from orchard_language import english, tr
 from contextlib import contextmanager
 
 
 def grid(pic):
     h,w=pic['rgbHeight'],pic['rgbWidth']
     if not all(type(v) is int and 32<=v<=640 and v%32==0 for v in (h,w)):
-        raise ValueError('Dimensões de imagem inválidas.')
+        raise ValueError(tr('Dimensões de imagem inválidas.', 'Invalid image size.'))
     return h//32,w//32
 
 
@@ -25,13 +26,13 @@ def weights(path):
         with file.open('rb') as f:
             length=int.from_bytes(f.read(8),'little')
             if not 0<length<32_000_000:
-                raise ValueError('Cabeçalho de modelo inválido.')
+                raise ValueError(tr('Cabeçalho de modelo inválido.', 'Invalid model header.'))
             for name,d in json.loads(f.read(length)).items():
                 if not name.startswith('vision_tower.'):
                     continue
                 start,end=d['data_offsets']
                 if d['dtype'] not in ('F16','BF16') or not 0<end-start<=128*1024**2:
-                    raise ValueError('Pesos de visão incompatíveis.')
+                    raise ValueError(tr('Pesos de visão incompatíveis.', 'Incompatible vision weights.'))
                 f.seek(8+length+start)
                 a=np.frombuffer(f.read(end-start),dtype='<u2').reshape(d['shape'])
                 dtype=mx.bfloat16 if d['dtype']=='BF16' else mx.float16
@@ -139,7 +140,7 @@ def visual_prompt(engine,tokens,pictures,emit):
     mark=engine.tokenizer.encode('<|im_start|>user\n',add_special_tokens=False)
     starts=[i+len(mark) for i in range(len(tokens)) if tokens[i:i+len(mark)]==mark]
     if not starts or not config.get('vision_config'):
-        raise ValueError('O modelo não suporta a leitura visual desta imagem.')
+        raise ValueError(tr('O modelo não suporta a leitura visual desta imagem.', 'The model does not support visual analysis of this image.'))
     ids,coords,shift,spans=layout(tokens,starts[-1],pictures,config)
     rope=config['text_config']['rope_parameters']
     # As frequências de altura e largura são intercaladas com as temporais.
@@ -158,7 +159,7 @@ def visual_prompt(engine,tokens,pictures,emit):
                 a=layer.self_attn
                 saved.append((a,a.rope))
                 a.rope=spatial_rope(a.rope,angles,shift)
-        emit('notice',text='Análise visual local · '+str(len(pictures))+(' imagem' if len(pictures)==1 else ' imagens'))
+        emit('notice',text=tr('Análise visual local · ', 'Local vision analysis · ')+str(len(pictures))+(' imagem' if len(pictures)==1 else ' imagens'))
         params=weights(engine.path)
         embed=engine.model.model.embed_tokens
         blocks=[]

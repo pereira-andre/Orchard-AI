@@ -7,6 +7,7 @@ import time
 import uuid
 
 import files
+from orchard_language import english, tr
 
 
 SCHEMA = """
@@ -23,20 +24,20 @@ MAX_JPEG = 96 * 1024
 
 def _bytes(value, limit):
     if not isinstance(value, str) or not value or len(value) > ((limit + 2) // 3) * 4:
-        raise ValueError('Imagem em falta ou demasiado grande.')
+        raise ValueError(tr('Imagem em falta ou demasiado grande.', 'Image missing or too large.'))
     try:
         data = base64.b64decode(value, validate=True)
     except (ValueError, binascii.Error):
-        raise ValueError('A imagem está incompleta.') from None
+        raise ValueError(tr('A imagem está incompleta.', 'Incomplete image.')) from None
     if len(data) > limit:
-        raise ValueError('A imagem ultrapassa o limite permitido.')
+        raise ValueError(tr('A imagem ultrapassa o limite permitido.', 'This image exceeds the size limit.'))
     return data
 
 
 def _text(value, limit):
     if (not isinstance(value, str) or not value.strip() or len(value) > limit
             or files.CONTROL.search(value) or files.UNSAFE_CONTENT.search(value)):
-        raise ValueError(f'Indica um texto válido com até {limit} caracteres.')
+        raise ValueError((f'Enter valid text up to {limit} characters.' if english() else f'Indica um texto válido com até {limit} caracteres.'))
     return value.strip()
 
 
@@ -44,7 +45,7 @@ def _add(app, request):
     pid, cid = request['pid'], request.get('cid')
     app.get('projects', pid)
     if cid is not None and app.get('chats', cid)['pid'] != pid:
-        raise ValueError('Conversa de outro projeto.')
+        raise ValueError(tr('Conversa de outro projeto.', 'This chat belongs to another project.'))
     prompt = _text(request.get('prompt'), 2400)
     style = _text(request.get('style'), 100)
     width, height = request.get('width'), request.get('height')
@@ -53,10 +54,10 @@ def _add(app, request):
             or len(image) < 57 or not image.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR')
             or struct.unpack_from('>II', image, 16) != (width, height)
             or not image.endswith(b'\0\0\0\0IEND\xaeB\x60\x82')):
-        raise ValueError('O PNG ou as dimensões da imagem são inválidos.')
+        raise ValueError(tr('O PNG ou as dimensões da imagem são inválidos.', 'Invalid PNG or image dimensions.'))
     thumb = _bytes(request.get('thumb'), MAX_JPEG)
     if len(thumb) < 32 or not thumb.startswith(b'\xff\xd8\xff') or not thumb.endswith(b'\xff\xd9'):
-        raise ValueError('A miniatura JPEG é inválida.')
+        raise ValueError(tr('A miniatura JPEG é inválida.', 'Invalid JPEG thumbnail.'))
 
     # Os dois turnos e o PNG são gravados na transação do pedido, como uma unidade.
     db = app.db
@@ -73,7 +74,7 @@ def _add(app, request):
     meta = json.dumps(dict(written=True, art=art), ensure_ascii=False)
     db.executemany('INSERT INTO turns VALUES(?,?,?,?,?)', [
         (rid, cid, 'user', prompt, '{}'),
-        (mid, cid, 'assistant', 'Imagem criada.', meta)
+        (mid, cid, 'assistant', tr('Imagem criada.', 'Image created.'), meta)
     ])
     db.execute('INSERT INTO generated_art VALUES(?,?,?)', (mid, rid, image))
     return dict(state=app.snapshot(), cid=cid, turns=app.turns(cid))
@@ -81,7 +82,7 @@ def _add(app, request):
 
 def _gallery(db, offset, limit):
     if type(offset) is not int or offset < 0 or offset > 2147483647 or type(limit) is not int or not 1 <= limit <= 30:
-        raise ValueError('Página da galeria inválida.')
+        raise ValueError(tr('Página da galeria inválida.', 'Invalid gallery page.'))
     rows = db.execute("""
         SELECT t.cid, c.pid, m.text AS prompt, t.meta
         FROM generated_art a
@@ -100,23 +101,23 @@ def action(app, request):
         return _gallery(app.db, request.get('offset', 0), request.get('limit', 24))
     if op == 'addArt':
         if app.active:
-            raise ValueError('Termina primeiro a resposta.')
+            raise ValueError(tr('Termina primeiro a resposta.', 'Finish the reply first.'))
         return _add(app, request)
     art_id = request['artId']
     if op == 'art':
         row = app.db.execute('SELECT image FROM generated_art WHERE id=?', (art_id,)).fetchone()
         if not row:
-            raise ValueError('A imagem já não está disponível.')
+            raise ValueError(tr('A imagem já não está disponível.', 'Image no longer available.'))
         return dict(image=base64.b64encode(row['image']).decode('ascii'))
     if op != 'deleteArt':
-        raise ValueError('Pedido de galeria desconhecido.')
+        raise ValueError(tr('Pedido de galeria desconhecido.', 'Unknown gallery request.'))
     turn = app.get('turns', art_id)
     if app.active and app.active['cid'] == turn['cid']:
-        raise ValueError('Termina primeiro a resposta.')
+        raise ValueError(tr('Termina primeiro a resposta.', 'Finish the reply first.'))
     meta = json.loads(turn['meta'])
     if not meta.pop('art', None) or not app.db.execute('DELETE FROM generated_art WHERE id=?', (art_id,)).rowcount:
-        raise ValueError('A imagem já não está disponível.')
+        raise ValueError(tr('A imagem já não está disponível.', 'Image no longer available.'))
     meta['artDeleted'] = True
     app.db.execute('UPDATE turns SET text=?,meta=? WHERE id=?',
-                   ('Imagem removida da galeria.', json.dumps(meta, ensure_ascii=False), art_id))
+                   (tr('Imagem removida da galeria.', 'Image removed from the gallery.'), json.dumps(meta, ensure_ascii=False), art_id))
     return app.snapshot()

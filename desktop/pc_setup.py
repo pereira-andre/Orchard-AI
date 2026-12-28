@@ -1,4 +1,5 @@
 """Preparação do PC. O único pedido que pode instalar recebe um token de uso único."""
+from orchard_language import tr
 from dataclasses import dataclass
 import http.client
 import json
@@ -18,19 +19,31 @@ import pc_runtime
 
 
 _GIB = 1024**3
-_CANCELLED = 'Configuração cancelada. Os componentes já concluídos ficam disponíveis.'
-_CHANGED = 'O estado da instalação mudou. Volta a verificar antes de autorizar.'
-_BAD_MODEL = 'O modelo não ficou disponível no Ollama local. Atualiza o Ollama e tenta novamente.'
-_EXPIRED = 'A autorização expirou. Revê novamente a configuração.'
+
+
+def _cancelled():
+    return tr('Configuração cancelada. Os componentes já concluídos ficam disponíveis.', 'Setup canceled. Completed components are still available.')
+
+
+def _changed():
+    return tr('O estado da instalação mudou. Volta a verificar antes de autorizar.', 'The installation changed. Check again before authorizing.')
+
+
+def _bad_model():
+    return tr('O modelo não ficou disponível no Ollama local. Atualiza o Ollama e tenta novamente.', 'The model is not available in local Ollama. Update Ollama and try again.')
+
+
+def _expired():
+    return tr('A autorização expirou. Revê novamente a configuração.', 'Authorization expired. Review your setup again.')
 
 
 def _check(cancel):
     if cancel.is_set():
-        raise ValueError(_CANCELLED)
+        raise ValueError(_cancelled())
 
 
 def _size(n):
-    return f'{n/1e9:.2f} GB'.replace('.', ',')
+    return f'{n/1e9:.2f} GB'.replace('.', tr(',', '.'))
 
 
 def _known_binary():
@@ -74,12 +87,12 @@ def _probe(timeout=5):
         pass
     finally:
         conn.close()
-    raise ValueError('A porta local 11434 está ocupada ou o Ollama não respondeu. Verifica o serviço e tenta novamente.')
+    raise ValueError(tr('A porta local 11434 está ocupada ou o Ollama não respondeu. Verifica o serviço e tenta novamente.', 'Local port 11434 is busy or Ollama did not respond. Check the service and try again.'))
 
 
 def _pull(model, cancel, progress):
     if model not in pc_recommend.MODELS:
-        raise ValueError('Modelo não autorizado.')
+        raise ValueError(tr('Modelo não autorizado.', 'Model not authorized.'))
     _check(cancel)
     completed = {}
     success = False
@@ -92,24 +105,24 @@ def _pull(model, cancel, progress):
                     break
                 msg = json.loads(raw)
                 if not isinstance(msg,dict) or msg.get('error'):
-                    raise ValueError(_BAD_MODEL)
+                    raise ValueError(_bad_model())
                 if msg.get('status')=='success':
                     success = True
                     break
                 digest, count = msg.get('digest'), msg.get('completed')
                 if isinstance(digest,str) and len(digest)<128 and type(count)==int and count>=0:
                     if len(completed)>256:
-                        raise ValueError(_BAD_MODEL)
+                        raise ValueError(_bad_model())
                     completed[digest] = count
-                    progress('A transferir '+model, sum(completed.values()), pc_recommend.MODELS[model])
+                    progress(tr('A transferir ', 'Downloading ')+model, sum(completed.values()), pc_recommend.MODELS[model])
                 elif msg.get('status') in ('verifying sha256 digest','writing manifest'):
-                    progress('A verificar o modelo…')
+                    progress(tr('A verificar o modelo…', 'Verifying the model…'))
     except (ValueError,OSError,http.client.HTTPException,RecursionError) as exc:
         _check(cancel)
-        raise ValueError('O Ollama não concluiu a transferência de '+model+'. Verifica a ligação, o espaço disponível e a versão do Ollama. Podes tentar novamente.') from exc
+        raise ValueError(tr('O Ollama não concluiu a transferência de ', 'Ollama could not finish downloading ')+model+tr('. Verifica a ligação, o espaço disponível e a versão do Ollama. Podes tentar novamente.', '. Check your connection, available disk space and Ollama version. You can try again.')) from exc
     _check(cancel)
     if not success or model not in ollama_local.discover():
-        raise ValueError(_BAD_MODEL)
+        raise ValueError(_bad_model())
 
 
 def _stop(proc):
@@ -134,7 +147,7 @@ def _spawn(exe, base, private):
     if private:
         folder = base / 'Models'
         if folder.is_symlink() or folder.is_junction():
-            raise ValueError('A pasta privada dos modelos foi alterada.')
+            raise ValueError(tr('A pasta privada dos modelos foi alterada.', 'The private models folder changed.'))
         folder.mkdir(mode=0o700,exist_ok=True)
         env['OLLAMA_MODELS'] = str(folder)
     if getattr(sys,'frozen',False) and os.name!='nt':
@@ -205,7 +218,7 @@ class Setup:
             self.stop()
             raise
         self.stop()
-        raise ValueError('Não foi possível iniciar o Ollama. Verifica a instalação e a porta local 11434.')
+        raise ValueError(tr('Não foi possível iniciar o Ollama. Verifica a instalação e a porta local 11434.', 'Could not start Ollama. Check the installation and local port 11434.'))
 
     def resume(self, source):
         """Só repor o serviço que o utilizador autorizou a acompanhar o Orchard."""
@@ -242,7 +255,7 @@ class Setup:
         for option in options:
             required = self._required(package, 0 if option['installed'] else option['bytes'])
             if required>hw['freeBytes']:
-                option.update(fits=False, reason='Liberta espaço. A configuração requer até '+_size(required)+' livres.')
+                option.update(fits=False, reason=tr('Liberta espaço. A configuração requer até ', 'Free up space. Setup needs up to ')+_size(required)+tr(' livres.', ' free.'))
         info = dict(source=source, version=version, package=package, installed=existing, hardware=hw,
                     options=options, extras=pc_extras.inventory(), reserve=self._required(package,0))
         self.info = (info,exe,time.monotonic()+900)
@@ -258,43 +271,43 @@ class Setup:
     def preview(self, model, ids):
         self.plan = None
         if not self.info or time.monotonic()>self.info[2]:
-            raise ValueError(_EXPIRED)
+            raise ValueError(_expired())
         info, exe, _ = self.info
         if (not isinstance(ids,list) or not all(isinstance(s,str) for s in ids)
                 or len(ids)!=len(set(ids)) or not isinstance(model,str)):
-            raise ValueError('Seleção inválida.')
+            raise ValueError(tr('Seleção inválida.', 'Invalid selection.'))
         extras = [e for e in info['extras'] if e['id'] in ids and e['available'] and not e['installed']]
         if len(extras)!=len(ids):
-            raise ValueError('Os componentes selecionados não estão disponíveis.')
+            raise ValueError(tr('Os componentes selecionados não estão disponíveis.', 'The selected components are unavailable.'))
         # O valor "-" permite preparar apenas os extras. Nunca substitui o modelo atual.
         source = 'extras' if model=='-' else info['source']
         model = '' if source=='extras' else model
         if not model and (source in ('extras','active')) and not extras:
-            raise ValueError('Escolhe um modelo ou um componente para continuar.')
+            raise ValueError(tr('Escolhe um modelo ou um componente para continuar.', 'Choose a model or component to continue.'))
         package = info['package'] if source=='install' else {}
         pull = bool(model and model not in info['installed'])
         if pull and not any(o['model']==model and o['fits'] for o in info['options']):
-            raise ValueError('Escolhe uma das recomendações disponíveis.')
+            raise ValueError(tr('Escolhe uma das recomendações disponíveis.', 'Choose one of the available recommendations.'))
         model_size = pc_recommend.MODELS[model] if pull else 0
         required = self._required(package, model_size)
         if required and shutil.disk_usage(self.base).free < required:
-            raise ValueError('Liberta espaço antes de continuar. São necessários até '+_size(required)+'.')
+            raise ValueError(tr('Liberta espaço antes de continuar. São necessários até ', 'Free up space before continuing. Setup needs up to ')+_size(required)+'.')
         lines = []
         if package:
-            lines.append(f"Instalar Ollama {pc_runtime.VERSION} de github.com/ollama/ollama ({_size(package['bytes'])}) na pasta privada do Orchard.")
+            lines.append(tr(f"Instalar Ollama {pc_runtime.VERSION} de github.com/ollama/ollama ({_size(package['bytes'])}) na pasta privada do Orchard.", f"Install Ollama {pc_runtime.VERSION} from github.com/ollama/ollama ({_size(package['bytes'])}) in Orchard’s private folder."))
         if source in ('install','private','system'):
-            lines.append('Iniciar o Ollama local com o Orchard e pará-lo quando a aplicação fechar.'+
+            lines.append(tr('Iniciar o Ollama local com o Orchard e pará-lo quando a aplicação fechar.', 'Start local Ollama with Orchard and stop it when the app quits.')+
                          (f'\n{exe}' if exe else ''))
         if model:
             if pull:
-                lines.append('Obter '+model+' pelo Ollama (cerca de '+_size(model_size)+') se ainda não estiver instalado.')
-            lines.append('Usar '+model+' nas conversas. Os outros modelos mantêm-se.')
+                lines.append(tr('Obter ', 'Download ')+model+tr(' pelo Ollama (cerca de ', ' via Ollama (about ')+_size(model_size)+tr(') se ainda não estiver instalado.', ') if it is not already installed.'))
+            lines.append(tr('Usar ', 'Use ')+model+tr(' nas conversas. Os outros modelos mantêm-se.', ' for chats. Your other models will be kept.'))
         for e in extras:
             lines.append(e['title']+' — '+e['method'])
         if extras:
-            lines.append('O sistema pode pedir autorização de administrador e instalar dependências adicionais.')
+            lines.append(tr('O sistema pode pedir autorização de administrador e instalar dependências adicionais.', 'Your system may require administrator approval and install additional dependencies.'))
         if required:
-            lines.append('Espaço livre recomendado durante a instalação — '+_size(required)+'.')
+            lines.append(tr('Espaço livre recomendado durante a instalação — ', 'Recommended free space during installation — ')+_size(required)+'.')
         token = secrets.token_urlsafe(32)
         detail = '\n\n'.join(lines)
         self.plan = Plan(token,time.monotonic()+300,source,exe,model,pull,tuple((e['id'],e['method']) for e in extras),required,detail)
@@ -303,7 +316,7 @@ class Setup:
     def take(self, token):
         plan,self.plan = self.plan,None
         if not plan or not isinstance(token,str) or not token.isascii() or not secrets.compare_digest(plan.token,token) or time.monotonic()>plan.expires:
-            raise ValueError(_EXPIRED)
+            raise ValueError(_expired())
         self.info = None
         self.cancel.clear()
         return plan
@@ -311,32 +324,32 @@ class Setup:
     def apply(self, plan, progress):
         _check(self.cancel)
         if plan.required and shutil.disk_usage(self.base).free < plan.required:
-            raise ValueError('Já não há espaço suficiente. Volta a verificar.')
+            raise ValueError(tr('Já não há espaço suficiente. Volta a verificar.', 'There is no longer enough space. Check again.'))
         if plan.source!='extras':
             live = bool(_probe())
             if live != (plan.source=='active'):
-                raise ValueError(_CHANGED)
+                raise ValueError(_changed())
             if not live:
                 exe = pc_runtime.installed(self.base)
                 if plan.source=='install':
                     if exe or _known_binary():
-                        raise ValueError(_CHANGED)
+                        raise ValueError(_changed())
                     def transferred(n,total):
-                        progress('A transferir o Ollama' if n<total else 'A verificar e instalar o Ollama…',n,total)
-                    progress('A ligar ao repositório oficial do Ollama…')
+                        progress(tr('A transferir o Ollama', 'Downloading Ollama') if n<total else tr('A verificar e instalar o Ollama…', 'Verifying and installing Ollama…'),n,total)
+                    progress(tr('A ligar ao repositório oficial do Ollama…', 'Connecting to the official Ollama repository…'))
                     exe = pc_runtime.install(self.base,self.cancel,transferred)
                 else:
                     if plan.source=='system':
                         exe = _known_binary()
                     if not exe or exe!=plan.exe:
-                        raise ValueError(_CHANGED)
+                        raise ValueError(_changed())
                 _check(self.cancel)
-                progress('A iniciar o Ollama…')
+                progress(tr('A iniciar o Ollama…', 'Starting Ollama…'))
                 self._launch(exe,plan.source!='system')
             if plan.model and plan.model not in ollama_local.discover(before_pull=plan.model):
                 if not plan.pull:
-                    raise ValueError(_CHANGED)
-                progress('A preparar '+plan.model+'…')
+                    raise ValueError(_changed())
+                progress(tr('A preparar ', 'Preparing ')+plan.model+'…')
                 _pull(plan.model,self.cancel,progress)
             _check(self.cancel)
         if plan.extras:
@@ -347,7 +360,7 @@ class Setup:
                 if entry and entry['installed']:
                     continue
                 if not entry or not entry['available'] or method!=entry['method']:
-                    raise ValueError(_CHANGED)
+                    raise ValueError(_changed())
                 ids.append(key)
             if ids:
                 pc_extras.install(ids,self.cancel,progress)

@@ -45,6 +45,37 @@ async function test(tmp,binary) {
     await loc('#pcSetup[open] .pcCard').first().waitFor()
     await loc('#pcSetup #pcManager').waitFor()
     await shot('setup')
+    assert.equal(await loc('html').getAttribute('lang'),'pt-PT')
+    await loc('#pcSetup #uiLanguage').selectOption('en')
+    await loc('html[lang="en-US"] #pcSetup[open] .pcCard').first().waitFor()
+    assert.equal(await loc('#pcTitle').innerText(),'Set up Orchard')
+    assert.equal(await loc('#pcSetup #uiLanguage').inputValue(),'en')
+    assert.equal(await loc('#pcNext').innerText(),'Review and authorize')
+    assert.equal(await loc('#pcSkip').innerText(),'Not now')
+    assert.match(await loc('.pcCard').first().innerText(),/Speed/)
+    assert.doesNotMatch(await loc('#pcSetup').innerText(),/Escolhe|Instalação|Disponível|Configura|[àáãóç]/)
+    await shot('setup-en')
+    await loc('.pcCard').first().click()
+    await loc('#pcNext').click()
+    await page.waitForFunction(()=>document.querySelector('#pcStatus')?.textContent.includes('Permission declined'))
+    const englishReview=await app.evaluate(()=>{
+      const previous=globalThis.reviews
+      globalThis.reviews=[]
+      return previous
+    })
+    assert.equal(englishReview.length,1)
+    assert.equal(englishReview[0].message,'Allow this setup?')
+    assert.equal(englishReview[0].defaultId,0)
+    assert.equal(englishReview[0].buttons[0],'Cancel')
+    assert.match(englishReview[0].detail,/Download qwen3[.]5:/)
+    assert.match(englishReview[0].detail,/for chats/)
+    await page.reload()
+    await loc('html[lang="en-US"] #pcSetup[open] .pcCard').first().waitFor()
+    assert.equal(await loc('#pcSetup #uiLanguage').inputValue(),'en')
+    await loc('#pcSetup #uiLanguage').selectOption('system')
+    await loc('html[lang="pt-PT"] #pcSetup[open] .pcCard').first().waitFor()
+    assert.equal(await loc('#pcTitle').innerText(),'Preparar o Orchard')
+    console.log('PASS English setup · localization, local permissions, language switching and reload')
     assert.equal(await loc('.pcCard').count(),3)
     assert.equal(await loc('#pcSetup input[type=checkbox]:checked').count(),0)
     await loc('#pcSkip').click()
@@ -174,7 +205,15 @@ async function test(tmp,binary) {
     await loc('#idleMinutes').selectOption('10')
     await click('submit')
     await loc('#modal').waitFor({state:'hidden'})
-    await page.waitForFunction(name=>state.loaded===name,chosen)
+    try {
+      await page.waitForFunction(name=>state.loaded===name,chosen)
+    } catch (error) {
+      console.error('Preload diagnostics',await page.evaluate(async()=>({
+        events:window.preparedEvents, loaded:state.loaded, selected:state.prefs.model,
+        resources:await rpc('modelResources')
+      })))
+      throw error
+    }
     const prepared=await page.evaluate(()=>rpc('init'))
     assert.equal(prepared.loaded,chosen)
     assert.equal(prepared.chats.length,0)

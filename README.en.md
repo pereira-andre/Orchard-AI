@@ -1,205 +1,47 @@
 # Orchard AI
 
-[Português](README.md) · **English** | [Version 3.4.0 · build 18](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.4.0) | [Agent Canvas guide](Guia-Mesa.en.md)
+The [English README](README.md) is now the main project page. Use the links below to go straight to a section.
 
-Orchard is a local AI assistant for Mac, Windows and Linux. It groups chats and documents by project, shows the passages behind an answer and lets you review proposed code changes before applying them. With a model installed, you can chat and search your documents offline.
+[Download Orchard AI](README.md) · [Português](README.pt.md)
 
-New in 3.4.0, **Mesa de agentes** (Agent Canvas) lets you connect blocks, give each agent a role and [share circuits as JSON](#where-are-circuits-stored). On Mac, you can also connect **LocalMaxxer** as an optional text engine.
+## [Agent Canvas](README.md#agent-canvas)
 
-| Platform | Download | Getting started |
-|---|---|---|
-| macOS 26 or later · Apple Silicon | [Mac ZIP](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.0/Orchard-AI-3.4.0-Mac-arm64.zip) | [Mac requirements](#mac) · [Update an existing installation](#update-your-mac-to-version-340) |
-| Windows x64 | [Windows ZIP](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.0/Orchard-AI-3.4.0-Windows-x64.zip) | Extract the entire folder and open `OrchardAI.exe`. |
-| Linux x64 | [Linux TAR.GZ](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.0/Orchard-AI-3.4.0-Linux-x64.tar.gz) | Extract the entire folder and run `./OrchardAI/OrchardAI`. |
+### [Where are circuits stored?](README.md#where-are-circuits-stored)
 
-The packages contain no model weights, chats or personal data. Mac users need Orchard’s Python and MLX environment. On [Windows and Linux](#windows-and-linux), the setup wizard asks for permission to install missing components.
+### [Permissions and schedules](README.md#permissions-and-schedules)
 
-The steps below use the Portuguese labels you see in the screenshots. The [Agent Canvas guide](Guia-Mesa.en.md) is available in English. Other linked guides are in Portuguese.
+## [Optional LocalMaxxer on Mac](README.md#optional-localmaxxer-on-mac)
 
-## Agent Canvas
+## [Chats and modes](README.md#chats-and-modes)
 
-![Inês and Luís read the same request on the canvas, then the Combine block brings their answers together](docs/images/mesa.png)
+## [Manage models](README.md#manage-models)
 
-1. Select a project and open **Mesa de agentes → Exemplos → Revisão por dois agentes** (two-agent review).
-2. In **Pedido** (request), replace the sample with “A Leonor envia o orçamento na segunda-feira.” (Leonor will send the quote on Monday.) Select **Inês → Testar até aqui** (test up to this step). Check whether the model identified Leonor.
-3. Choose **Executar** (run) to include Luís, whose job is to find the day. Open each step in **Execução** to compare its input and output. If the panel is closed, choose **Ver passos** (view steps). Select **Parar** to stop the run.
-4. Name the circuit and choose **Guardar** (save). An orange dot indicates unsaved changes.
+### [Choose and compare models](README.md#choose-and-compare-models)
 
-To build your own circuit, drag blocks onto the grid and connect each output to the next input. **Criar com IA** (create with AI) drafts a circuit for you to review before running it. A circuit can have up to 32 blocks and 64 connections, with no loops. Agents run one at a time.
+### [Preload a model](README.md#preload-a-model)
 
-**Want to try it without a model?** Open **Exemplos → Triagem de pedidos** (request triage) and run the sample with the word “urgente”. Remove that word and run it again. The **Condição** (condition) block routes the message to the other output.
+### [Long answers and reasoning](README.md#long-answers-and-reasoning)
 
-![The triage circuit shows the urgency check, both possible paths and the result of the run](docs/images/mesa-condition.png)
+## [Project tools](README.md#project-tools)
 
-### Where are circuits stored?
+### [Schedule a task](README.md#schedule-a-task)
 
-**Orchard stores each design as JSON in its local database.** When you select **Guardar**, Orchard saves the circuit to the current project. Use the **Mesa de agentes** menu in the top left to reopen, duplicate or delete a circuit. To keep the original, choose **Duplicar** and save the copy under a new name.
+## [Windows and Linux](README.md#windows-and-linux)
 
-In the `Orchard.sqlite` database, the `orchard_circuits.spec` column holds the format version (`version`), the blocks with their positions and settings (`graph.nodes`), and the connections (`graph.edges`). Orchard stores the name, revision, schedule, permissions and latest scheduled result in separate columns.
+## [Mac](README.md#mac)
 
-**To share a circuit**, open **Mesa de agentes → Exportar JSON**. Orchard’s `orchard-mesa` format (version 1) includes the circuit name, design and block settings. The [exported file](Guia-Mesa.en.md#share-a-circuit-as-json) is plain text even when the vault is enabled. Review all text, instructions, relative paths, URLs and model names before sharing it. Permissions, schedules and results stay out of the export.
+## [Work on Orchard’s source code](README.md#work-on-orchards-source-code)
 
-**Importar JSON** lets you review the circuit and open it as an unsaved copy. Importing never runs or schedules a circuit. The format is incompatible with n8n workflow files.
+## [Release history](README.md#release-history)
 
-The [optional vault](Começar.md#cofre-local) protects the database. Use [encrypted backups](Guia-Manutencao.md) to move to a new computer. After restoring, reconnect the project folders you need and approve schedules again. See [Save and manage circuits](Guia-Mesa.en.md#save-and-manage-circuits).
+<a id="update-your-mac-to-version-340"></a>
 
-### Permissions and schedules
+## [Update your Mac to version 3.4.1](README.md#update-your-mac-to-version-341)
 
-**Ficheiro** (file) reads an excerpt from a file in the project folder. **Site** reads a public HTTPS page and requires internet access. Both blocks ask for permission on each manual run. Canvas agents take text as input. **Código** (code) supports a limited set of text expressions and cannot run terminal commands.
+## [Restore an earlier version](README.md#restore-an-earlier-version)
 
-To repeat a circuit, save it and click the clock. Review the requested access before approving an interval of 1, 6 or 24 hours. Keep the computer awake, Orchard running and the vault unlocked. The clock shows the most recent scheduled result. Saving changes pauses the schedule and clears that result. For alerts when a price or text changes, use [Automatizações](#schedule-a-task).
+## [Build from source](README.md#build-from-source)
 
-## Optional LocalMaxxer on Mac
+## [Maintain the release history](README.md#maintain-the-release-history)
 
-You can use [LocalMaxxer 0.3.0 for Apple Silicon](https://github.com/LocalMaxxer/LocalMaxxer/releases/tag/v0.3.0) in **Conversa** (chat) and in **Agente** blocks on the canvas. This integration is text-only. For vision, tools, **Agente** mode or **Programador** mode, choose another compatible model. MLX and Ollama work independently of LocalMaxxer.
-
-1. In **Gerir modelos → LocalMaxxer**, check memory and storage requirements. Install LocalMaxxer and its models separately.
-2. Place LocalMaxxer in Applications, download a compatible model in LocalMaxxer and quit it to free up memory.
-3. Refresh the list in Orchard. Choose **Rever acesso** (review access) to confirm the engine and model folder. Select **Instalados → Usar** or choose the model in an **Agente** block.
-
-![The LocalMaxxer panel in Orchard’s model manager shows memory and disk requirements for each model](docs/images/localmaxxer.png)
-
-The external engine receives the prompt and relevant text context, which may include excerpts from your library and attachments. Use **Desativar** (disable) to revoke access while keeping your models. See the [LocalMaxxer guide](Guia-Mesa.en.md#optional-localmaxxer-on-mac) for permissions and limitations.
-
-**LFM2.5 8B-A1B Q4_K_M** (about 5.2 GB) was tested on an M1 Mac with 16 GB of memory. It can invent details when extracting names or dates. Check its answers against the source. The catalog recognizes four **Qwen 4 35B-A3B** variants. None of those variants were loaded during testing. The integration excludes DeepSeek and auxiliary Turbo weights.
-
-## Chats and modes
-
-![Orchard’s home screen with the project sidebar, model selector and message box](docs/images/chat.png)
-
-Use the arrow keys to move between **Conversa** (chat), **Agente** (agent) and **Programador** (developer). Press Enter to select or Esc to close. Mode suggestions are optional. Orchard only uses the project folder after you choose a mode. When resuming a chat, confirm the mode change to retry a request with the original tools. Cancel to keep the previous answer.
-
-Developer mode shows the changes and checks before the detailed review. In long chats, Orchard reuses messages it has already displayed. Find schedules under **Automatizações** in the sidebar and workflows for files and searches under **Ferramentas → Regras do projeto**.
-
-## Manage models
-
-Open the model selector in the top right and choose **[Gerir modelos](Guia-Modelos.md)**. Search installed models, pin favorites, hide entries from the quick menu or select **Usar** to switch models.
-
-Under **Catálogo**, search by use case or enter an Ollama tag such as `gemma3:1b`. Review the source and estimated size before confirming the download. Removing a model in Ollama affects other apps sharing that engine. Select additional models manually.
-
-On Mac, you can also add compatible MLX model folders for text chat. Ollama is optional. Updating Orchard keeps your existing models without downloading new weights.
-
-### Choose and compare models
-
-**Automático** picks an installed original Qwen3.5 model for each message. It favors speed for short requests and capability for analysis and programming, depending on available memory. Click the model name below a response to see why Orchard selected it. Choose a model by name to return to manual selection.
-
-**Desempenho e recursos** shows memory, free disk space and model sizes. To compare performance, select models and click **Testar seleção**. The test uses a fixed local prompt independent of your chats. Both benchmarking and automatic selection are optional.
-
-### Preload a model
-
-Open **Definições → Modelos**, enable **Preparar o modelo ao abrir** and save. This setting is off by default. Orchard tries to load the selected local model immediately, at startup and after unlocking the vault. In automatic mode it preloads your last manual choice. Automatic selection still applies to each message. Preloading uses the installed model. It does not download weights, create chats or send messages.
-
-If memory is tight, Orchard waits until your next request to load the model. Choose an idle timeout of 1, 5, 10 or 15 minutes or use **Libertar memória** (free memory). For Ollama, the timeout is a request to the local service. Other apps using the service may affect model availability and memory use.
-
-### Long answers and reasoning
-
-- Orchard uses the same criteria for continuing answers across topics. Each model retains its own behavior and context limits.
-- If initial reasoning takes too long, Orchard switches to a direct answer. MLX continues on the same stream. With Ollama, Orchard retries once before displaying any answer.
-- On Windows and Linux, Ollama reuses a model between requests made close together. Developer mode checks one operation at a time and requires review before saving changes.
-
-## Project tools
-
-Open **Ferramentas** in the sidebar or use **+** next to the message box. Check which project is selected before working with its files. Once you have a model installed, local chat works offline.
-
-| I want to… | Where to start |
-|---|---|
-| Turn an answer into a document or organize a folder | Use the [workspace and automations](Guia-Ferramentas.md) to edit and export text, find duplicates or extract amounts from invoices. |
-| Explore another answer and keep the original | [Chats and teams](Guia-Conversas.md) covers branching, favorites and a four-step review by a local model. |
-| Ask a question from another app | [Voice and shortcuts](Guia-Acessos.md) covers quick access, screen clipping, voice chat and recording transcription. |
-| Review access and changes | Check project actions and undo supported operations under [activity and permissions](Guia-Ferramentas.md). When enabled for a session, [Guardian](Guia-Conversas.md#guardian) monitors changes on your computer. |
-| Access a project from a phone | In [Orchard Remote](Guia-Ferramentas.md), authorize a temporary HTTPS session on a private network and choose what to share. |
-| Move to another computer or update the app | Use [maintenance](Guia-Manutencao.md) to create and restore encrypted backups, check storage, diagnose issues or look for releases on GitHub. |
-
-### Schedule a task
-
-Open **[Automatizações](Começar.md#automatizações-e-agendamentos) → Descrever tarefa**. If you already have automations, select **Nova automatização** first. Try “Lembra-me de rever as despesas amanhã às 09:00” (remind me to review expenses tomorrow at 9 am). Select **Preparar proposta** and check the project and time before approving. You can also track prices in euros on a public HTTPS page, compare text excerpts or get a daily or weekly summary of a project’s automations.
-
-Under **Automatizações → Segundo plano e notificações**, you can keep tasks running when you close the window and enable generic system notifications. Both settings are off by default. Keep the computer awake, Orchard running and the vault unlocked.
-
-## Windows and Linux
-
-The [desktop edition](desktop/README.md) runs in its own window and uses local Ollama models. On first launch, setup checks your computer, recommends models for speed, balance or quality, and asks before installing missing components. It shares the Mac interface, document library, citations, optional vault, agent mode and developer mode. It includes Portuguese dictation. Vision depends on the model. OCR, image generation, some commands and isolated tests use optional local components. Packages are built on each target system. See the [installation and upgrade guide](desktop/README.md) for requirements.
-
-## Mac
-
-Orchard requires an Apple Silicon Mac running macOS 26 or later, Python, MLX and local Qwen models. It looks for `mlx/bin/python` and the `qwen4` and `qwen9` folders under `~/Library/Application Support/Orchard Works/Pilotagem/v4`. Updates reuse this installation and preserve your preferences. See [privacy and local data](Começar.md#privacidade-e-dados-locais) for file locations.
-
-- In [Biblioteca](Começar.md#biblioteca-e-fontes), add documents to a project and search them offline. In a chat, click **D1** to open the source passage and check the PDF page.
-- Enable the [local vault](Começar.md#cofre-local) under **Definições → Privacidade** for optional database encryption. Both the vault and encrypted maintenance backups require libsodium. The vault excludes previous backups and external files.
-- Use **+** for attachments, image analysis and generation, search, terminal commands and file operations.
-- Paste a screenshot with **⌘V** or drag in a document. The original Qwen3.5 4B and 9B models can interpret images. Apple Vision extracts text locally.
-- Use **Imagens** to create, browse and save PNG files. The optional Draw Things CLI engine and DreamShaper v8 weights take up about 1.53 GB together.
-- Under **…**, pin, archive or export chats. Use **⌘K** to search titles and messages. Manage global and project memories in **Definições → Personalização**.
-
-[User guide](Começar.md) · [Editable developer prompt](Resultados/Prompt-SDD-Orchard.txt) · [All releases](https://github.com/pereira-andre/Orchard-AI/releases)
-
-## Work on Orchard’s source code
-
-Choose **+ → Desenvolver o Orchard AI**. If the source is elsewhere, link the folder manually and select **Programador**. Developer mode follows specification-driven development (SDD). Before editing, the model must state the objective, acceptance criteria and how to verify the result. The service requires a review and a call to `finish_changes` before proposing changes.
-
-**Testar e compilar** checks and builds the current code without asking the model for changes. For changes proposed by a model, review the tests and diff before applying them. Installation requires separate confirmation. After installing through developer mode, quit and reopen the app within three minutes to confirm startup.
-
-Use **Definições → Avançado → Recuperação do Programador** to restore the code and the app separately. If the app fails to open, quit it and use `~/Library/Application Support/Orchard AI/Repor Orchard.command` when available.
-
-## Release history
-
-| Release | Highlights | Mac package |
-|---|---|---|
-| [3.4.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.4.0) | Agent Canvas on all three platforms and optional LocalMaxxer on Mac | [Orchard-AI-3.4.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.0/Orchard-AI-3.4.0-Mac-arm64.zip) |
-| [3.3.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.3.0) | Optional model preloading and memory management | [Orchard-AI-3.3.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.3.0/Orchard-AI-3.3.0-Mac-arm64.zip) |
-| [3.2.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.2.0) | Continuity, modes and long chats | [Orchard-AI-3.2.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.2.0/Orchard-AI-3.2.0-Mac-arm64.zip) |
-| [3.1.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.1.0) | MLX and Ollama model manager, catalog, search and favorites | [Orchard-AI-3.1.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.1.0/Orchard-AI-3.1.0-Mac-arm64.zip) |
-| [3.0.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.0.1) | Responses, reasoning and developer operations | [Orchard-AI-3.0.1-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.1/Orchard-AI-3.0.1-Mac-arm64.zip) |
-| [3.0.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.0.0) | Documents, automations, local team, voice, phone access and encrypted backups | [Orchard-AI-3.0.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.0/Orchard-AI-3.0.0-Mac-arm64.zip) |
-| [2.6.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.6.0) | Background agents, notifications, price alerts and project summaries | [Orchard-AI-2.6.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.6.0/Orchard-AI-2.6.0-Mac-arm64.zip) |
-| [2.5.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.5.0) | Automatic model selection, benchmarking and resource monitoring on all three platforms | [Orchard-AI-2.5.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.5.0/Orchard-AI-2.5.0-Mac-arm64.zip) |
-| [2.2.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.2.1) | Startup fix and Windows and Linux editions | [Orchard-AI-2.2.1-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.2.1/Orchard-AI-2.2.1-Mac-arm64.zip) |
-| [2.2](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.2) | Per-project library and source citations | [Orchard-AI-2.2.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.2/Orchard-AI-2.2.zip) |
-| [2.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.1) | Agents, scheduling and local vault | [Orchard-AI-2.1.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.1/Orchard-AI-2.1.zip) |
-| [2.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v2.0) | Vision, images, documents, memory and SDD | [Orchard-AI-2.0.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v2.0/Orchard-AI-2.0.zip) |
-| [1.4](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.4) | Developer mode | [Orchard-AI-1.4.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.4/Orchard-AI-1.4.zip) |
-| [1.3](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.3) | Longer answers | [Orchard-AI-1.3.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.3/Orchard-AI-1.3.zip) |
-| [1.2](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.2) | Four local models | [Orchard-AI-1.2.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.2/Orchard-AI-1.2.zip) |
-| [1.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.1) | Reasoning and tools | [Orchard-AI-1.1.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.1/Orchard-AI-1.1.zip) |
-| [1.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.0) | First local release | [Orchard-AI-1.0.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.0/Orchard-AI-1.0.zip) |
-
-## Update your Mac to version 3.4.0
-
-Compatible builds of 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0, 2.6.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0 and 3.3.0 can upgrade directly to 3.4.0. Quit Orchard with **⌘Q** and make a private backup of `~/Library/Application Support/Orchard AI`.
-
-From [release 3.4.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.4.0), download the **Mac-arm64** ZIP, the [.command installer](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.0/Instalar-Orchard-AI-3.4.0.command) and [SHA256SUMS.txt](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.0/SHA256SUMS.txt) into the same folder. In Terminal, verify both checksums from that folder.
-
-```sh
-grep -E 'Mac-arm64|[.]command$' SHA256SUMS.txt | shasum -a 256 -c -
-```
-
-If both checks pass, open `Instalar-Orchard-AI-3.4.0.command` and type `INSTALAR` to confirm. The installer saves the previous app for recovery. Check the installed version and reopen an existing chat.
-
-For subsequent updates, use [Ferramentas → Manutenção → Atualizações](Guia-Manutencao.md#atualizar-pelo-github). The built-in check uses GitHub CLI or a read-only token. Automatic checks are optional and installation requires confirmation.
-
-## Restore an earlier version
-
-**Before opening a version without vault support, turn off encryption in 3.4.0.** Pause agents and automations before downgrading. Version 2.5.0 presents summaries and tasks involving prices, excerpts or additional reminders as local reminders. Avoid editing them there to preserve their 2.6.0 rules.
-
-1. Quit Orchard AI with **⌘Q**. Save a copy of the current app and `~/Library/Application Support/Orchard AI` before opening an older version. All versions share the local database.
-2. Choose a version under [Releases](https://github.com/pereira-andre/Orchard-AI/releases). Download its Mac ZIP and **SHA256SUMS.txt**. The “Source code” archives contain the project’s source files. Choose the ZIP whose name starts with Orchard-AI to get the app.
-3. For example, to verify 2.6.0, run `shasum -a 256 Orchard-AI-2.6.0-Mac-arm64.zip` in the download folder and compare the output with the matching line in SHA256SUMS.txt.
-4. Unzip the package. Move the current app out of `~/Applications` and copy the extracted **Orchard AI.app** into that folder. Open it and check the model, an existing chat and the feature you need. If anything goes wrong, quit the app and restore your previous copy.
-
-The Mac apps are signed locally. If macOS blocks a downloaded package, use a trusted local copy or rebuild the desired version from source. Restoring the app leaves the project source unchanged.
-
-## Build from source
-
-Version 3.4.0 keeps your history and reuses installed models. Document search uses a local word index and needs no additional model. The service creates new database tables on startup. Install the optional image generator separately as described in the [image guide](Começar.md#imagens).
-
-On Mac, install the Xcode build tools and run `./build.sh` from the project root. The resulting app is at `build/Orchard AI.app`.
-
-## Maintain the release history
-
-The local Mac release archive is in `Resultados/Releases/`. Keep build directories, ZIP archives and runtime logs out of version control.
-
-Before publishing, check the version and build number in `Info.plist`. Test the app, review changes, commit and create a new tag. Publish the three platform packages, Mac installer and checksums in a release with that tag. Keep previous tags available for recovery.
-
-## Copyright
-
-© 2026 André Pereira. All rights reserved. Orchard Works is the project name. See the [copyright notice](LICENSE.txt). Third-party dependencies, libraries and models remain under their respective owners’ licenses.
+## [Copyright](README.md#copyright)

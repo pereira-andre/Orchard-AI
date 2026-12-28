@@ -12,12 +12,19 @@ import sys
 import time
 from urllib.parse import quote, unquote, unquote_plus, urlsplit, urlunsplit
 
+# O processo isolado de leitura não inclui a pasta da aplicação em sys.path.
+if __name__ == '__main__' and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from orchard_language import tr
+
 MAX_BYTES = 1024 * 1024
 DEADLINE = 20
-INVALID = 'Usa um endereço HTTPS público, sem credenciais, fragmentos ou portas alternativas.'
-DENIED = 'O destino não é um site público permitido.'
-FAILED = 'Não foi possível verificar a página. Confirma o endereço e a ligação.'
-CANCELLED = 'Verificação interrompida.'
+INVALID = ('Usa um endereço HTTPS público, sem credenciais, fragmentos ou portas alternativas.',
+             'Use a public HTTPS URL without credentials, fragments or custom ports.')
+DENIED = ('O destino não é um site público permitido.', 'This destination is not an allowed public website.')
+FAILED = ('Não foi possível verificar a página. Confirma o endereço e a ligação.',
+            'Could not check the page. Verify the URL and your connection.')
+CANCELLED = ('Verificação interrompida.', 'Check interrupted.')
 HOST_LABEL = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?')
 SECRET = re.compile(r'token|pass(word|wd)?|secret|signature|session|api[_-]?key|auth|^key$|^code$|^sig$', re.I)
 # Prefixos de transição ou tradução que podem representar endereços não públicos.
@@ -28,7 +35,7 @@ def validate_url(url):
     # A pré-visualização é puramente local. Só resolver DNS após autorização.
     if not isinstance(url, str) or not 1 <= len(url) <= 2048 or any(
             c.isspace() or ord(c) < 32 or ord(c) == 127 or c in '#\\' for c in url):
-        raise ValueError(INVALID)
+        raise ValueError(tr(*INVALID))
     try:
         parts = urlsplit(url)
         host = parts.hostname or ''
@@ -52,7 +59,7 @@ def validate_url(url):
             raise ValueError
         return safe
     except ValueError:
-        raise ValueError(INVALID) from None
+        raise ValueError(tr(*INVALID)) from None
 
 
 def _resolve(host):
@@ -64,11 +71,11 @@ def _resolve(host):
                 not ip.is_global or ip.is_multicast or ip.is_reserved or ip.is_unspecified or
                 ip.is_loopback or ip.is_link_local or (ip.version == 6 and
                 (ip.ipv4_mapped or ip.is_site_local or ip.scope_id or any(ip in p for p in EXCLUDED6)))):
-            raise ValueError(DENIED)
+            raise ValueError(tr(*DENIED))
         if (family, addr) not in addresses:
             addresses.append((family, addr))
     if not addresses:
-        raise ValueError(FAILED)
+        raise ValueError(tr(*FAILED))
     return addresses
 
 
@@ -87,7 +94,7 @@ class _PublicConnection(http.client.HTTPSConnection):
                 raise
             except OSError:
                 raw.close()
-        raise ValueError(FAILED)
+        raise ValueError(tr(*FAILED))
 
 
 class _Text(HTMLParser):
@@ -112,24 +119,26 @@ class _Text(HTMLParser):
 
 def _extract(response):
     if 300 <= response.status < 400:
-        raise ValueError('O site redirecionou a consulta. Autoriza diretamente o endereço final.')
+        raise ValueError(tr('O site redirecionou a consulta. Autoriza diretamente o endereço final.',
+                            'The website redirected this request. Authorize the final URL directly.'))
     if response.status != 200:
-        raise ValueError(f'O site respondeu com HTTP {response.status}.')
+        raise ValueError(tr(f'O site respondeu com HTTP {response.status}.', f'The website returned HTTP {response.status}.'))
     media = response.headers.get_content_type()
     if (media not in ('text/plain', 'text/html', 'application/xhtml+xml') or
             not response.headers.get('Content-Type') or response.headers.get('Content-Encoding','identity').lower() != 'identity'):
-        raise ValueError('O site não devolveu texto ou HTML simples.')
+        raise ValueError(tr('O site não devolveu texto ou HTML simples.',
+                            'The website did not return plain text or simple HTML.'))
     if response.length is not None and response.length > MAX_BYTES:
-        raise ValueError('Página demasiado grande. O limite é 1 MiB.')
+        raise ValueError(tr('Página demasiado grande. O limite é 1 MiB.', 'Page too large. The limit is 1 MiB.'))
     expected = response.length
     raw = response.read(MAX_BYTES+1)
     if len(raw) > MAX_BYTES:
-        raise ValueError('Página demasiado grande. O limite é 1 MiB.')
+        raise ValueError(tr('Página demasiado grande. O limite é 1 MiB.', 'Page too large. The limit is 1 MiB.'))
     if expected is not None and len(raw) != expected:
-        raise ValueError('Resposta incompleta do site.')
+        raise ValueError(tr('Resposta incompleta do site.', 'Incomplete website response.'))
     charset = response.headers.get_content_charset() or 'utf-8'
     if charset not in ('utf-8','utf8','us-ascii','windows-1252','iso-8859-1'):
-        raise ValueError('Codificação de texto não suportada.')
+        raise ValueError(tr('Codificação de texto não suportada.', 'Unsupported text encoding.'))
     source = raw.decode(charset, errors='replace')
     if media != 'text/plain':
         parser = _Text()
@@ -138,7 +147,7 @@ def _extract(response):
         source = ' '.join(parser.parts)
     text = ' '.join(source.split())
     if not text:
-        raise ValueError('A página não tem texto legível sem scripts.')
+        raise ValueError(tr('A página não tem texto legível sem scripts.', 'The page has no readable text without scripts.'))
     return text
 
 
@@ -158,7 +167,7 @@ def fetch(url, cancel):
     # Isolar até a resolução de nomes para conseguir interromper servidores lentos.
     data = validate_url(url).encode('ascii')
     if cancel.is_set():
-        raise ValueError(CANCELLED)
+        raise ValueError(tr(*CANCELLED))
     until = time.monotonic() + DEADLINE
     with subprocess.Popen([sys.executable,'-I','-B',str(Path(__file__).resolve())],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -167,9 +176,9 @@ def fetch(url, cancel):
         try:
             while True:
                 if cancel.is_set():
-                    raise ValueError(CANCELLED)
+                    raise ValueError(tr(*CANCELLED))
                 if time.monotonic() >= until:
-                    raise ValueError('O site não respondeu a tempo.')
+                    raise ValueError(tr('O site não respondeu a tempo.', 'The website did not respond in time.'))
                 try:
                     output, _ = child.communicate(data, timeout=0.15)
                     break
@@ -180,9 +189,9 @@ def fetch(url, cancel):
                 child.kill()
                 child.wait()
     if cancel.is_set():
-        raise ValueError(CANCELLED)
+        raise ValueError(tr(*CANCELLED))
     if child.returncode:
-        raise ValueError(FAILED)
+        raise ValueError(tr(*FAILED))
     result = json.loads(output)
     if 'error' in result:
         raise ValueError(result['error'])
@@ -193,9 +202,9 @@ if __name__ == '__main__':
     try:
         answer = {'text': _request(sys.stdin.buffer.read(2049).decode('ascii'))}
     except (UnicodeError, json.JSONDecodeError):
-        answer = {'error': FAILED}
+        answer = {'error': tr(*FAILED)}
     except ValueError as exc:
         answer = {'error': str(exc)[:160]}
     except Exception:
-        answer = {'error': FAILED}
+        answer = {'error': tr(*FAILED)}
     print(json.dumps(answer, ensure_ascii=True))

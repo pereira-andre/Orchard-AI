@@ -4,7 +4,7 @@
   let audio, recordingSession=0
   const pack = list => {
     if (list.length>128) {
-      showToast('Escolhe até 128 documentos de cada vez.')
+      showToast(uiText('Escolhe até 128 documentos de cada vez.','Choose up to 128 documents at a time.'))
       return []
     }
     return [...list].map(file=>{
@@ -28,7 +28,7 @@
     return new Promise((resolve,reject)=>{
       const reader=new FileReader()
       reader.onload=()=>resolve(reader.result.split(',')[1])
-      reader.onerror=()=>reject(Error('Não foi possível ler o ficheiro.'))
+      reader.onerror=()=>reject(Error(uiText('Não foi possível ler o ficheiro.','Could not read the file.')))
       reader.readAsDataURL(blob)
     })
   }
@@ -49,7 +49,7 @@
       const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false})
       if(request!==recordingSession || document.hidden){
         stream.getTracks().forEach(t=>t.stop())
-        throw Error('Ditado cancelado.')
+        throw Error(uiText('Ditado cancelado.','Dictation canceled.'))
       }
       const a=audio={stream,parts:[],samples:0,level:0}
       a.context=new AudioContext({sampleRate:16000})
@@ -65,7 +65,7 @@
       a.node.connect(a.context.destination)
       await a.context.resume()
       return true
-    } catch {stop();throw Error('Ativa o acesso ao microfone para usar o ditado.')}
+    } catch {stop();throw Error(uiText('Ativa o acesso ao microfone para usar o ditado.','Allow microphone access to use dictation.'))}
   }
   let transcript
   function stopFile(){
@@ -78,7 +78,7 @@
     }
   }
   async function transcribeFile(){
-    if(transcript)throw Error('Já está em curso uma transcrição.')
+    if(transcript)throw Error(uiText('Já está em curso uma transcrição.','A transcription is already in progress.'))
     const job=transcript={}
     try{
       const file=await new Promise(resolve=>{
@@ -90,7 +90,7 @@
         input.click()
       })
       if(job!==transcript||!file)return ''
-      if(!file.size||file.size>100*1024**2)throw Error('Escolhe um ficheiro entre 1 byte e 100 MiB.')
+      if(!file.size||file.size>100*1024**2)throw Error(uiText('Escolhe um ficheiro entre 1 byte e 100 MiB.','Choose a file between 1 byte and 100 MiB.'))
       const length=await new Promise((resolve,reject)=>{
         const media=document.createElement('video')
         const timer=setTimeout(()=>end(0),10000)
@@ -101,7 +101,7 @@
           media.load()
           URL.revokeObjectURL(job.url)
           job.url=null
-          if(!time)reject(Error('Formato indisponível. Experimenta WAV, MP3 ou WebM.'))
+          if(!time)reject(Error(uiText('Formato indisponível. Experimenta WAV, MP3 ou WebM.','Unsupported format. Try WAV, MP3 or WebM.')))
           else resolve(time)
         }
         job.cancel=media.onerror=()=>end(0)
@@ -111,12 +111,12 @@
       })
       job.cancel=null
       if(job!==transcript)return ''
-      if(!Number.isFinite(length)||length>900)throw Error('Escolhe uma gravação até 15 minutos.')
+      if(!Number.isFinite(length)||length>900)throw Error(uiText('Escolhe uma gravação até 15 minutos.','Choose a recording up to 15 minutes long.'))
       const context=job.context=new AudioContext({sampleRate:16000})
       const data=await file.arrayBuffer()
       if(job!==transcript)return ''
       const audioFile=await context.decodeAudioData(data)
-      if(audioFile.duration>900||audioFile.sampleRate!==16000)throw Error('Escolhe uma gravação até 15 minutos.')
+      if(audioFile.duration>900||audioFile.sampleRate!==16000)throw Error(uiText('Escolhe uma gravação até 15 minutos.','Choose a recording up to 15 minutes long.'))
       const samples=audioFile.getChannelData(0), result=[]
       for(let offset=0;offset<samples.length;offset+=25*16000){
         if(job!==transcript)return ''
@@ -128,14 +128,14 @@
         if(job!==transcript)return ''
         try{result.push(await rpc('transcribe',{audio:raw}))}
         catch(e){
-          if(!e.message.includes('Não consegui perceber o ditado'))throw e
+          if(!e.message.includes(uiText('Não consegui perceber o ditado','Could not understand the dictation')))throw e
         }
       }
-      if(!result.length)throw Error('Não detetei voz em português nesta gravação.')
+      if(!result.length)throw Error(uiText('Não detetei voz em português nesta gravação.','No English speech detected in this recording.'))
       return result.join(' ')
     }catch(error){
       if(job!==transcript)return ''
-      if(error.name==='EncodingError')throw Error('Não consegui ler o áudio. Experimenta WAV, MP3 ou WebM.')
+      if(error.name==='EncodingError')throw Error(uiText('Não consegui ler o áudio. Experimenta WAV, MP3 ou WebM.','Could not read the audio. Try WAV, MP3 or WebM.'))
       throw error
     }finally{if(job===transcript)stopFile()}
   }
@@ -146,8 +146,8 @@
       case 'attach':case 'shelfImport':{
         const file=files.get(d.path)
         files.delete(d.path)
-        if (!file)throw Error('Volta a escolher o documento.')
-        if (file.size>20*1024**2)throw Error('O ficheiro ultrapassa 20 MiB.')
+        if (!file)throw Error(uiText('Volta a escolher o documento.','Choose the document again.'))
+        if (file.size>20*1024**2)throw Error(uiText('O ficheiro ultrapassa 20 MiB.','The file is larger than 20 MiB.'))
         d={action:d.action,id:d.id,name:file.name,data:await base64(file),...(d.pid?{pid:d.pid}:{})}
         break
       }
@@ -160,15 +160,15 @@
       }
       case 'accessStop':stop();d={action:'stopSpeak',id:d.id};break
       case 'accessImage':{
-        const name='Região-'+crypto.randomUUID().slice(0,8)+'.png'
-        if(!(d.image instanceof Blob)||!d.image.size||d.image.size>20*1024**2)throw Error('Escolhe uma região menor.')
+        const name=uiText('Região-','Region-')+crypto.randomUUID().slice(0,8)+'.png'
+        if(!(d.image instanceof Blob)||!d.image.size||d.image.size>20*1024**2)throw Error(uiText('Escolhe uma região menor.','Choose a smaller region.'))
         return pack([new File([d.image],name,{type:'image/png'})])
       }
       case 'accessTranscribe':return transcribeFile()
       case 'accessCancelTranscription':stopFile();return true
       case 'stopRecord':{
         const a=stop()
-        if (!a?.samples)throw Error('Não ouvi a tua voz. Tenta novamente.')
+        if (!a?.samples)throw Error(uiText('Não ouvi a tua voz. Tenta novamente.','I could not hear you. Try again.'))
         d={action:'transcribe',id:d.id,audio:await base64(new Blob(a.parts))}
         break
       }
@@ -192,7 +192,7 @@
       return
     }
     if(row.event==='setupProgress'){pcSetup.progress(row);return}
-    if(row.event==='speechEnded'&&row.failed)showToast('Verifica se tens uma voz local instalada.')
+    if(row.event==='speechEnded'&&row.failed)showToast(uiText('Verifica se tens uma voz local instalada.','Check that a local voice is installed.'))
     window.receive(row)
   })
   addEventListener('beforeunload',()=>{stop();stopFile()})
@@ -219,7 +219,7 @@ async function desktopModels() {
   try {
     state=await rpc('refreshModels')
     refreshDesktopModels()
-    showToast(state.models.length?'Lista atualizada.':'Abre o Ollama e instala um modelo local.')
+    showToast(state.models.length?uiText('Lista atualizada.','List refreshed.'):uiText('Abre o Ollama e instala um modelo local.','Open Ollama and install a local model.'))
   } finally {if(button)button.disabled=false}
 }
 
@@ -229,7 +229,7 @@ function refreshDesktopModels(){
   if(field) {
     field.replaceChildren(...state.models.map(m=>new Option(modelLabel(m),m)))
     if(state.models.length)field.value=state.prefs.model
-    else field.add(new Option('Sem modelos',''))
+    else field.add(new Option(uiText('Sem modelos','No models'),''))
     bindModelSettings()
   }
   composer()

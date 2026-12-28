@@ -28,7 +28,7 @@ async function smartEnter(){
       agent=programmer=false
       smartPosition=dest.position
     }
-  }catch{showToast('Não foi possível retomar a sessão guardada.')}
+  }catch{showToast(uiText('Não foi possível retomar a sessão guardada.','Unable to resume the saved session.'))}
   smartReady=true
 }
 function smartRestorePosition(){
@@ -53,11 +53,11 @@ function smartFlush(){
   if(key===smartLast)return smartWriting
   smartLast=key
   smartWriting=rpc('smartSaveSession',payload).then(res=>{
-    if(!res.saved&&state&&smartLast===key)showToast('Retira dados de acesso para guardar este rascunho.')
+    if(!res.saved&&state&&smartLast===key)showToast(uiText('Retira dados de acesso para guardar este rascunho.','Remove credentials before saving this draft.'))
   }).catch(()=>{
     if(!state||smartLast!==key)return
     smartLast=''
-    showToast('Não consegui guardar a sessão. Verifica o espaço disponível.')
+    showToast(uiText('Não consegui guardar a sessão. Verifica o espaço disponível.','Unable to save the session. Check available disk space.'))
   })
   return smartWriting
 }
@@ -76,30 +76,30 @@ function smartIcon(key,id,label,graphic,active){
     (active==null?'':' aria-pressed="'+!!active+'"')+'>'+graphic+'</button>'
 }
 function smartEdit(t){
-  return smartIcon('Edit',t.id,'Editar o pedido num novo ramo',icon('new',15))
+  return smartIcon('Edit',t.id,uiText('Editar o pedido num novo ramo','Edit request in a new branch'),icon('new',15))
 }
 function smartAnswer(t){
-  return smartIcon('Star',t.id,t.meta?.starred?'Remover dos favoritos':'Guardar nos favoritos',smartStarIcon,!!t.meta?.starred)+
-    smartIcon('Branch',t.id,'Criar ramo a partir desta resposta',smartBranchIcon)
+  return smartIcon('Star',t.id,t.meta?.starred?uiText('Remover dos favoritos','Remove from favorites'):uiText('Guardar nos favoritos','Add to favorites'),smartStarIcon,!!t.meta?.starred)+
+    smartIcon('Branch',t.id,uiText('Criar ramo a partir desta resposta','Branch from this reply'),smartBranchIcon)
 }
 function smartReport(meta){
   const sections=(meta.steps||[]).map((label,i)=>{
     const text=meta.reports?.[i]?.text
     return '<div class="smartReport">'+esc(label)+(text?'<div class="value">'+esc(text)+'</div>':'')+'</div>'
   })
-  return sections.length?'<details class="steps"><summary>Equipa local · '+esc(meta.steps.at(-1))+'</summary>'+sections.join('')+'</details>':''
+  return sections.length?`<details class="steps"><summary>${uiText('Equipa local ·','Local team ·')} `+esc(meta.steps.at(-1))+'</summary>'+sections.join('')+'</details>':''
 }
 function smartComposer(d){
   smartSchedule()
   if((agent||programmer||d.entry)&&d.team)delete d.team
   if(d.team){
     $('#toolsNote').hidden=false
-    $('#toolsNote').innerHTML=icon('agent',15)+' Equipa de '+(d.team==='code'?'programação':'análise')+' · Próximo pedido '+
-      '<button class="icon" data-a="smartCancelTeam" title="Retirar equipa">'+icon('x',15)+'</button>'
+    $('#toolsNote').innerHTML=icon('agent',15)+uiText(' Equipa de ',' Team for ')+(d.team==='code'?uiText('programação','coding'):uiText('análise','analysis'))+uiText(' · Próximo pedido ',' · Next request ')+
+      `<button class="icon" data-a="smartCancelTeam" title="${uiText('Retirar equipa','Remove team')}">`+icon('x',15)+'</button>'
   }
 }
 function smartIdle(){
-  if(busy||mic||sending||creating||smartVolatile)throw Error('Termina primeiro a tarefa ou o ditado.')
+  if(busy||mic||sending||creating||smartVolatile)throw Error(uiText('Termina primeiro a tarefa ou o ditado.','Finish the current task or dictation first.'))
 }
 function smartCard(key,graphic,title,info){
   return '<button class="smartCard" data-a="smart'+key+'">'+graphic+
@@ -108,55 +108,55 @@ function smartCard(key,graphic,title,info){
 function smartPanel(){
   smartIdle()
   const resume=!!state.prefs.saveDrafts
-  dialog('Conversas e equipa',
+  dialog(uiText('Conversas e equipa','Chats and teams'),
     '<div class="smartCards">'+
-    smartCard('Team',icon('agent'),'Equipa local','Investigar, preparar, rever e validar.')+
-    smartCard('Private',icon('lock'),'Conversa temporária','Só texto, sem histórico ou memórias.')+
-    smartCard('Prompts',icon('doc'),'Instruções guardadas','Reutiliza pedidos neste projeto.')+
-    smartCard('Stars',smartStarIcon,'Respostas favoritas','Volta a uma mensagem guardada.')+
-    '</div><div class="smartSetting"><span><strong>Retomar sessão</strong><small>Guarda o texto dos rascunhos, a conversa e a posição de leitura. Os anexos por enviar e os comandos ficam de fora.</small></span>'+
-    '<button data-a="smartSession" class="secondary" aria-pressed="'+resume+'">'+(resume?'Desativar':'Ativar')+'</button></div>'+
-    '<div class="smartSetting"><span><strong>Contexto longo</strong><small>Após 22 mensagens em Conversa, o Orchard acrescenta excertos anteriores relacionados com o pedido.</small></span></div>'+
+    smartCard('Team',icon('agent'),uiText('Equipa local','Local team'),uiText('Investigar, preparar, rever e validar.','Research, draft, review and validate.'))+
+    smartCard('Private',icon('lock'),uiText('Conversa temporária','Temporary chat'),uiText('Só texto, sem histórico ou memórias.','Text only, without history or memories.'))+
+    smartCard('Prompts',icon('doc'),uiText('Instruções guardadas','Saved prompts'),uiText('Reutiliza pedidos neste projeto.','Reuse requests in this project.'))+
+    smartCard('Stars',smartStarIcon,uiText('Respostas favoritas','Favorite replies'),uiText('Volta a uma mensagem guardada.','Return to a saved message.'))+
+    `</div><div class="smartSetting"><span><strong>${uiText('Retomar sessão','Resume session')}</strong><small>${uiText('Guarda o texto dos rascunhos, a conversa e a posição de leitura. Os anexos por enviar e os comandos ficam de fora.','Saves text drafts, the chat and reading position. Unsent attachments and commands are excluded.')}</small></span>`+
+    '<button data-a="smartSession" class="secondary" aria-pressed="'+resume+'">'+(resume?uiText('Desativar','Disable'):uiText('Ativar','Enable'))+'</button></div>'+
+    `<div class="smartSetting"><span><strong>${uiText('Contexto longo','Long context')}</strong><small>${uiText('Após 22 mensagens em Conversa, o Orchard acrescenta excertos anteriores relacionados com o pedido.','After 22 messages in Chat, Orchard adds earlier excerpts related to your request.')}</small></span></div>`+
     '<div id="smartSuggestions" aria-live="polite"></div>','smart',true)
   if(!cid||!state.prefs.memoryEnabled)return
   const panel=$('#smartSuggestions')
   return rpc('smartList',{pid,cid}).then(data=>{
     if(!panel.isConnected||!modal.open||!data.suggestions.length)return
-    panel.innerHTML='<strong>Queres guardar na memória?</strong><small>Escolhe uma sugestão para rever o texto e confirmar onde fica guardado.</small>'+
+    panel.innerHTML=`<strong>${uiText('Queres guardar na memória?','Save to memory?')}</strong><small>${uiText('Escolhe uma sugestão para rever o texto e confirmar onde fica guardado.','Choose a suggestion to review the text and confirm where to save it.')}</small>`+
       data.suggestions.map((t,i)=>'<button data-a="smartSuggestion" data-id="'+i+'"><span>'+esc(t)+'</span>'+icon('arrow',15)+'</button>').join('')
   })
 }
 function smartTeamPanel(){
-  dialog('Equipa local',
-    '<p>O mesmo modelo trabalha em quatro etapas, uma de cada vez. A equipa recebe o contexto da conversa e propõe um resultado. Só o modo Programador aplica alterações autorizadas e executa testes.</p>'+
-    '<ol class="smartStages"><li>Investigar os dados fornecidos</li><li>Preparar a resposta ou o código</li><li>Rever erros e casos limite</li><li>Validar e entregar a versão final</li></ol>'+
-    '<div class="smartCards">'+smartCard('Analysis',icon('doc'),'Análise','Documentos, decisões e redação.')+
-    smartCard('Code',icon('code'),'Programação','Propor código e testes.')+'</div>'+
-    '<small>Aplica-se ao próximo pedido. O processamento demora mais. Podes interromper com Esc e consultar os resultados de cada etapa na conversa.</small>'+
-    '<div class="bar"><button class="secondary" data-a="smartPanel">Voltar</button></div>','smart',true)
+  dialog(uiText('Equipa local','Local team'),
+    `<p>${uiText('O mesmo modelo trabalha em quatro etapas, uma de cada vez. A equipa recebe o contexto da conversa e propõe um resultado. Só o modo Programador aplica alterações autorizadas e executa testes.','The same model works through four stages in order. The team receives the chat context and proposes a result. Only Developer mode can apply approved changes and run tests.')}</p>`+
+    `<ol class="smartStages"><li>${uiText('Investigar os dados fornecidos','Research the supplied information')}</li><li>${uiText('Preparar a resposta ou o código','Draft the answer or code')}</li><li>${uiText('Rever erros e casos limite','Check for errors and edge cases')}</li><li>${uiText('Validar e entregar a versão final','Validate and deliver the final version')}</li></ol>`+
+    '<div class="smartCards">'+smartCard('Analysis',icon('doc'),uiText('Análise','Analysis'),uiText('Documentos, decisões e redação.','Documents, decisions and writing.'))+
+    smartCard('Code',icon('code'),uiText('Programação','Coding'),uiText('Propor código e testes.','Propose code and tests.'))+'</div>'+
+    `<small>${uiText('Aplica-se ao próximo pedido. O processamento demora mais. Podes interromper com Esc e consultar os resultados de cada etapa na conversa.','Applies to the next request. Processing takes longer. Press Esc to stop and review the result of each stage in the chat.')}</small>`+
+    `<div class="bar"><button class="secondary" data-a="smartPanel">${uiText('Voltar','Back')}</button></div>`,'smart',true)
 }
 async function smartItems(kind){
   const prompts=kind==='Prompts'
-  dialog(prompts?'Instruções guardadas':'Respostas favoritas',
-    '<small>'+esc(project().name)+'</small><div class="smartItems" id="smartItems" aria-live="polite">A carregar…</div>'+
-    '<div class="bar"><button data-a="smartPanel" class="secondary">Voltar</button>'+
-    (prompts?'<button data-a="smartCreate" class="primary">Nova instrução</button>':'')+'</div>','smart',true)
+  dialog(prompts?uiText('Instruções guardadas','Saved prompts'):uiText('Respostas favoritas','Favorite replies'),
+    '<small>'+esc(project().name)+`</small><div class="smartItems" id="smartItems" aria-live="polite">${uiText('A carregar…','Loading…')}</div>`+
+    `<div class="bar"><button data-a="smartPanel" class="secondary">${uiText('Voltar','Back')}</button>`+
+    (prompts?`<button data-a="smartCreate" class="primary">${uiText('Nova instrução','New prompt')}</button>`:'')+'</div>','smart',true)
   const panel=$('#smartItems')
   const data=await rpc('smartList',{pid,cid})
   if(!panel.isConnected||!modal.open)return
   const entries=prompts?data.prompts:data.stars
   panel.innerHTML=entries.map(row=>
     '<div><button data-a="'+(prompts?'smartUse':'smartJump')+'" data-id="'+esc(row.id)+'" data-chat="'+esc(row.cid)+'"><strong>'+esc(row.title)+'</strong><small>'+esc(row.body.slice(0,190))+'</small></button>'+
-    (prompts?smartIcon('Update',row.id,'Editar instrução',icon('new',16))+smartIcon('DeletePrompt',row.id,'Eliminar instrução',icon('trash',16)):
-      smartIcon('RemoveStar',row.id,'Remover dos favoritos',icon('x',16)))+'</div>'
-  ).join('')||'<p>'+(prompts?'Guarda uma instrução frequente para a inserir sem a enviar.':'Usa a estrela junto de uma resposta para a guardar aqui.')+'</p>'
+    (prompts?smartIcon('Update',row.id,uiText('Editar instrução','Edit prompt'),icon('new',16))+smartIcon('DeletePrompt',row.id,uiText('Eliminar instrução','Delete prompt'),icon('trash',16)):
+      smartIcon('RemoveStar',row.id,uiText('Remover dos favoritos','Remove from favorites'),icon('x',16)))+'</div>'
+  ).join('')||'<p>'+(prompts?uiText('Guarda uma instrução frequente para a inserir sem a enviar.','Save a frequent prompt to insert it without sending.'):uiText('Usa a estrela junto de uma resposta para a guardar aqui.','Use the star next to a reply to save it here.'))+'</p>'
 }
 function smartPromptForm(row){
-  form(row?'Editar instrução':'Nova instrução',
-    '<label for="smartTitle">Nome</label><input autofocus id="smartTitle" maxlength="80" placeholder="Ex. Rever texto">'+
-    '<label for="smartText">Instrução</label><textarea rows="7" maxlength="12000" id="smartText"></textarea>'+
-    '<small>Disponível em '+esc(project().name)+'. Evita dados de acesso e informação sensível.</small>'+
-    '<div class="bar"><button class="secondary" data-a="smartPrompts">Voltar</button><button class="primary" data-a="submit">Guardar</button></div>',
+  form(row?uiText('Editar instrução','Edit prompt'):uiText('Nova instrução','New prompt'),
+    `<label for="smartTitle">${uiText('Nome','Name')}</label><input autofocus id="smartTitle" maxlength="80" placeholder="${uiText('Ex. Rever texto','e.g. Review text')}">`+
+    `<label for="smartText">${uiText('Instrução','Prompt')}</label><textarea rows="7" maxlength="12000" id="smartText"></textarea>`+
+    `<small>${uiText('Disponível em','Available in')} `+esc(project().name)+`${uiText('. Evita dados de acesso e informação sensível.','. Avoid credentials and sensitive information.')}</small>`+
+    `<div class="bar"><button class="secondary" data-a="smartPrompts">${uiText('Voltar','Back')}</button><button class="primary" data-a="submit">${uiText('Guardar','Save')}</button></div>`,
     async()=>{
       await rpc('smartSavePrompt',{pid,promptId:row?.id,title:$('#smartTitle').value,body:$('#smartText').value})
       if(state&&modal.open)await smartItems('Prompts')
@@ -167,9 +167,9 @@ function smartPromptForm(row){
 function smartBranch(mid,edit){
   smartIdle()
   const source=cid
-  confirmAction(edit?'Editar num novo ramo?':'Criar um novo ramo?',
-    'A conversa original fica intacta. Só será copiado o texto '+(edit?'anterior ao pedido. Podes corrigir e reenviar a mensagem.':'até esta resposta.')+
-    ' Os anexos, referências, comandos executados e autorizações ficam no original.',edit?'Editar pedido':'Criar ramo',
+  confirmAction(edit?uiText('Editar num novo ramo?','Edit in a new branch?'):uiText('Criar um novo ramo?','Create a new branch?'),
+    uiText('A conversa original fica intacta. Só será copiado o texto ','The original chat stays intact. Only text will be copied ')+(edit?uiText('anterior ao pedido. Podes corrigir e reenviar a mensagem.','from before the request. You can edit and resend your message.'):uiText('até esta resposta.','up to this reply.'))+
+    uiText(' Os anexos, referências, comandos executados e autorizações ficam no original.',' Attachments, references, executed commands and permissions stay in the original.'),edit?uiText('Editar pedido','Edit request'):uiText('Criar ramo','Create branch'),
     async()=>{
       const result=await rpc('smartBranch',{pid,cid:source,mid,edit})
       if(!state||cid!==source)return
@@ -192,13 +192,13 @@ function smartEndPrivate(){
 }
 function smartPrivatePanel(){
   smartIdle()
-  if(!state.models.length)throw Error('Escolhe um modelo instalado.')
+  if(!state.models.length)throw Error(uiText('Escolhe um modelo instalado.','Choose an installed model.'))
   const session=smartVolatile={rows:[],cid:null,sending:false}
-  dialog('Conversa temporária',
-    '<small>'+esc(modelLabel(state.prefs.model))+' · Só texto. Usa até seis trocas recentes e deixa de fora a biblioteca, memórias e ferramentas. Ao fechar, o Orchard descarta o conteúdo.</small>'+
+  dialog(uiText('Conversa temporária','Temporary chat'),
+    '<small>'+esc(modelLabel(state.prefs.model))+` ${uiText('· Só texto. Usa até seis trocas recentes e deixa de fora a biblioteca, memórias e ferramentas. Ao fechar, o Orchard descarta o conteúdo.','· Text only. Uses up to six recent exchanges. Library, memories and tools are excluded. Closing the window discards the content.')}</small>`+
     '<div id="smartThread" aria-live="polite"></div>'+
-    '<label for="smartAsk">Mensagem</label><textarea rows="3" maxlength="12000" autocomplete="off" spellcheck="false" autofocus id="smartAsk" placeholder="Escreve aqui…"></textarea>'+
-    '<div class="bar"><button class="secondary" data-a="smartEndPrivate">Fechar e descartar</button><button data-a="smartSend" class="primary">Enviar</button></div>',
+    `<label for="smartAsk">${uiText('Mensagem','Message')}</label><textarea rows="3" maxlength="12000" autocomplete="off" spellcheck="false" autofocus id="smartAsk" placeholder="${uiText('Escreve aqui…','Type here…')}"></textarea>`+
+    `<div class="bar"><button class="secondary" data-a="smartEndPrivate">${uiText('Fechar e descartar','Close and discard')}</button><button data-a="smartSend" class="primary">${uiText('Enviar','Send')}</button></div>`,
     'smartPrivate',true)
   modal.addEventListener('close',()=>{if(smartVolatile===session)smartEndPrivate()},{once:true})
   $('#smartAsk').onkeydown=e=>{
@@ -216,12 +216,12 @@ function smartDraw(){
     const live=document.createElement('div')
     live.className='smartReply'
     live.id='smartLive'
-    live.textContent=job.live||'A preparar a resposta…'
+    live.textContent=job.live||uiText('A preparar a resposta…','Preparing a reply…')
     panel.append(live)
   }
   panel.scrollTop=panel.scrollHeight
   const button=$('[data-a=smartSend]')
-  button.textContent=job.cid?'Parar':'Enviar'
+  button.textContent=job.cid?uiText('Parar','Stop'):uiText('Enviar','Send')
   button.disabled=job.sending
 }
 async function smartSend(){
@@ -266,7 +266,7 @@ function smartEvent(e){
   else if(e.event==='end'){
     job.cid=null
     if(e.turn.meta.error||e.turn.meta.stopped){
-      $('#err').textContent=e.turn.meta.error||'Resposta interrompida.'
+      $('#err').textContent=e.turn.meta.error||uiText('Resposta interrompida.','Reply stopped.')
       if(!$('#smartAsk').value)$('#smartAsk').value=job.rows.at(-1)
       job.rows.pop()
     }else job.rows.push(e.turn.text)
@@ -292,11 +292,11 @@ async function smartAction(a,id,el){
   }
   if(a==='smartSession'){
     const enabled=state.prefs.saveDrafts
-    return confirmAction(enabled?'Desativar e esquecer a sessão?':'Retomar a sessão ao abrir?',
-      enabled?'Os rascunhos guardados e a posição de leitura serão removidos. O texto atual continua na janela.':
-       'O Orchard guarda localmente os rascunhos de texto, a conversa e a posição de leitura. '+
-       (state.vault?.encrypted?'Ficam protegidos pelo cofre.':'O cofre está desligado. O texto ficará guardado sem encriptação adicional.'),
-      enabled?'Desativar e esquecer':'Ativar',async()=>{
+    return confirmAction(enabled?uiText('Desativar e esquecer a sessão?','Turn off and forget session?'):uiText('Retomar a sessão ao abrir?','Resume session at startup?'),
+      enabled?uiText('Os rascunhos guardados e a posição de leitura serão removidos. O texto atual continua na janela.','Saved drafts and reading position will be removed. The current text stays in the window.'):
+       uiText('O Orchard guarda localmente os rascunhos de texto, a conversa e a posição de leitura. ','Orchard saves text drafts, the chat and your reading position locally. ')+
+       (state.vault?.encrypted?uiText('Ficam protegidos pelo cofre.','Protected by the vault.'):uiText('O cofre está desligado. O texto ficará guardado sem encriptação adicional.','The vault is off. Text will be saved without additional encryption.')),
+      enabled?uiText('Desativar e esquecer','Disable and forget'):uiText('Ativar','Enable'),async()=>{
         clearTimeout(smartTimer)
         if(enabled){
           await rpc('smartForget')
@@ -316,12 +316,12 @@ async function smartAction(a,id,el){
     const row=turns.find(t=>t.id===id)
     if(row){row.meta.starred=starred;messages()}
     if(a==='smartRemoveStar')return smartItems('Stars')
-    return showToast(starred?'Resposta guardada nos favoritos.':'Resposta removida dos favoritos.')
+    return showToast(starred?uiText('Resposta guardada nos favoritos.','Reply added to favorites.'):uiText('Resposta removida dos favoritos.','Reply removed from favorites.'))
   }
   if(a==='smartPrompts'||a==='smartStars')return smartItems(a.slice(5))
   if(a==='smartJump')return libraryJump(el.dataset.chat,id)
   if(a==='smartCreate')return smartPromptForm()
-  if(a==='smartDeletePrompt')return confirmAction('Eliminar instrução?','A instrução será removida deste projeto.','Eliminar',async()=>{
+  if(a==='smartDeletePrompt')return confirmAction(uiText('Eliminar instrução?','Delete prompt?'),uiText('A instrução será removida deste projeto.','The prompt will be removed from this project.'),uiText('Eliminar','Delete'),async()=>{
     await rpc('smartRemovePrompt',{pid,promptId:id})
     await smartItems('Prompts')
   },true)
@@ -330,7 +330,7 @@ async function smartAction(a,id,el){
     if(!state||!modal.open||!el.isConnected||!row)return
     if(a==='smartUpdate')return smartPromptForm(row)
     const body=[draft().text,row.body].filter(Boolean).join('\n\n')
-    if(body.length>12000)throw Error('Não cabe no rascunho. Reduz primeiro o texto.')
+    if(body.length>12000)throw Error(uiText('Não cabe no rascunho. Reduz primeiro o texto.','This will not fit in the draft. Shorten the text first.'))
     draft().entry=''
     draft().text=body
     modal.close();composer();box.focus();return

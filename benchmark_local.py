@@ -7,11 +7,22 @@ import sys
 import threading
 import time
 
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from orchard_language import tr
+
 
 _PROMPT = 'Escreve os números de 1 a 60 por ordem crescente, separados por vírgulas. Começa pelo 1.'
 _TOKENS = 48
 _TIMEOUT = 120
-_INCOMPLETE = 'O modelo não devolveu uma medição válida. Tenta novamente.'
+
+
+def _msg_incomplete():
+    return tr('O modelo não devolveu uma medição válida. Tenta novamente.', 'The model did not return a valid measurement. Try again.')
+
+
+def _prompt():
+    return tr(_PROMPT, 'Write the numbers from 1 to 60 in ascending order, separated by commas. Start at 1.')
 
 
 class _Deadline:
@@ -25,9 +36,9 @@ class _Deadline:
 
     def check(self):
         if self.stop.is_set():
-            raise ValueError('Teste interrompido.')
+            raise ValueError(tr('Teste interrompido.', 'Test interrupted.'))
         if self.is_set():
-            raise ValueError('O modelo demorou demasiado a concluir o teste.')
+            raise ValueError(tr('O modelo demorou demasiado a concluir o teste.', 'The model took too long to finish the test.'))
 
 
 def _mlx_sample(model):
@@ -38,7 +49,7 @@ def _mlx_sample(model):
     from mlx_lm.sample_utils import make_sampler
 
     runner = engine.Engine(engine.PATHS[model])
-    prompt, _ = engine.prompt_for(runner.tokenizer, [dict(role='user', content=_PROMPT)], False)
+    prompt, _ = engine.prompt_for(runner.tokenizer, [dict(role='user', content=_prompt())], False)
     suffix, cache = runner.prefill(prompt, lambda *args, **kwargs: None)
     out = engine.Output()
     stream = stream_generate(runner.model, runner.tokenizer, suffix, prompt_cache=cache,
@@ -49,13 +60,13 @@ def _mlx_sample(model):
             if out.feed(chunk.text).strip() and first is None:
                 first = time.monotonic()
             if out.call is not None:
-                raise ValueError(_INCOMPLETE)
+                raise ValueError(_msg_incomplete())
             if out.closed:
                 break
     finally:
         stream.close()
     if first is None:
-        raise ValueError(_INCOMPLETE)
+        raise ValueError(_msg_incomplete())
     peak = mx.get_peak_memory() if hasattr(mx, 'get_peak_memory') else None
     return dict(first=first, memory=peak, tokens=chunk.generation_tokens, tps=chunk.generation_tps)
 
@@ -63,7 +74,7 @@ def _mlx_sample(model):
 def _mlx(model, deadline):
     import model_catalog
     if not isinstance(model, str) or not model_catalog.installed(model):
-        raise ValueError('Escolhe um modelo instalado neste Mac.')
+        raise ValueError(tr('Escolhe um modelo instalado neste Mac.', 'Choose a model installed on this Mac.'))
     env = dict(os.environ, HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',
                HF_HUB_DISABLE_TELEMETRY='1', TOKENIZERS_PARALLELISM='false')
     cmd = [sys.executable, '-I', '-B', '-u', str(Path(__file__).resolve()), model]
@@ -81,17 +92,17 @@ def _mlx(model, deadline):
             if proc.poll() is None:
                 proc.kill()
         if proc.returncode:
-            raise ValueError('Não consegui testar este modelo. Verifica o MLX e a memória disponível.')
+            raise ValueError(tr('Não consegui testar este modelo. Verifica o MLX e a memória disponível.', 'Could not test this model. Check MLX and available memory.'))
     try:
         return json.loads(result)
     except (ValueError, RecursionError):
-        raise ValueError(_INCOMPLETE) from None
+        raise ValueError(_msg_incomplete()) from None
 
 
 def _lmx(model, fingerprint, deadline):
     """Usar uma sessão nova. O tempo até ao primeiro texto inclui o carregamento."""
     if not isinstance(fingerprint, str) or not fingerprint:
-        raise ValueError('Confirma o LocalMaxxer no gestor de modelos antes de testar.')
+        raise ValueError(tr('Confirma o LocalMaxxer no gestor de modelos antes de testar.', 'Confirm LocalMaxxer in the model manager before testing.'))
     import lmx_runtime
     session = lmx_runtime.session(fingerprint, model)
     sample = {}
@@ -100,18 +111,18 @@ def _lmx(model, fingerprint, deadline):
     def emit(event):
         deadline.check()
         if not isinstance(event, dict) or 'tokens' in sample:
-            raise ValueError(_INCOMPLETE)
+            raise ValueError(_msg_incomplete())
         kind = event.get('type')
         if kind in ('delta', 'replace'):
             text = event.get('text')
             if not isinstance(text, str):
-                raise ValueError(_INCOMPLETE)
+                raise ValueError(_msg_incomplete())
             if text.strip() and 'first' not in sample:
                 sample['first'] = time.monotonic()
         elif kind == 'done':
             sample.update(tokens=event.get('tokens'), tps=event.get('tps'))
         else:
-            raise ValueError(_INCOMPLETE)
+            raise ValueError(_msg_incomplete())
 
     def run():
         nonlocal failure
@@ -119,7 +130,7 @@ def _lmx(model, fingerprint, deadline):
             deadline.check()
             session.load()
             deadline.check()
-            session.stream([dict(role='user', content=_PROMPT)], emit,
+            session.stream([dict(role='user', content=_prompt())], emit,
                            max_tokens=_TOKENS, thinking=False)
         except Exception as exc:
             failure = exc
@@ -148,23 +159,23 @@ def measure(model, stop, *, desktop=False, lmx_fingerprint=None):
     try:
         if desktop:
             from orchard_ollama import client as ollama_local
-            sample = ollama_local.benchmark(model, [dict(role='user', content=_PROMPT)], _TOKENS, deadline)
+            sample = ollama_local.benchmark(model, [dict(role='user', content=_prompt())], _TOKENS, deadline)
         elif isinstance(model, str) and model.startswith('lmx:'):
             sample = _lmx(model, lmx_fingerprint, deadline)
         else:
             sample = _mlx(model, deadline)
     except OSError:
-        raise ValueError('Não consegui iniciar o teste neste computador.') from None
+        raise ValueError(tr('Não consegui iniciar o teste neste computador.', 'Could not start the test on this computer.')) from None
     finally:
         deadline.check()
     if not isinstance(sample, dict):
-        raise ValueError(_INCOMPLETE)
+        raise ValueError(_msg_incomplete())
     first, speed, count = (sample.get(key) for key in ('first', 'tps', 'tokens'))
     end = time.monotonic()
     if (type(first) not in (int, float) or not deadline.started <= first <= end
             or type(speed) not in (int, float) or not 0 < speed < 1_000_000
             or type(count) is not int or not 1 <= count <= _TOKENS):
-        raise ValueError(_INCOMPLETE)
+        raise ValueError(_msg_incomplete())
     memory = sample.get('memory')
     mib = round(memory / 2**20, 1) if type(memory) is int and 0 < memory < 2**53 else None
     return dict(tps=max(0.1, round(speed, 1)), tokens=count,
@@ -174,7 +185,6 @@ def measure(model, stop, *, desktop=False, lmx_fingerprint=None):
 
 
 if __name__ == '__main__':
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
     import model_catalog
     if len(sys.argv) != 2 or not model_catalog.installed(sys.argv[1]):
         sys.exit(1)

@@ -1,4 +1,5 @@
 """Execução local com autorização individual gerida por service.py."""
+from orchard_language import tr
 import codecs
 import hashlib
 import os
@@ -17,7 +18,6 @@ SANDBOX = "/usr/bin/sandbox-exec"
 TIME_LIMIT = 90
 OUTPUT_LIMIT = 32 * 1024
 RAW_LIMIT = 16 * 1024 * 1024
-CHANGED = "A pasta ou o comando mudou. Revê uma nova proposta."
 
 # Os parâmetros são passados como dados por -D, sem interpolação no perfil.
 # O acesso a metadados é necessário para a resolução de caminhos do macOS.
@@ -52,6 +52,18 @@ ADMIN = re.compile(r"(?:^|[;&|(\x60]) *(?:[\w./-]+/)?(?:sudo|doas|su|osascript|l
 INVISIBLE = re.compile(r"[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\uffa0\ufe00-\ufe0f\U000e0100-\U000e01ef]")
 
 
+def _changed_message():
+    return tr('A pasta ou o comando mudou. Revê uma nova proposta.',
+              'The folder or command changed. Review a new proposal.')
+
+
+def __getattr__(name):
+    """Keep existing callers in sync with live language changes."""
+    if name == 'CHANGED':
+        return _changed_message()
+    raise AttributeError(name)
+
+
 def _forbidden(ch):
     return unicodedata.category(ch) in {"Cf", "Cc", "Zl", "Zp", "Cs"} or INVISIBLE.search(ch)
 
@@ -59,17 +71,17 @@ def _forbidden(ch):
 def prepare_command(root: str, command: str) -> dict:
     """Devolve a proposta para validação no servidor. Nenhum comando é iniciado aqui."""
     if os.geteuid() == 0:
-        raise ValueError("O terminal não pode ser executado como root.")
+        raise ValueError(tr("O terminal não pode ser executado como root.", "The terminal cannot run as root."))
     if not os.access(SANDBOX, os.X_OK) or not os.access(SHELL, os.X_OK):
-        raise ValueError("O macOS não disponibiliza o terminal isolado neste sistema.")
+        raise ValueError(tr("O macOS não disponibiliza o terminal isolado neste sistema.", "The macOS isolated terminal is unavailable on this system."))
     if not isinstance(command, str) or not command.strip() or len(command) > 4096:
-        raise ValueError("Indica um comando de 1 a 4096 caracteres.")
+        raise ValueError(tr("Indica um comando de 1 a 4096 caracteres.", "Enter a command of 1 to 4,096 characters."))
     if any(_forbidden(ch) or (ch.isspace() and ch != ' ') for ch in command):
-        raise ValueError("Usa uma só linha, sem tabulações nem caracteres invisíveis.")
+        raise ValueError(tr("Usa uma só linha, sem tabulações nem caracteres invisíveis.", "Use one line without tabs or invisible characters."))
     if ADMIN.search(command):
-        raise ValueError("O terminal do Orchard AI não permite comandos administrativos.")
+        raise ValueError(tr("O terminal do Orchard AI não permite comandos administrativos.", "The Orchard AI terminal does not allow administrator commands."))
     if not isinstance(root, str) or not os.path.isabs(root) or any(_forbidden(ch) for ch in root):
-        raise ValueError("Escolhe uma pasta de projeto válida.")
+        raise ValueError(tr("Escolhe uma pasta de projeto válida.", "Choose a valid project folder."))
     try:
         path = Path(root).resolve(strict=True)
         s = path.stat(follow_symlinks=False)
@@ -78,9 +90,9 @@ def prepare_command(root: str, command: str) -> dict:
         if (str(path) != root or not stat.S_ISDIR(s.st_mode)
                 or path in (home, home/"Library", orchard)
                 or path in home.parents or orchard in path.parents):
-            raise ValueError("Escolhe uma pasta de trabalho específica e sem atalhos.")
+            raise ValueError(tr("Escolhe uma pasta de trabalho específica e sem atalhos.", "Choose a specific working folder without shortcuts."))
     except OSError:
-        raise ValueError("Não consigo abrir a pasta do projeto.") from None
+        raise ValueError(tr("Não consigo abrir a pasta do projeto.", "Unable to open the project folder.")) from None
     return {"command": command, "cwd": root, "identity": (s.st_dev, s.st_ino, s.st_birthtime),
             "digest": hashlib.sha256(command.encode()).hexdigest()}
 
@@ -207,13 +219,13 @@ def _capture(proc, cancel, on_output, timeout=None):
 def run_command(proposal: dict, cancel, on_output=None, *, timeout=None, write_scope="project") -> dict:
     """Só recebe a proposta do serviço, depois da aprovação da pessoa."""
     if not isinstance(proposal, dict):
-        raise ValueError(CHANGED)
+        raise ValueError(_changed_message())
     if timeout is not None and (not isinstance(timeout, int) or not 1 <= timeout <= 240):
-        raise ValueError("Tempo limite inválido.")
+        raise ValueError(tr("Tempo limite inválido.", "Invalid timeout."))
     # O Programador pode reduzir o âmbito de escrita. Isto nunca alarga o perfil
     # normal nem usa valores escolhidos pelo modelo como expressões do perfil.
     if write_scope not in ("project", "readonly", "build"):
-        raise ValueError("Âmbito de escrita inválido.")
+        raise ValueError(tr("Âmbito de escrita inválido.", "Invalid write scope."))
     if cancel.is_set():
         return dict(output="", code=-1, timeout=False, cancelled=True, truncated=False)
     with tempfile.TemporaryDirectory(prefix="orchard-shell-") as temp:
@@ -225,7 +237,7 @@ def run_command(proposal: dict, cancel, on_output=None, *, timeout=None, write_s
                    OPENSSL_CONF="/dev/null", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1")
         approved = prepare_command(proposal.get("cwd"), proposal.get("command"))
         if approved != proposal:
-            raise ValueError(CHANGED)
+            raise ValueError(_changed_message())
         args = [SANDBOX, "-D", "PROJECT="+approved["cwd"], "-D", "TMP="+scratch]
         profile = PROFILE
         if write_scope == "readonly":

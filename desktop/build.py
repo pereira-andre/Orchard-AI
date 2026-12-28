@@ -120,8 +120,13 @@ def speech(windows, target):
                   '6e1ce909032e1afa7a88e68a3d628ecafff302bdf195befab308826c395e93b7') as archive:
         archive.extractall(target)
     (target / model).rename(target / 'pt')
+    english = 'vosk-model-small-en-us-0.15'
+    with download('en.zip','https://alphacephei.com/vosk/models/'+english+'.zip',
+                  '30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498') as archive:
+        archive.extractall(target)
+    (target / english).rename(target / 'en')
     shutil.copyfile(ROOT / 'desktop/Apache-2.0.txt',target / 'Apache-2.0.txt')
-    (target / 'NOTICE.txt').write_text('Vosk API 0.3.45, vosk-model-small-pt-0.3. Alpha Cephei. '
+    (target / 'NOTICE.txt').write_text('Vosk API 0.3.45, vosk-model-small-pt-0.3, vosk-model-small-en-us-0.15. Alpha Cephei. '
         'Apache License 2.0. https://alphacephei.com/vosk/models',encoding='utf-8')
 
 

@@ -1,6 +1,8 @@
-# Orchard AI 3.4.0 para Mac
+# Orchard AI 3.4.1 para Mac
 
-Se já usas o Orchard AI 3.3.0, podes [atualizar o Mac diretamente para a 3.4.0](README.md#atualizar-o-mac-para-a-versão-340). Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.md).
+Se já usas o Orchard AI 3.4.0, podes [atualizar o Mac diretamente para a 3.4.1](README.pt.md#atualizar-o-mac-para-a-versão-341). Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.md).
+
+O Orchard usa português quando o sistema está em português e inglês nos restantes casos. Para escolheres o idioma, abre **Definições → Geral → Idioma / Language** ou **Settings → General → Language / Idioma**. Escolhe **Português (Portugal)**, **English** ou **Idioma do sistema** e guarda. Termina a tarefa em curso e guarda os rascunhos antes de mudar de idioma. A janela volta a abrir com os mesmos projetos e conversas.
 
 ## Mesa de agentes
 
@@ -107,7 +109,7 @@ A vigilância de sites e ficheiros em **Automatizações** funciona sem modelo e
 
 A encriptação é opcional. A atualização não escolhe uma palavra-passe nem altera a proteção por iniciativa própria.
 
-1. Confirma que o Orchard 3.4.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
+1. Confirma que o Orchard 3.4.1 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
 2. Em **Definições → Privacidade → Ativar encriptação**, escolhe uma palavra-passe única de pelo menos 12 caracteres. Guarda-a num local seguro. **Não existe recuperação da palavra-passe.**
 3. Usa **⇧⌘L** ou o cadeado para bloquear. Guarda primeiro o trabalho pendente. O bloqueio descarta os anexos por enviar e o texto ainda por guardar. A opção [Retomar sessão](Guia-Conversas.md#retomar-a-sessão-ou-conversar-temporariamente) permite guardar rascunhos de texto e a posição de leitura. Vem desligada. Os agentes só retomam ao desbloquear. Minimizar ou fechar a janela não equivale a bloquear o cofre.
 4. Para mudar a palavra-passe ou desativar a encriptação, confirma a palavra-passe atual em **Definições → Privacidade**. Desativa o cofre antes de voltares a uma versão anterior sem suporte para o formato.
@@ -205,7 +207,7 @@ O modelo dispõe de até 1024 tokens adicionais para raciocinar antes de respond
 
 - **Enter** envia. **Shift + Enter** cria uma nova linha. O quadrado ou **Esc** interrompe a resposta.
 - **⌘N** começa uma conversa. **⌘K** pesquisa títulos e mensagens em todos os projetos. **⌘B** recolhe a barra lateral. **⌘,** abre as definições. **⌘Q** encerra a aplicação.
-- O microfone dita até 25 segundos em português de Portugal. No primeiro uso, o macOS pede acesso ao microfone. Carrega outra vez para terminar, revê a transcrição e envia. O áudio do ditado fica em memória.
+- Podes ditar até 25 segundos em português de Portugal ou inglês. O ditado e a leitura em voz alta usam o idioma da interface. No primeiro uso, o macOS pede acesso ao microfone. Carrega outra vez para terminar, revê a transcrição e envia. O áudio do ditado fica em memória.
 - O altifalante lê a resposta em voz alta. Os outros botões permitem copiar o texto e repetir a última resposta. Usa as reticências para mudar o título ou apagar a conversa.
 
 ## Respostas longas
@@ -247,7 +249,7 @@ Escolhe **Qwen3.5 9B** para começar. O modelo interpreta o pedido e escreve as 
 4. No próprio Orchard, a compilação exige testes, assinatura local, verificação do arranque do serviço e comparação dos recursos. A segunda decisão **Instalar aplicação** substitui `~/Applications/Orchard AI.app`. A versão instalada corre com o acesso normal da app. Se preferires **Manter a versão atual**, o código já gravado fica no projeto.
 5. Depois de instalar, sai com **⌘Q** e volta a abrir pelo Spotlight nos três minutos seguintes. Se a nova janela não confirmar o arranque nesse prazo, o supervisor repõe a app anterior. A confirmação de arranque não verifica todas as funcionalidades. Evita reiniciar o Mac durante a troca porque isso interrompe o supervisor.
 
-Com a caixa de mensagem vazia, **Testar e compilar** ou `/compilar` verifica o código do Orchard tal como está e oferece a instalação. Para apenas verificar, envia `/testar`. Noutros projetos, **Correr testes** procura testes Python com unittest e testes Node.js com node --test. Os dois atalhos funcionam sem pedir ao modelo que edite. Se falharem, podes pedir na mensagem seguinte «Corrige a causa do último erro sem alterar o teste». A app não descarrega dependências. Guarda no Mac o Python MLX, os modelos e as ferramentas de compilação.
+Com a caixa de mensagem vazia, **Testar e compilar** ou o comando `/compilar` (também `/build`) verifica o código do Orchard tal como está e oferece a instalação. Para apenas verificar, envia `/testar` ou `/test`. Noutros projetos, **Correr testes** procura testes Python com unittest e testes Node.js com node --test. Os dois atalhos funcionam sem pedir ao modelo que edite. Se falharem, podes pedir na mensagem seguinte «Corrige a causa do último erro sem alterar o teste». A app não descarrega dependências. Guarda no Mac o Python MLX, os modelos e as ferramentas de compilação.
 
 ### Como recuperar
 

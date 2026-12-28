@@ -4,6 +4,7 @@ O subconjunto de comandos locais trabalha através das mesmas funções de fiche
 do Agente. Qualquer outra execução exige isolamento do sistema e uma cópia
 filtrada, só de leitura, montada em /workspace. Não há recurso à shell do PC.
 """
+from orchard_language import tr
 import hashlib
 import json
 import os
@@ -35,13 +36,23 @@ _ALIASES = {'get-location': 'pwd', 'get-childitem': 'ls', 'dir': 'ls',
             'copy': 'cp', 'copy-item': 'cp', 'move': 'mv', 'move-item': 'mv', 'md': 'mkdir'}
 _MANAGE = {'cp': 'copy', 'mv': 'move', 'mkdir': 'mkdir'}
 _LOCAL = {'pwd', 'ls', 'echo', 'cat', 'head', 'tail', 'wc', 'grep', 'help'} | _MANAGE.keys()
-_HELP = ('Comandos locais sem rede\n'
+
+
+def _help():
+    return (tr('Comandos locais sem rede\n'
          'pwd · ls [-lh] [pasta] · cat ficheiro · echo texto\n'
          'head ou tail [-n 10] ficheiro · wc [-lwc] ficheiro · grep [-Fin] texto ficheiro\n'
          'mkdir pasta · cp origem destino · mv origem destino (sem substituir)\n'
          'Também podes usar Get-Location, Get-ChildItem, Get-Content, Write-Output, Copy-Item e Move-Item.\n'
          'Usa caminhos relativos e aspas para espaços. A pesquisa é literal.\n'
-         'Outros comandos exigem Bash isolado e recebem uma cópia só de leitura.\n')
+         'Outros comandos exigem Bash isolado e recebem uma cópia só de leitura.\n',
+            'Local commands without network access\n'
+            'pwd · ls [-lh] [folder] · cat file · echo text\n'
+            'head or tail [-n 10] file · wc [-lwc] file · grep [-Fin] text file\n'
+            'mkdir folder · cp source target · mv source target (no overwrite)\n'
+            'You can also use Get-Location, Get-ChildItem, Get-Content, Write-Output, Copy-Item and Move-Item.\n'
+            'Use relative paths and quotes for spaces. Searches are literal.\n'
+            'Other commands require isolated Bash and receive a read-only copy.\n'))
 
 
 def _local(command):
@@ -58,7 +69,7 @@ def _local(command):
     try:
         parts = list(lexer)
     except ValueError:
-        raise ValueError('Verifica as aspas do comando.') from None
+        raise ValueError(tr('Verifica as aspas do comando.', 'Check the quotes in the command.')) from None
     name = parts[0].lower()
     name = _ALIASES.get(name, name)
     if name in _LOCAL:
@@ -68,11 +79,11 @@ def _local(command):
 
 def _identity(root):
     if not isinstance(root, str) or not os.path.isabs(root) or any(map(shelltool._forbidden, root)):
-        raise ValueError('Escolhe uma pasta de projeto válida.')
+        raise ValueError(tr('Escolhe uma pasta de projeto válida.', 'Choose a valid project folder.'))
     path = Path(root)
     home = Path.home()
     if path == home or path in home.parents or path == path.parent:
-        raise ValueError('Escolhe uma pasta de projeto específica.')
+        raise ValueError(tr('Escolhe uma pasta de projeto específica.', 'Choose a specific project folder.'))
     with files._directory(root, []) as (fd, chain):
         info = files.os.fstat(fd)
         return chain, getattr(info, 'st_birthtime_ns', info.st_ctime_ns)
@@ -80,18 +91,20 @@ def _identity(root):
 
 def _dependency(kind):
     if kind == 'orchard':
-        return ('Para testar o Orchard, inicia o Docker local com a imagem orchard-dev-local:3.12 '
-                'preparada com desktop/requirements-build.txt. Consulta o guia para PC.')
-    return ('Para executar código sem rede, instala bubblewrap no Linux e permite espaços de nomes '
+        return (tr('Para testar o Orchard, inicia o Docker local com a imagem orchard-dev-local:3.12 '
+                'preparada com desktop/requirements-build.txt. Consulta o guia para PC.',
+                   'To test Orchard, start local Docker with the orchard-dev-local:3.12 image prepared using desktop/requirements-build.txt. See the PC guide.'))
+    return (tr('Para executar código sem rede, instala bubblewrap no Linux e permite espaços de nomes '
             'de utilizador ou inicia o Docker local com contentores Linux. '
             f'No Docker, prepara primeiro a imagem com docker pull {_IMAGES[kind]}. '
-            'Usa help para ver os comandos locais.')
+            'Usa help para ver os comandos locais.',
+               f'To run code offline, install bubblewrap on Linux and allow user namespaces or start local Docker with Linux containers. In Docker, first prepare the image with docker pull {_IMAGES[kind]}. Use help to see local commands.'))
 
 
 def _runner(kind):
     if sys.platform == 'linux':
         if os.geteuid() == 0:
-            raise ValueError('Abre o Orchard sem privilégios de root para executar código.')
+            raise ValueError(tr('Abre o Orchard sem privilégios de root para executar código.', 'Open Orchard without root privileges to run code.'))
         if (kind != 'orchard' and os.environ.get('ORCHARD_SANDBOX') != 'docker'
                 and os.access('/usr/bin/bwrap', os.X_OK) and os.access('/bin/bash', os.X_OK)):
             return {'engine': 'Bash · bubblewrap', 'exe': '/usr/bin/bwrap'}
@@ -112,32 +125,34 @@ def _runner(kind):
 def prepare_command(root, command):
     """Sem processos nem escrita. A proposta privada fica no serviço até à decisão."""
     if not isinstance(command, str) or not command.strip() or len(command) > 4096:
-        raise ValueError('Indica um comando de 1 a 4096 caracteres.')
+        raise ValueError(tr('Indica um comando de 1 a 4096 caracteres.', 'Enter a command of 1 to 4,096 characters.'))
     if any(shelltool._forbidden(c) or c.isspace() and c != ' ' for c in command):
-        raise ValueError('Usa uma só linha, sem tabulações nem caracteres invisíveis.')
+        raise ValueError(tr('Usa uma só linha, sem tabulações nem caracteres invisíveis.', 'Use one line with no tabs or hidden characters.'))
     if shelltool.ADMIN.search(command) or re.match(r'(?i)^\s*(runas|sudo|su)(?:\s|$)', command):
-        raise ValueError('O terminal do Orchard não permite comandos administrativos.')
+        raise ValueError(tr('O terminal do Orchard não permite comandos administrativos.', 'The Orchard terminal does not allow administrative commands.'))
     if files.CREDENTIAL.search(command):
-        raise ValueError('Não incluas credenciais na linha de comando.')
+        raise ValueError(tr('Não incluas credenciais na linha de comando.', 'Do not include credentials in a command.'))
     detail = dict(cwd=root, identity=_identity(root), command=command,
                   digest=hashlib.sha256(command.encode()).hexdigest())
     local = _local(command)
     if not local:
         kind = 'node' if re.match(r'^\s*(node|npm|npx)\b', command) else 'python'
-        detail.update(_runner(kind), warning='Sem rede. Apenas uma cópia filtrada do projeto em '
-                      '/workspace, só de leitura. As escritas em /tmp são descartadas. Limite de 90 s.')
+        detail.update(_runner(kind), warning=tr('Sem rede. Apenas uma cópia filtrada do projeto em '
+                      '/workspace, só de leitura. As escritas em /tmp são descartadas. Limite de 90 s.',
+                                                'No network. Only a filtered, read-only copy of the project in /workspace. Writes to /tmp are discarded. Time limit of 90 seconds.'))
     else:
         name, args = local
-        detail.update(engine='Comando local', warning='Sem rede e sem alterações. Só ficheiros permitidos '
-                      'do projeto. Argumentos literais, sem expansão de variáveis.')
+        detail.update(engine=tr('Comando local', 'Local command'), warning=tr('Sem rede e sem alterações. Só ficheiros permitidos '
+                      'do projeto. Argumentos literais, sem expansão de variáveis.',
+                                                         'No network or changes. Only permitted project files. Arguments are literal. Variables are not expanded.'))
         if name in _MANAGE:
             if len(args) != (1 if name == 'mkdir' else 2) or any(a.startswith('-') for a in args):
-                raise ValueError('Usa mkdir pasta, cp origem destino ou mv origem destino.')
+                raise ValueError(tr('Usa mkdir pasta, cp origem destino ou mv origem destino.', 'Use mkdir folder, cp source target or mv source target.'))
             change = recycle.prepare_manage(root, _MANAGE[name], *args)
-            warning = operations.ACTIONS[change['operation']] + ' no projeto original · ' + change['absolute']
+            warning = operations.action_labels()[change['operation']] + tr(' no projeto original · ', ' in the original project · ') + change['absolute']
             if change['destination']:
                 warning += ' → ' + change['target']
-            detail.update(change=change, warning=warning + '. Sem rede e sem substituir ficheiros.')
+            detail.update(change=change, warning=warning + tr('. Sem rede e sem substituir ficheiros.', '. No network or overwriting files.'))
     return detail
 
 
@@ -152,16 +167,16 @@ def _text(root, path, *, counts=False):
     parts = files._parts(path)
     kind = files._kind(parts[-1])
     if kind not in files.TEXT | files.readers.READ_TEXT:
-        raise ValueError('Escolhe um ficheiro de texto ou de código.')
+        raise ValueError(tr('Escolhe um ficheiro de texto ou de código.', 'Choose a text or code file.'))
     with files._directory(root, parts[:-1]) as (fd, _):
         data, _ = files._file(fd, parts[-1], 2 * 1024**2)
     if data is None:
-        raise ValueError('Não encontrei o ficheiro no projeto.')
+        raise ValueError(tr('Não encontrei o ficheiro no projeto.', 'File not found in the project.'))
     if counts:
         # Contar os bytes originais, incluindo BOM e quebras CRLF do Windows.
         text = files._decode(data)
         if files.CONTROL.search(text) or files.CREDENTIAL.search(text):
-            raise ValueError('Escolhe texto legível e sem credenciais.')
+            raise ValueError(tr('Escolhe texto legível e sem credenciais.', 'Choose readable text with no credentials.'))
         return text, len(data)
     if not data or data.isspace():
         return data.decode('ascii')
@@ -178,7 +193,7 @@ def _builtin(p):
     if name == 'pwd' and not args:
         return 0, root + '\n'
     if name == 'help' and not args:
-        return 0, _HELP
+        return 0, _help()
     if name == 'ls':
         flags = ''
         while args and re.fullmatch('-[lahA1]+', args[0]):
@@ -225,7 +240,7 @@ def _builtin(p):
                 if needle in (line.casefold() if 'i' in flags else line):
                     rows.append((str(n) + ':' if 'n' in flags else '') + line + '\n')
             return (0 if rows else 1), ''.join(rows)
-    raise ValueError('Argumentos inválidos. Usa help para consultar os comandos locais.')
+    raise ValueError(tr('Argumentos inválidos. Usa help para consultar os comandos locais.', 'Invalid arguments. Use help to view local commands.'))
 
 
 def _result(output='', code=-1, *, cancelled=False, timeout=False, truncated=False):
@@ -271,7 +286,7 @@ def _capture(process, cancel, on_output, timeout):
                 raw = blocks.get(timeout=.05)
             except queue.Empty:
                 if not thread.is_alive() and not eof:
-                    raise ValueError('Falhou a leitura da saída do terminal.')
+                    raise ValueError(tr('Falhou a leitura da saída do terminal.', 'Failed to read terminal output.'))
                 continue
             eof = not raw
             total += len(raw)
@@ -327,7 +342,7 @@ def _isolation(runner, stage, tmp, argv, timeout):
                  'ulimit -c 0 -f 65536 -u 1024 -n 256 -t 90 && exec "$@"', 'orchard']
         return args + argv, None
     if any(c in str(stage) for c in ',"\n\r'):
-        raise ValueError('O caminho temporário não é compatível com o Docker.')
+        raise ValueError(tr('O caminho temporário não é compatível com o Docker.', 'The temporary path is incompatible with Docker.'))
     name = 'orchard-' + uuid.uuid4().hex
     cli = [runner['exe'], '--host', runner['endpoint'], '--config', tmp]
     uid = '65534:65534'
@@ -375,11 +390,13 @@ def _execute(runner, stage, argv, cancel, on_output=None, timeout=shelltool.TIME
         if result['code'] > 0 and not result['cancelled'] and not result['timeout']:
             out = result['output'].strip()
             if out.startswith('bwrap:'):
-                result['output'] = ('Confirma que o bubblewrap suporta --disable-userns e que o '
-                                    'sistema permite espaços de nomes de utilizador.\n' + out)
+                result['output'] = (tr('Confirma que o bubblewrap suporta --disable-userns e que o '
+                                    'sistema permite espaços de nomes de utilizador.\n',
+                                       'Check that bubblewrap supports --disable-userns and your system allows user namespaces.\n') + out)
             elif result['code'] == 125 and cleanup:
-                result['output'] = (f'Confirma o Docker local e a imagem {runner["image"]}. '
-                                    'O Orchard não descarrega imagens.\n' + out)
+                result['output'] = (tr(f'Confirma o Docker local e a imagem {runner["image"]}. '
+                                    'O Orchard não descarrega imagens.\n',
+                                       f'Check local Docker and the {runner["image"]} image. Orchard does not download images.\n') + out)
         return result
 
 
@@ -387,9 +404,9 @@ def run_command(proposal, cancel, on_output=None, *, timeout=None, write_scope='
     if not isinstance(proposal, dict):
         raise ValueError(shelltool.CHANGED)
     if timeout is not None and (type(timeout) is not int or not 1 <= timeout <= 240):
-        raise ValueError('Tempo limite inválido.')
+        raise ValueError(tr('Tempo limite inválido.', 'Invalid timeout.'))
     if write_scope not in ('project', 'readonly', 'build'):
-        raise ValueError('Âmbito de escrita inválido.')
+        raise ValueError(tr('Âmbito de escrita inválido.', 'Invalid write scope.'))
     if cancel.is_set():
         return _result(cancelled=True)
     p = prepare_command(proposal.get('cwd'), proposal.get('command'))
@@ -397,7 +414,7 @@ def run_command(proposal, cancel, on_output=None, *, timeout=None, write_scope='
         raise ValueError(shelltool.CHANGED)
     if 'exe' not in p:
         if 'change' in p and write_scope != 'project':
-            raise ValueError('Esta execução não permite alterações ao projeto.')
+            raise ValueError(tr('Esta execução não permite alterações ao projeto.', 'This run does not allow changes to the project.'))
         if cancel.is_set():
             return _result(cancelled=True)
         code, text = _builtin(p)
@@ -424,16 +441,18 @@ def run_command(proposal, cancel, on_output=None, *, timeout=None, write_scope='
 
 def plan(root, orchard):
     return [
-        'Verificar o texto alterado. Compilar Python em memória e validar JSON, plist e TOML.',
-        'Verificar a sintaxe de JS, TS e shell. Procurar testes unittest e node --test. '
+        tr('Verificar o texto alterado. Compilar Python em memória e validar JSON, plist e TOML.', 'Check the changed text. Compile Python in memory and validate JSON, plist and TOML.'),
+        tr('Verificar a sintaxe de JS, TS e shell. Procurar testes unittest e node --test. '
         'No código do Orchard, executar a bateria de testes de desktop/.',
-        'Executar código apenas com bubblewrap ou Docker local, sem rede e com a cópia só de leitura. '
+           'Check JS, TS and shell syntax. Look for unittest and node --test suites. In Orchard projects, run the desktop/ test suite.'),
+        tr('Executar código apenas com bubblewrap ou Docker local, sem rede e com a cópia só de leitura. '
         'Sem instalação nem criação de pacotes nativos.',
+           'Run code only in bubblewrap or local Docker without a network and with a read-only copy. No installation or native packaging.'),
     ]
 
 
 def _invalid_constant(value):
-    raise ValueError(f'Valor JSON inválido ({value}).')
+    raise ValueError(tr(f'Valor JSON inválido ({value}).', f'Invalid JSON value ({value}).'))
 
 
 def _syntax(root, path):
@@ -442,7 +461,7 @@ def _syntax(root, path):
     with files._directory(root, parts[:-1]) as (fd, _):
         data, _ = files._file(fd, parts[-1], 2 * 1024**2)
     if data is None:
-        raise ValueError('Falta o ficheiro na cópia.')
+        raise ValueError(tr('Falta o ficheiro na cópia.', 'The file is missing from the copy.'))
     text = data.decode('utf-8-sig')
     kind = files._kind(path)
     if kind in ('py', 'pyi'):
@@ -469,18 +488,18 @@ def _project_tests(root):
     # A imagem de desenvolvimento é local e contém os requisitos da edição PC.
     if all((root / p).is_file() for p in ('desktop/build.py', 'desktop/orchard.py',
                                            'desktop/requirements-build.txt', 'service.py')):
-        yield ('Testes do Orchard · PC', 'orchard',
+        yield (tr('Testes do Orchard · PC', 'Orchard tests · PC'), 'orchard',
                ['python3', '-B', '-m', 'unittest', 'discover', '-s', 'desktop'])
         return
     for name, command in devchecks._project_tests(root):
         args = shlex.split(command)
         if args[0] == devchecks.PYTHON:
             args[0] = 'python3'
-            yield name, 'python', args
+            yield tr(name, name.replace('Testes Python · ', 'Python tests · ', 1)), 'python', args
         elif args == ['node', '--test']:
-            yield name, 'node', args
+            yield tr(name, 'Node.js tests'), 'node', args
         else:
-            raise ValueError('Comando de testes desconhecido.')
+            raise ValueError(tr('Comando de testes desconhecido.', 'Unknown test command.'))
 
 
 def _paths(root, changed, tests):
@@ -497,7 +516,7 @@ def _paths(root, changed, tests):
 def run(root, orchard, changed, cancel, status):
     """Recebe a cópia temporária do Programador, depois da aprovação inicial."""
     checks = []
-    name = 'Preparação das verificações'
+    name = tr('Preparação das verificações', 'Preparing checks')
     try:
         _identity(str(root))
         tests = list(_project_tests(root))
@@ -505,43 +524,43 @@ def run(root, orchard, changed, cancel, status):
         pending = []
         verified = []
         if not paths and not tests:
-            raise ValueError('Não há alterações, ficheiros para validar ou testes de unittest ou Node.js.')
+            raise ValueError(tr('Não há alterações, ficheiros para validar ou testes de unittest ou Node.js.', 'There are no changes, files to check, unittest or Node.js tests.'))
         if paths:
-            status('A verificar os ficheiros da cópia…')
+            status(tr('A verificar os ficheiros da cópia…', 'Checking files in the copy…'))
         for path in paths:
-            name = 'Verificação · ' + path
+            name = tr('Verificação · ', 'Check · ') + path
             if cancel.is_set():
-                raise ValueError('Verificação interrompida.')
+                raise ValueError(tr('Verificação interrompida.', 'Check interrupted.'))
             kind, argv = _syntax(root, path)
             if argv:
                 pending.append(('Sintaxe · ' + path, kind, argv))
             else:
-                verified.append(path + (' — apenas texto UTF-8' if kind == 'texto' else ' — sintaxe verificada'))
+                verified.append(path + (tr(' — apenas texto UTF-8', ' — UTF-8 text only') if kind == 'texto' else tr(' — sintaxe verificada', ' — syntax checked')))
         if verified:
-            output = f'{len(verified)} ficheiro(s) verificado(s).\n' + '\n'.join(verified)
-            checks.append(dict(name='Leitura e sintaxe', ok=True, output=output[:devchecks.MAX_OUTPUT]))
+            output = tr(f'{len(verified)} ficheiro(s) verificado(s).\n',f'{len(verified)} file(s) checked.\n') + '\n'.join(verified)
+            checks.append(dict(name=tr('Leitura e sintaxe', 'Reading and syntax'), ok=True, output=output[:devchecks.MAX_OUTPUT]))
         deadline = time.monotonic() + 240
         for name, kind, argv in pending + tests:
             if cancel.is_set():
-                raise ValueError('Verificação interrompida.')
+                raise ValueError(tr('Verificação interrompida.', 'Check interrupted.'))
             status(name + '…')
             limit = min(int(deadline - time.monotonic()), shelltool.TIME_LIMIT)
             if limit < 1:
-                raise ValueError('As verificações ultrapassaram o limite de tempo.')
+                raise ValueError(tr('As verificações ultrapassaram o limite de tempo.', 'The checks took too long.'))
             result = _execute(_runner(kind), root, argv, cancel, timeout=limit)
             ok, output = devchecks._report(result, root, limit)
-            if ok and (name.startswith('Testes') and re.search(r'^Ran 0 tests? in ', output, re.M)):
-                ok, output = False, 'O unittest não encontrou casos de teste executáveis.\n' + output
+            if ok and 'unittest' in argv and re.search(r'^Ran 0 tests? in ', output, re.M):
+                ok, output = False, tr('O unittest não encontrou casos de teste executáveis.\n', 'unittest found no runnable tests.\n') + output
             checks.append(dict(name=name, ok=ok, output=output))
             if not ok:
                 return checks
         if checks and not tests:
             checks[-1]['output'] = checks[-1]['output'][:devchecks.MAX_OUTPUT - 100] + (
-                '\nNão foram encontrados testes de unittest ou Node.js.')
+                tr('\nNão foram encontrados testes de unittest ou Node.js.', '\nNo unittest or Node.js tests were found.'))
     except Exception as exc:
-        output = str(exc).replace(str(root) + os.sep, '')[:500] or 'A verificação falhou.'
+        output = str(exc).replace(str(root) + os.sep, '')[:500] or tr('A verificação falhou.', 'Check failed.')
         if files.CREDENTIAL.search(output):
-            output = 'A saída foi omitida porque pode conter credenciais.'
+            output = tr('A saída foi omitida porque pode conter credenciais.', 'Output omitted because it may contain credentials.')
         checks.append(dict(name=name, ok=False, output=output))
     return checks
 

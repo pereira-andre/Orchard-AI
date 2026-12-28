@@ -12,6 +12,8 @@ import sys
 import threading
 import time
 
+from orchard_language import tr, english
+
 ACTIONS=frozenset(('guardianState','guardianStart','guardianCheck','guardianReset','guardianStop','guardianRead'))
 INTERVAL=300
 MAX_ENTRIES=8192
@@ -202,7 +204,18 @@ def _probe(cancel, output):
 
 def _few(items):
     values=sorted(str(x) for x in items)
-    return ', '.join(values[:6])+(' e mais '+str(len(values)-6) if len(values)>6 else '')
+    return ', '.join(values[:6])+(tr(' e mais '+str(len(values)-6), ' and '+str(len(values)-6)+' more') if len(values)>6 else '')
+
+
+def _startup_label(entry):
+    # Os grupos fazem parte da referência. Só traduzir a etiqueta depois da comparação.
+    if not english():
+        return entry
+    group, separator, name = entry.partition(' · ')
+    groups = {'Iniciar':'Startup', 'Iniciar geral':'All users startup', 'Utilizador':'User',
+              'Agentes':'Agents', 'Serviços':'Services', 'Sessão':'Session',
+              'Sistema':'System', 'Conta':'Account'}
+    return groups.get(group, group)+separator+name if separator else entry
 
 
 def _changes(reference, latest):
@@ -210,23 +223,31 @@ def _changes(reference, latest):
     if reference.processes is not None and latest.processes is not None:
         added=latest.processes-reference.processes
         if added:
-            changes.append(dict(title='Programas novos em execução',items=_few(added),
-                why='Podem ser aplicações ou serviços que entretanto abriste. Se não os reconheceres, confirma a origem no gestor de processos do sistema.'))
+            changes.append(dict(title=tr('Programas novos em execução', 'New running programs'),items=_few(added),
+                why=tr('Podem ser aplicações ou serviços que entretanto abriste. Se não os reconheceres, confirma a origem no gestor de processos do sistema.',
+                       'These may be apps or services you opened recently. If you do not recognize '
+                       'one, check its origin in the system process manager.')))
     if reference.network is not None and latest.network is not None:
         total,ports=latest.network
         old,previous=reference.network
         if ports-previous:
-            changes.append(dict(title='Novas portas TCP em escuta',items=_few(ports-previous),
-                why='Uma aplicação passou a aceitar ligações. A escuta pode ser apenas local. Confere se ativaste partilha ou um serviço.'))
+            changes.append(dict(title=tr('Novas portas TCP em escuta', 'New listening TCP ports'),items=_few(ports-previous),
+                why=tr('Uma aplicação passou a aceitar ligações. A escuta pode ser apenas local. Confere se ativaste partilha ou um serviço.',
+                       'An application started accepting connections. It may be listening locally '
+                       'only. Check whether you enabled sharing or a service.')))
         if total>=max(25,old*2) and total-old>=15:
-            changes.append(dict(title='Subida de ligações TCP',items=f'{old} → {total}',
-                why='Vários separadores ou sincronizações podem explicar a subida. Verifica a atividade de rede das aplicações.'))
+            changes.append(dict(title=tr('Subida de ligações TCP', 'Increase in TCP connections'),items=f'{old} → {total}',
+                why=tr('Vários separadores ou sincronizações podem explicar a subida. Verifica a atividade de rede das aplicações.',
+                       'Open browser tabs or sync activity may explain the increase. Check network '
+                       'activity in your applications.')))
     if reference.startup is not None and latest.startup is not None:
         a,b=reference.startup,latest.startup
         changed={name for name in a.keys()|b.keys() if a.get(name)!=b.get(name)}
         if changed:
-            changes.append(dict(title='Alterações no arranque',items=_few(changed),
-                why='Uma instalação ou atualização pode ter mudado estes itens. Consulta as definições de arranque do sistema antes de decidir o que fazer.'))
+            changes.append(dict(title=tr('Alterações no arranque', 'Startup changes'),items=_few(_startup_label(entry) for entry in changed),
+                why=tr('Uma instalação ou atualização pode ter mudado estes itens. Consulta as definições de arranque do sistema antes de decidir o que fazer.',
+                       'An installation or update may have changed these entries. Check the system '
+                       'startup settings before taking action.')))
     return changes
 
 
@@ -274,7 +295,8 @@ class Guard:
         if changes:
             self.notices.appendleft(dict(at=latest.at,changes=changes))
             self.unread=min(len(self.notices),self.unread+1)
-            app.notice_extension('guardianNotice',message='O Guardian detetou alterações. Abre Ferramentas para as rever.')
+            app.notice_extension('guardianNotice',message=tr('O Guardian detetou alterações. Abre Ferramentas para as rever.',
+                                     'Guardian detected changes. Open Tools to review them.'))
 
 
 def tick(app):
@@ -304,20 +326,21 @@ def close(app):
 def action(app,d):
     op=d['action']
     if app.db is None or op not in ACTIONS:
-        raise ValueError('Desbloqueia o Orchard para consultar o Guardian.')
+        raise ValueError(tr('Desbloqueia o Orchard para consultar o Guardian.', 'Unlock Orchard to view Guardian.'))
     guard=getattr(app,'_guardian',None)
     if op=='guardianStop':
         close(app)
         return dict(enabled=False)
     if not app.window_visible:
-        raise ValueError('Abre a janela para gerir o Guardian.')
+        raise ValueError(tr('Abre a janela para gerir o Guardian.', 'Open the window to manage Guardian.'))
     if op in ('guardianStart','guardianReset'):
         if d.get('confirmed') is not True:
-            raise ValueError('Confirma primeiro a observação local desta sessão.')
+            raise ValueError(tr('Confirma primeiro a observação local desta sessão.',
+                                'Confirm local monitoring for this session first.'))
         if (op=='guardianStart')!=(guard is None):
-            raise ValueError('Confere o estado atual do Guardian.')
+            raise ValueError(tr('Confere o estado atual do Guardian.', 'Check the current Guardian status.'))
         if guard and guard.pending is not None:
-            raise ValueError('Aguarda a leitura em curso.')
+            raise ValueError(tr('Aguarda a leitura em curso.', 'Wait for the current scan to finish.'))
         new=Guard()
         new.request()
         close(app)
@@ -330,6 +353,7 @@ def action(app,d):
         guard.unread=0
     if op=='guardianCheck' and guard.pending is None:
         if guard.due>time.monotonic()+INTERVAL-5:
-            raise ValueError('A última leitura foi há menos de cinco segundos.')
+            raise ValueError(tr('A última leitura foi há menos de cinco segundos.',
+                                'The last scan was less than five seconds ago.'))
         guard.request()
     return guard.snapshot()

@@ -10,6 +10,7 @@ import unicodedata
 import uuid
 from datetime import datetime, timedelta
 
+from orchard_language import tr
 import files
 import monitor
 import routine_details as details
@@ -51,8 +52,9 @@ HISTORY = 20
 REVIEW_SECONDS = 180
 TIMEOUT = 35
 MINUTE = 60_000
-_EXPIRED = 'A autorização expirou ou os dados mudaram. Revê a tarefa novamente.'
-_FOLDER = 'A pasta mudou. Edita a tarefa e volta a autorizar a leitura.'
+_EXPIRED = ('A autorização expirou ou os dados mudaram. Revê a tarefa novamente.',
+           'Permission expired or the data changed. Review the task again.')
+_FOLDER = ('A pasta mudou. Edita a tarefa e volta a autorizar a leitura.', 'The folder changed. Edit the task to allow reading again.')
 
 
 def _check(ok, message):
@@ -61,14 +63,14 @@ def _check(ok, message):
 
 
 def _text(value, limit, required=False, lines=False):
-    _check(isinstance(value, str), 'O texto é inválido.')
+    _check(isinstance(value, str), tr('O texto é inválido.', 'Invalid text.'))
     value = value.strip()
-    _check(not required or value, 'Preenche os campos necessários.')
-    _check(len(value) <= limit, f'Usa no máximo {limit} caracteres.')
+    _check(not required or value, tr('Preenche os campos necessários.', 'Fill in the required fields.'))
+    _check(len(value) <= limit, tr(f'Usa no máximo {limit} caracteres.', f'Use up to {limit:,} characters.'))
     plain = value.replace('\n', ' ') if lines else value
     _check(plain.isprintable() and not files.HIDDEN.search(plain)
            and not files.CREDENTIAL.search(value),
-           'Retira credenciais e caracteres ocultos.')
+           tr('Retira credenciais e caracteres ocultos.', 'Remove credentials and hidden characters.'))
     return value
 
 
@@ -81,7 +83,7 @@ def _encoded(config):
     # histórico nessa versão, uma regra avançada é apenas um aviso local.
     if config['kind'] == 'digest' or any(config.get(k) for k in ('keepDiff','priceBelow','followMinutes')):
         config = dict(config, _advanced=config, kind='reminder', path='', url='', term='',
-                      note='Abre o Orchard 2.6 ou posterior para executar esta automatização.')
+                      note=tr('Abre o Orchard 2.6 ou posterior para executar esta automatização.', 'Open Orchard 2.6 or later to run this automation.'))
     return json.dumps(config, ensure_ascii=False)
 
 
@@ -93,10 +95,10 @@ def _config(row):
 def _when(config):
     schedule = config['schedule']
     if schedule == 'interval':
-        return f"Agora e depois de {config['minutes']} em {config['minutes']} minutos."
+        return tr(f"Agora e depois de {config['minutes']} em {config['minutes']} minutos.", f"Run now, then every {config['minutes']} minutes.")
     first = datetime.fromtimestamp(config['at'] / 1000)
-    label = dict(once='Uma vez', daily='Diariamente', weekly='Semanalmente')[schedule]
-    return f"{label} · {first:%d/%m/%Y às %H:%M} (hora local)."
+    label = dict(once=tr('Uma vez', 'Once'), daily=tr('Diariamente', 'Daily'), weekly=tr('Semanalmente', 'Weekly'))[schedule]
+    return tr(f"{label} · {first:%d/%m/%Y às %H:%M} (hora local).", f"{label} · {first:%Y-%m-%d at %H:%M} (local time).")
 
 
 def _following(config, now):
@@ -106,7 +108,7 @@ def _following(config, now):
         return 0
     if schedule == 'interval':
         return now + config['minutes'] * MINUTE
-    _check(schedule in ('daily', 'weekly'), 'Periodicidade inválida.')
+    _check(schedule in ('daily', 'weekly'), tr('Periodicidade inválida.', 'Invalid frequency.'))
     first = datetime.fromisoformat(config['_local'])
     today = datetime.fromtimestamp(now / 1000).date()
     delta = 7 if schedule == 'weekly' else 1
@@ -120,7 +122,7 @@ def _following(config, now):
 def _text_path(path):
     parts = files._parts(path)
     _check(files._kind(parts[-1]) in files.TEXT | files.readers.READ_TEXT,
-           'Escolhe um ficheiro de texto ou código.')
+           tr('Escolhe um ficheiro de texto ou código.', 'Choose a text or code file.'))
     return parts
 
 
@@ -131,7 +133,7 @@ def _file_scope(folder, path):
         info = os.stat(parts[-1], dir_fd=fd, follow_symlinks=False)
         _check(stat.S_ISREG(info.st_mode) and not files._hidden(info) and info.st_nlink == 1
                and info.st_dev == os.fstat(fd).st_dev and info.st_size <= files.MAX_INPUT,
-               'Escolhe um ficheiro regular, sem atalhos, até 20 MiB.')
+               tr('Escolhe um ficheiro regular, sem atalhos, até 20 MiB.', 'Choose a regular file up to 20 MiB, without shortcuts.'))
     return dict(folder=folder, chain=chain)
 
 
@@ -143,17 +145,17 @@ def _marker(config, cancel, fetch):
         parts = _text_path(config['path'])
         scope = config['_scope']
         with files._directory(scope['folder'], parts[:-1]) as (fd, chain):
-            _check(chain == scope['chain'], _FOLDER)
+            _check(chain == scope['chain'], tr(*_FOLDER))
             if cancel.is_set():
                 return None
             raw, _ = files._file(fd, parts[-1], files.MAX_INPUT)
-        _check(raw is not None, 'Ficheiro indisponível.')
+        _check(raw is not None, tr('Ficheiro indisponível.', 'File unavailable.'))
         text = files._extract(raw, files._kind(parts[-1]))
         value = hashlib.sha256(raw).hexdigest()
     else:
-        _check(config['kind'] == 'site', 'Tarefa inválida.')
+        _check(config['kind'] == 'site', tr('Tarefa inválida.', 'Invalid task.'))
         text = unicodedata.normalize('NFC', ' '.join(fetch(config['url'], cancel).split()))
-        _check(text, 'A página não tem texto visível.')
+        _check(text, tr('A página não tem texto visível.', 'The page has no visible text.'))
         if config.get('priceBelow'):
             price = details.price(text,config['term'])
             if price is None:
@@ -181,34 +183,36 @@ def _outcome(config, old, marker):
         return 'alert', config['note'] or config['name']
     if not marker:
         if config['kind'] == 'file':
-            return 'error', 'Não foi possível ler o ficheiro de texto. Confere a pasta e o caminho.'
+            return 'error', tr('Não foi possível ler o ficheiro de texto. Confere a pasta e o caminho.', 'Could not read the text file. Check the folder and path.')
         if config.get('priceBelow'):
-            return 'error', 'Não consegui confirmar um preço único em euros. Verifica a página e a expressão.'
-        return 'error', 'Não foi possível ler a página em segurança. Confere a ligação e o endereço.'
+            return 'error', tr('Não consegui confirmar um preço único em euros. Verifica a página e a expressão.',
+                            'Could not identify a single price in euros. Check the page and phrase.')
+        return 'error', tr('Não foi possível ler a página em segurança. Confere a ligação e o endereço.',
+                        'Could not safely read the page. Check the connection and URL.')
     if config.get('priceBelow'):
         amount = int(marker)
         threshold = config['priceBelow']
         price = details.euros(amount)
         if amount < threshold:
             if not old or int(old) >= threshold:
-                return 'alert', f'{price} · abaixo de {details.euros(threshold)}.'
-            return 'ok', f'{price} · continua abaixo do limite.'
-        return 'ok', f'{price} · o preço ainda não está abaixo do limite.'
+                return 'alert', tr(f'{price} · abaixo de {details.euros(threshold)}.', f'{price} · below {details.euros(threshold)}.')
+            return 'ok', tr(f'{price} · continua abaixo do limite.', f'{price} · still below the limit.')
+        return 'ok', tr(f'{price} · o preço ainda não está abaixo do limite.', f'{price} · price is not yet below the limit.')
     if config['term']:
         present = marker == 'yes'
         if marker == old:
-            return 'ok', 'O termo continua presente.' if present else 'O termo continua ausente.'
+            return 'ok', tr('O termo continua presente.', 'The phrase is still present.') if present else tr('O termo continua ausente.', 'The phrase is still absent.')
         if present:
-            return 'alert', 'O termo foi encontrado.'
+            return 'alert', tr('O termo foi encontrado.', 'The phrase was found.')
         if old:
-            return 'changed', 'O termo deixou de aparecer.'
-        return 'ok', 'O termo está ausente.'
+            return 'changed', tr('O termo deixou de aparecer.', 'The phrase disappeared.')
+        return 'ok', tr('O termo está ausente.', 'The phrase is absent.')
     if not old:
-        return 'ok', 'Referência inicial guardada.'
+        return 'ok', tr('Referência inicial guardada.', 'Initial baseline saved.')
     if old == marker:
-        return 'ok', 'Sem alterações.'
-    return 'changed', ('O ficheiro mudou.' if config['kind'] == 'file'
-                       else 'O texto visível da página mudou.')
+        return 'ok', tr('Sem alterações.', 'No changes.')
+    return 'changed', (tr('O ficheiro mudou.', 'The file changed.') if config['kind'] == 'file'
+                       else tr('O texto visível da página mudou.', 'The visible text on the page changed.'))
 
 
 class Scheduler:
@@ -249,86 +253,93 @@ class Scheduler:
                     and not self.job['cancel'].is_set())
 
     def _get(self, rid):
-        _check(isinstance(rid, str), 'Escolhe uma tarefa.')
+        _check(isinstance(rid, str), tr('Escolhe uma tarefa.', 'Choose a task.'))
         row = self.db.execute('SELECT * FROM routines WHERE rid=?', (rid,)).fetchone()
-        _check(row, 'Esta tarefa já não existe.')
+        _check(row, tr('Esta tarefa já não existe.', 'This task no longer exists.'))
         return row
 
     def _folder(self, pid):
         row = self.db.execute('SELECT folder FROM projects WHERE id=?', (pid,)).fetchone()
-        _check(row, 'O projeto já não existe.')
+        _check(row, tr('O projeto já não existe.', 'The project no longer exists.'))
         return row[0]
 
     def _capacity(self):
         count = self.db.execute('SELECT count(*) FROM routines').fetchone()[0]
-        _check(count < MAX_ROUTINES, 'Mantém até 32 tarefas. Apaga uma antes de criar outra.')
+        _check(count < MAX_ROUTINES, tr('Mantém até 32 tarefas. Apaga uma antes de criar outra.', 'You can have up to 32 tasks. Delete one before creating another.'))
 
     def _preview(self, item):
         self.reset_preview()
-        _check(isinstance(item, dict), 'Indica uma tarefa.')
+        _check(isinstance(item, dict), tr('Indica uma tarefa.', 'Specify a task.'))
         rid = item.get('rid')
         row = self._get(rid) if rid else None
         if not row:
             self._capacity()
         pid = _text(item.get('pid', row['pid'] if row else ''), 64, True)
-        _check(not row or row['pid'] == pid, 'Mantém o projeto da tarefa.')
+        _check(not row or row['pid'] == pid, tr('Mantém o projeto da tarefa.', 'Keep the task in its original project.'))
         folder = self._folder(pid)
         kind, schedule = item.get('kind'), item.get('schedule')
-        _check(kind in ('site', 'file', 'reminder', 'digest'), 'Tipo de tarefa inválido.')
-        _check(schedule in ('interval', 'daily', 'weekly', 'once'), 'Periodicidade inválida.')
+        _check(kind in ('site', 'file', 'reminder', 'digest'), tr('Tipo de tarefa inválido.', 'Invalid task type.'))
+        _check(schedule in ('interval', 'daily', 'weekly', 'once'), tr('Periodicidade inválida.', 'Invalid frequency.'))
         enabled = kind in ('site','file')
         keep = item.get('keepDiff',False)
         target = item.get('priceBelow',0)
         follow = item.get('followMinutes',0)
-        _check(type(keep) is bool and (not keep or enabled), 'Escolhe uma página ou ficheiro para guardar diferenças.')
+        _check(type(keep) is bool and (not keep or enabled), tr('Escolhe uma página ou ficheiro para guardar diferenças.', 'Choose a page or file to save changes.'))
         _check(type(target) is int and (not target or kind=='site' and 1 <= target <= details.MAX_PRICE),
-               'Indica um preço válido em euros para o site.')
+               tr('Indica um preço válido em euros para o site.', 'Enter a valid website price in euros.'))
         _check(type(follow) is int and (not follow or enabled and schedule!='once' and 15 <= follow <= 10080),
-               'O lembrete adicional requer uma verificação recorrente e um prazo entre 15 e 10 080 minutos.')
-        _check(kind!='digest' or schedule in ('daily','weekly'), 'Escolhe um resumo diário ou semanal.')
+               tr('O lembrete adicional requer uma verificação recorrente e um prazo entre 15 e 10 080 minutos.',
+               'An additional reminder requires a recurring check and a delay between 15 and 10,080 minutes.'))
+        _check(kind!='digest' or schedule in ('daily','weekly'), tr('Escolhe um resumo diário ou semanal.', 'Choose a daily or weekly summary.'))
         config = dict(kind=kind, schedule=schedule, name=_text(item.get('name'), 64, True),
                       url='', path='', note='', term='', minutes=0, at=0,
                       keepDiff=keep,priceBelow=target,followMinutes=follow)
         if schedule == 'interval':
             minutes = item.get('minutes')
             _check(type(minutes) is int and 15 <= minutes <= 10080,
-                   'Escolhe um intervalo entre 15 e 10 080 minutos.')
+                   tr('Escolhe um intervalo entre 15 e 10 080 minutos.', 'Choose an interval between 15 and 10,080 minutes.'))
             config['minutes'] = minutes
         else:
             at = item.get('at')
             _check(type(at) is int and self.now() < at < 253370764800000,
-                   'Escolhe uma data e hora futuras.')
+                   tr('Escolhe uma data e hora futuras.', 'Choose a date and time in the future.'))
             config['at'] = at
             config['_local'] = datetime.fromtimestamp(at / 1000).isoformat()
         if kind == 'site':
             config['url'] = monitor.validate_url(_text(item.get('url'), 2048, True))
             config['term'] = _text(item.get('term', ''), 100)
-            permission = ('Consultar apenas este endereço HTTPS, sem redirecionamentos nem sessão. '
+            permission = (tr('Consultar apenas este endereço HTTPS, sem redirecionamentos nem sessão. '
                           'O site recebe o pedido e o teu IP. O Orchard compara o texto localmente '
-                          'e ignora instruções da página.\n' + config['url'])
+                          'e ignora instruções da página.\n',
+                          'Check only this HTTPS URL, without redirects or a signed-in session. The site receives your request and IP address. Orchard compares text locally and ignores instructions on the page.\n') + config['url'])
             if target:
-                permission += ('\nGuardar no histórico o preço observado em euros. Avisar na primeira leitura abaixo de '
-                               + details.euros(target) + ' e sempre que o preço volte a descer abaixo desse limite.')
+                permission += (tr('\nGuardar no histórico o preço observado em euros. Avisar na primeira leitura abaixo de ',
+                               '\nSave the observed price in euros in the history. Alert on the first reading below ')
+                               + details.euros(target) + tr(' e sempre que o preço volte a descer abaixo desse limite.', ' and whenever the price drops below that limit again.'))
                 if config['term']:
-                    permission += ' Procurar o preço até 80 caracteres após a expressão «' + config['term'] + '».'
+                    permission += tr(' Procurar o preço até 80 caracteres após a expressão «', ' Look for the price within 80 characters after “') + config['term'] + tr('».', '”.')
         elif kind == 'file':
             config['path'] = '/'.join(files._parts(_text(item.get('path'), 512, True)))
             config['_scope'] = _file_scope(folder, config['path'])
-            privacy = 'sem enviar o conteúdo para fora do computador.' if keep else 'sem guardar nem enviar o conteúdo.'
-            permission = ('Ler apenas este caminho para detetar alterações, ' + privacy
+            privacy = tr('sem enviar o conteúdo para fora do computador.', 'without sending content off this computer.') if keep else tr('sem guardar nem enviar o conteúdo.', 'without saving or sending its contents.')
+            permission = (tr('Ler apenas este caminho para detetar alterações, ', 'Read only this path to detect changes, ') + privacy
                           + '\n' + os.path.join(folder, config['path']))
         elif kind == 'digest':
-            permission = ('Contar as verificações, os avisos, as falhas e os lembretes das automatizações deste projeto '
-                          'desde a ativação ou o último resumo. Sem consultar páginas ou ficheiros.')
+            permission = (tr('Contar as verificações, os avisos, as falhas e os lembretes das automatizações deste projeto '
+                          'desde a ativação ou o último resumo. Sem consultar páginas ou ficheiros.',
+                          'Count checks, alerts, failures and reminders from automations in this project since activation or the previous summary. No pages or files will be accessed.'))
         else:
             config['note'] = _text(item.get('note', ''), 320, lines=True)
-            permission = 'Mostrar o lembrete neste computador. Sem acesso a ficheiros nem à Internet.'
+            permission = tr('Mostrar o lembrete neste computador. Sem acesso a ficheiros nem à Internet.',
+                         'Show the reminder on this computer. No file or Internet access.')
         if keep:
-            permission += ('\nGuardar localmente até 4096 caracteres da referência e até 320 de cada versão '
-                           'por alteração nas últimas 20 entradas. Os excertos podem incluir dados pessoais.')
+            permission += (tr('\nGuardar localmente até 4096 caracteres da referência e até 320 de cada versão '
+                           'por alteração nas últimas 20 entradas. Os excertos podem incluir dados pessoais.',
+                           '\nSave up to 4,096 baseline characters and up to 320 characters of each version per change in the last 20 entries on this computer. Excerpts may contain personal data.'))
         if follow:
-            permission += (f'\nApós um aviso de alteração ou condição atingida, lembrar novamente daqui a {follow} minutos. '
-                           'Apenas um lembrete pendente. Colocar em pausa cancela-o.')
+            permission += (tr(f'\nApós um aviso de alteração ou condição atingida, lembrar novamente daqui a {follow} minutos. '
+                           'Apenas um lembrete pendente. Colocar em pausa cancela-o.',
+                           f'\nAfter an alert about a change or a condition being met, remind me again in {follow} minutes. Only one reminder can be pending. Pausing cancels it.'))
         token = secrets.token_hex(24)
         self.pending = dict(config=config, token=token, rid=rid, pid=pid,
                             expires=self.monotonic()+REVIEW_SECONDS,
@@ -340,20 +351,20 @@ class Scheduler:
     def _approve(self, d):
         pending, self.pending = self.pending, None
         _check(pending and pending['token'] == d.get('token')
-               and self.monotonic() < pending['expires'], _EXPIRED)
-        _check(not (set(d) - {'action', 'id', 'token'}), _EXPIRED)
+               and self.monotonic() < pending['expires'], tr(*_EXPIRED))
+        _check(not (set(d) - {'action', 'id', 'token'}), tr(*_EXPIRED))
         rid, pid, config = pending['rid'], pending['pid'], pending['config']
         folder = self._folder(pid)
         if config['kind'] == 'file':
-            _check(config['_scope'] == _file_scope(folder, config['path']), _FOLDER)
+            _check(config['_scope'] == _file_scope(folder, config['path']), tr(*_FOLDER))
         now = self.now()
         if config['at']:
             _check(config['at'] > now and
                    datetime.fromtimestamp(config['at'] / 1000).isoformat() == config['_local'],
-                   'Confirma novamente a data e a hora.')
+                   tr('Confirma novamente a data e a hora.', 'Confirm the date and time again.'))
         if rid:
             current = self._get(rid)
-            _check(current['revision'] == pending['revision'], _EXPIRED)
+            _check(current['revision'] == pending['revision'], tr(*_EXPIRED))
             self._cancel(rid)
             self.db.execute('DELETE FROM routines WHERE rid=?', (rid,))
         else:
@@ -384,7 +395,7 @@ class Scheduler:
         return dict(public, rid=rid, pid=row['pid'], enabled=bool(row['enabled'] or running),
                     running=running, next=row['due'], last=row['last'], history=history, followAt=follow[0] if follow else 0,
                     status='new' if running else row['status'],
-                    message='A verificar…' if running else row['message'],
+                    message=tr('A verificar…', 'Checking…') if running else row['message'],
                     unread=sum(h['unread'] for h in history))
 
     def summary(self):
@@ -405,7 +416,9 @@ class Scheduler:
             payload['alert'] = alert
         self.host.routine_event(payload)
 
-    def _pause(self, row, message='Tarefa em pausa.'):
+    def _pause(self, row, message=None):
+        if message is None:
+            message = tr('Tarefa em pausa.', 'Task paused.')
         rid = row['rid']
         if not row['enabled'] and not self._running(rid):
             return
@@ -422,15 +435,15 @@ class Scheduler:
                 self._cancel()
         for row in self.db.execute('SELECT * FROM routines WHERE pid=?', (pid,)).fetchall():
             if _config(row)['kind'] == 'file':
-                self._pause(row, _FOLDER)
+                self._pause(row, tr(*_FOLDER))
 
     def _resume(self, row):
-        _check(row['status'] == 'paused' and not self._running(row['rid']), 'Esta tarefa não está em pausa.')
+        _check(row['status'] == 'paused' and not self._running(row['rid']), tr('Esta tarefa não está em pausa.', 'This task is not paused.'))
         config = _config(row)
         if config['kind'] == 'file':
             folder = self._folder(row['pid'])
             _check(config['_scope']['folder'] == folder and
-                   config['_scope'] == _file_scope(folder, config['path']), _FOLDER)
+                   config['_scope'] == _file_scope(folder, config['path']), tr(*_FOLDER))
         now = self.now()
         due = row['due']
         self._clear_pending(row['rid'])
@@ -440,7 +453,7 @@ class Scheduler:
                            WHERE rid=?""", (_stamp(), max(now, due), row['rid']))
 
     def action(self, d):
-        _check(not self.closed, 'As tarefas estão indisponíveis.')
+        _check(not self.closed, tr('As tarefas estão indisponíveis.', 'Tasks are unavailable.'))
         op = d['action']
         if op == 'routineList':
             return self._list()
@@ -452,9 +465,9 @@ class Scheduler:
             return self._list()
         if op == 'routineRun':
             row = self._get(d.get('rid'))
-            _check(row['enabled'] or row['due'] == 0, 'Retoma primeiro a tarefa.')
+            _check(row['enabled'] or row['due'] == 0, tr('Retoma primeiro a tarefa.', 'Resume the task first.'))
             _check(not self.job or _config(row)['kind'] in ('reminder','digest'),
-                   'Espera que a verificação em curso termine.')
+                   tr('Espera que a verificação em curso termine.', 'Wait for the current check to finish.'))
             self._start(row, self.now())
             return self._list()
         with self.db:
@@ -479,7 +492,7 @@ class Scheduler:
                 elif op == 'routineResume':
                     self._resume(row)
                 else:
-                    raise ValueError('Pedido de tarefa desconhecido.')
+                    raise ValueError(tr('Pedido de tarefa desconhecido.', 'Unknown task request.'))
         self._notify()
         return self._list()
 
@@ -506,9 +519,9 @@ class Scheduler:
         config = _config(row)
         rid = row['rid']
         if config['kind'] == 'file' and self._folder(row['pid']) != config['_scope']['folder']:
-            _check(row['enabled'], _FOLDER)
+            _check(row['enabled'], tr(*_FOLDER))
             with self.db:
-                self._pause(row, _FOLDER)
+                self._pause(row, tr(*_FOLDER))
             self._notify()
             return
         revision = _stamp()
@@ -516,9 +529,10 @@ class Scheduler:
         # Reservar a execução antes de tocar na rede. Uma reabertura não repete o mesmo pedido.
         with self.db:
             claimed = self.db.execute("""UPDATE routines SET last=?,due=?,enabled=?,revision=?,
-                                         status='error',message='Verificação interrompida.'
+                                         status='error',message=?
                                          WHERE rid=? AND revision=?""",
-                                      (now, due, int(bool(due)), revision, rid, row['revision']))
+                                      (now, due, int(bool(due)), revision, tr('Verificação interrompida.', 'Check interrupted.'),
+                                       rid, row['revision']))
             if not claimed.rowcount:
                 return
             local = config['kind'] in ('reminder','digest')
@@ -579,8 +593,10 @@ class Scheduler:
             FROM routine_counts WHERE digest=?''',(rid,)).fetchone()
         self.db.execute('DELETE FROM routine_counts WHERE digest=?',(rid,))
         if not any(totals):
-            return 'Sem atividade das outras automatizações deste projeto desde o último resumo ou a ativação.'
-        labels = (('verificação','verificações'),('aviso','avisos'),('falha','falhas'),('lembrete','lembretes'))
+            return tr('Sem atividade das outras automatizações deste projeto desde o último resumo ou a ativação.',
+                   'No activity from other automations in this project since the previous summary or activation.')
+        labels = tr((('verificação','verificações'),('aviso','avisos'),('falha','falhas'),('lembrete','lembretes')),
+                    (('check','checks'),('alert','alerts'),('failure','failures'),('reminder','reminders')))
         return ' · '.join(f'{n} {pair[n!=1]}' for n,pair in zip(totals,labels))
 
     def _history(self, rid, status, message, unread, *, price=None, diff=None):
@@ -600,7 +616,7 @@ class Scheduler:
             return False
         config = _config(row)
         rid = row['rid']
-        message = 'Lembrete · Revê o aviso desta automatização.'
+        message = tr('Lembrete · Revê o aviso desta automatização.', 'Reminder · Review the alert for this automation.')
         with self.db:
             self.db.execute('DELETE FROM routine_follow WHERE rid=?',(rid,))
             self._history(rid,'alert',message,True)
@@ -623,7 +639,7 @@ class Scheduler:
             if caution:
                 message += ' ' + caution
             elif status=='changed' and not diff:
-                message += ' Sem diferença visível nos excertos disponíveis.'
+                message += tr(' Sem diferença visível nos excertos disponíveis.', ' No visible difference in the available excerpts.')
         if config.get('priceBelow') and value:
             price = int(value)
         if config.get('followMinutes') and status in ('alert','changed'):
@@ -636,7 +652,7 @@ class Scheduler:
         result = 'done' if not enabled and status != 'error' else status
         if enabled and failures >= 3:
             enabled, result = 0, 'paused'
-            message += ' Tarefa em pausa após três falhas.'
+            message += tr(' Tarefa em pausa após três falhas.', ' Task paused after three failures.')
             self._clear_pending(rid)
         elif failures and config['schedule'] == 'interval':
             due = self.now() + config['minutes'] * MINUTE * (2 ** failures)

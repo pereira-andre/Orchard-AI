@@ -35,6 +35,8 @@ if scenario:
     s=s.replace('//SCENARIO',Path('tests/'+scenario+'.js').read_text().replace('ROOT_FOLDER',str(Path(base).resolve()/'project')))
 Path(base,'test.js').write_text(s)
 PY
+export ORCHARD_LANGUAGE=pt
+case "${1:-}" in en_*) export ORCHARD_LANGUAGE=en ;; esac
 export ORCHARD_TEST_JS="$tmp/test.js"
 export ORCHARD_TEST_SHOT="$tmp/shot.png"
 export ORCHARD_TEST_DATA="$tmp/support"

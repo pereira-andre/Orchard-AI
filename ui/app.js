@@ -49,10 +49,10 @@ dark.onchange=()=>state&&applyTheme()
 function displayPreparation(){
   if(!state)return
   const msg=state.preparation
-  const text=msg?.state==='loading'?'A preparar '+modelLabel(msg.model)+'…':
-    msg?.state==='error'?msg.text:state.loaded?modelLabel(state.loaded)+' · Em memória':
-      state.platform==='desktop'&&!state.prefs.preloadModel?'Sem preparação, o Ollama pode reutilizar o modelo durante até 90 segundos.':
-      'O modelo será carregado quando for necessário.'
+  const text=msg?.state==='loading'?uiText("A preparar ","Preparing ")+modelLabel(msg.model)+'…':
+    msg?.state==='error'?msg.text:state.loaded?modelLabel(state.loaded)+uiText(" · Em memória"," · Loaded"):
+      state.platform==='desktop'&&!state.prefs.preloadModel?uiText("Sem preparação, o Ollama pode reutilizar o modelo durante até 90 segundos.","Without preloading, Ollama can reuse the model for up to 90 seconds."):
+      uiText("O modelo será carregado quando for necessário.","The model will load when needed.")
   const line=$('#modelLoadState')
   if(line)line.textContent=text
   const model=$('#model')
@@ -62,7 +62,7 @@ function displayPreparation(){
 }
 function preparePreferred(){
   if(!state?.prefs.preloadModel||!state.models.includes(state.prefs.model)||busy||sending)return
-  rpc('preload').catch(()=>{if(state)showToast('O modelo será carregado no primeiro pedido.')})
+  rpc('preload').catch(()=>{if(state)showToast(uiText("O modelo será carregado no primeiro pedido.","The model will load on the first request."))})
 }
 async function prefs(fields){
   state.prefs=await rpc('prefs',{prefs:fields})
@@ -76,17 +76,17 @@ function navigation(){
   $('#lockNow').hidden=!state.vault?.encrypted
   const p=project(), c=chat()
   document.body.classList.toggle('collapsed',!state.prefs.sidebar)
-  $('#projects').innerHTML=state.projects.map(row=>`<div class="row ${row.id===pid?'active':''}"><button data-a="project" data-id="${row.id}" title="${esc(row.folder||row.name)}">${icon('folder',17)}<span class="ell">${esc(row.name)}</span></button><button data-a="editProject" data-id="${row.id}" title="Editar projeto" class="icon">${icon('more',16)}</button></div>`).join('')
+  $('#projects').innerHTML=state.projects.map(row=>`<div class="row ${row.id===pid?'active':''}"><button data-a="project" data-id="${row.id}" title="${esc(row.folder||row.name)}">${icon('folder',17)}<span class="ell">${esc(row.name)}</span></button><button data-a="editProject" data-id="${row.id}" title="${uiText("Editar projeto","Edit project")}" class="icon">${icon('more',16)}</button></div>`).join('')
   const entries=state.chats.filter(c=>c.pid===pid&&!c.archived)
-  $('#chats').innerHTML=entries.map(row=>`<div class="row ${row.id===cid?'active':''}"><button data-a="chat" data-id="${row.id}" title="${esc(row.title)}">${busy?.cid===row.id?'<i class="spinner"></i>':row.pinned?icon('pin',13):''}<span class="ell">${esc(row.title)}</span></button><button data-a="chatMenu" data-id="${row.id}" title="Opções da conversa" class="icon">${icon('more',16)}</button></div>`).join('')||'<div class="placeholder">As conversas deste projeto ficam guardadas aqui.</div>'
+  $('#chats').innerHTML=entries.map(row=>`<div class="row ${row.id===cid?'active':''}"><button data-a="chat" data-id="${row.id}" title="${esc(row.title)}">${busy?.cid===row.id?'<i class="spinner"></i>':row.pinned?icon('pin',13):''}<span class="ell">${esc(row.title)}</span></button><button data-a="chatMenu" data-id="${row.id}" title="${uiText("Opções da conversa","Chat options")}" class="icon">${icon('more',16)}</button></div>`).join('')||uiText("<div class=\"placeholder\">As conversas deste projeto ficam guardadas aqui.</div>","<div class=\"placeholder\">Chats in this project will appear here.</div>")
   $('#crumb').innerHTML=icon('folder',16)+`<span class="ell">${esc(p.name)}</span>`
-  $('#chatTitle').textContent=(c?.archived?'Arquivo · ':'')+(c?.title||'Nova conversa')
+  $('#chatTitle').textContent=(c?.archived?uiText("Arquivo · ","Archive · "):'')+(c?.title||uiText("Nova conversa","New chat"))
   $('#chatMenu').hidden=!c
   const model=$('#model'), id=state.prefs.model
   const auto=state.prefs.autoModel&&state.models.length
-  const label=auto?'Automático':state.models.length?modelLabel(id):'Sem modelos'
+  const label=auto?uiText("Automático","Automatic"):state.models.length?modelLabel(id):uiText("Sem modelos","No models")
   model.innerHTML=icon(auto?'wand':'cpu',16)+`<span class="ell">${esc(label)}</span>`+icon('chev',14)
-  model.dataset.label=auto?automaticHint:state.models.length?[label,modelDetail(id)].filter(Boolean).join(' · '):'Nenhum modelo instalado'
+  model.dataset.label=auto?automaticHint:state.models.length?[label,modelDetail(id)].filter(Boolean).join(' · '):uiText("Nenhum modelo instalado","No models installed")
   model.disabled=!!busy||sending
   displayPreparation()
 }
@@ -108,7 +108,7 @@ function booksChanged(scope,rows){
   if(scope===pid)composer()
 }
 function askBook(row){
-  if(busy||sending||mic)throw Error('Termina primeiro a tarefa em curso.')
+  if(busy||sending||mic)throw Error(uiText("Termina primeiro a tarefa em curso.","Finish the current task first."))
   const d=draft()
   agent=programmer=false
   d.entry=''
@@ -123,37 +123,37 @@ function bookComposer(d){
   control.hidden=!normal||!n||!!d.book
   control.disabled=!!busy||sending
   control.setAttribute('aria-pressed',String(!d.skipBooks))
-  control.title=(d.skipBooks?'Incluir':'Ignorar')+' a biblioteca na próxima mensagem · '+n+(n===1?' documento ativo':' documentos ativos')
+  control.title=(d.skipBooks?uiText("Incluir","Include"):uiText("Ignorar","Skip"))+uiText(" a biblioteca na próxima mensagem · "," the library for the next message · ")+n+(n===1?uiText(" documento ativo"," active document"):uiText(" documentos ativos"," active documents"))
   control.setAttribute('aria-label',control.title)
   if(d.book&&normal){
-    $('#attachments').insertAdjacentHTML('afterbegin',`<span id="bookFocus" class="file" title="Perguntar sobre ${esc(d.book.name)}">${icon('book',15)}<span class="ell">${esc(d.book.name)}</span><button data-a="clearBook" class="icon" title="Retirar documento desta pergunta" aria-label="Retirar documento desta pergunta">${icon('x',15)}</button></span>`)
-    box.placeholder='O que queres saber sobre este documento?'
+    $('#attachments').insertAdjacentHTML('afterbegin',`<span id="bookFocus" class="file" title="${uiText('Perguntar sobre','Ask about')} ${esc(d.book.name)}">${icon('book',15)}<span class="ell">${esc(d.book.name)}</span><button data-a="clearBook" class="icon" title="${uiText("Retirar documento desta pergunta","Remove document from this question")}" aria-label="${uiText("Retirar documento desta pergunta","Remove document from this question")}">${icon('x',15)}</button></span>`)
+    box.placeholder=uiText("O que queres saber sobre este documento?","What would you like to know about this document?")
   }
 }
 function composer(){
   const d=draft()
-  $('#attachments').innerHTML=d.docs.map((f,i)=>`<span class="file" title="${esc(f.name)}">${f.thumb?thumbnail(f.thumb):f.id?icon('doc',15):'<i class="spinner"></i>'}<span class="ell">${esc(f.name)}</span><button class="icon" title="Remover" data-a="remove" data-id="${i}">${icon('x',15)}</button></span>`).join('')
+  $('#attachments').innerHTML=d.docs.map((f,i)=>`<span class="file" title="${esc(f.name)}">${f.thumb?thumbnail(f.thumb):f.id?icon('doc',15):'<i class="spinner"></i>'}<span class="ell">${esc(f.name)}</span><button class="icon" title="${uiText("Remover","Remove")}" data-a="remove" data-id="${i}">${icon('x',15)}</button></span>`).join('')
   $('#mode').classList.toggle('agent',agent)
-  $('#mode').innerHTML=icon(programmer?'code':agent?'agent':'chat',16)+(programmer?'Programador':agent?'Agente':'Conversa')+icon('chev',13)
-  $('#hint').innerHTML=`<span class="local"></span>`+(agent?'Agente · Confirma cada alteração antes de gravar':'A correr neste Mac')
+  $('#mode').innerHTML=icon(programmer?'code':agent?'agent':'chat',16)+(programmer?uiText("Programador","Developer"):agent?uiText("Agente","Agent"):uiText("Conversa","Chat"))+icon('chev',13)
+  $('#hint').innerHTML=`<span class="local"></span>`+(agent?uiText("Agente · Confirma cada alteração antes de gravar","Agent · Review each change before saving"):uiText("A correr neste Mac","Running on this Mac"))
   toolState(d)
   programmerState()
   bookComposer(d)
   if(!d.entry&&d.docs.some(f=>f.thumb)){
     const vision=['4','9'].includes(state.prefs.model)||state.catalog?.[state.prefs.model]?.capabilities?.includes('vision')
-    $('#toolsNote').textContent=state.prefs.autoModel?'Seleção automática · A análise de imagens requer um modelo com visão.':vision?'Imagens e texto · Análise local':'Este modelo usa apenas o texto reconhecido. Escolhe o 4B ou 9B original para ver as imagens.'
+    $('#toolsNote').textContent=state.prefs.autoModel?uiText("Seleção automática · A análise de imagens requer um modelo com visão.","Automatic selection · Image analysis requires a vision model."):vision?uiText("Imagens e texto · Análise local","Images and text · Local analysis"):uiText("Este modelo usa apenas o texto reconhecido. Escolhe o 4B ou 9B original para ver as imagens.","This model can only read extracted text. Choose the original 4B or 9B model for image analysis.")
     $('#toolsNote').hidden=false
   }
   const go=$('#send'), running=current()
   go.innerHTML=icon(running?'stop':'send',20)
-  go.title=running?'Parar (Esc)':'Enviar (↵)'
+  go.title=running?uiText("Parar (Esc)","Stop (Esc)"):uiText("Enviar (↵)","Send (↵)")
   go.disabled=sending||(!running&&(!!busy||!!mic||(!d.text.trim()&&(programmer||!!d.entry||!d.docs.length))||d.docs.some(f=>!f.id)))
   $('#mode').disabled=!!busy||sending
-  if(busy&&!running)$('#hint').innerHTML='<button data-a="ongoing">Ver resposta em curso ↗</button>'
+  if(busy&&!running)$('#hint').innerHTML=uiText("<button data-a=\"ongoing\">Ver resposta em curso ↗</button>","<button data-a=\"ongoing\">View response in progress ↗</button>")
   $('#mic').classList.toggle('listening',mic?.state==='recording')
   $('#mic').innerHTML=icon(mic?.state==='recording'?'stop':'mic')
   $('#mic').disabled=!!mic&&mic.state!=='recording'
-  $('#mic').title=mic?'Terminar ditado':'Ditar em português'
+  $('#mic').title=mic?uiText("Terminar ditado","Finish dictation"):uiText("Ditar em português","Dictate in English")
   if(!mic)$('#recordTime').textContent=''
   if(box.value!==d.text)box.value=d.text
   smartComposer(d)
@@ -161,7 +161,7 @@ function composer(){
   fit()
 }
 function renderMarkdown(text){
-  return md.render(text).replace(/<pre><code( class="language-([^"]+)")?>/g,(_,cl,lang)=>`<div class="codehead">${lang||'Código'}<button data-a="copyCode" class="icon" title="Copiar código">${icon('copy',15)}</button></div><pre><code>`)
+  return md.render(text).replace(/<pre><code( class="language-([^"]+)")?>/g,(_,cl,lang)=>`<div class="codehead">${lang||uiText("Código","Code")}<button data-a="copyCode" class="icon" title="${uiText("Copiar código","Copy code")}">${icon('copy',15)}</button></div><pre><code>`)
 }
 function answerHTML(t){
   const html=renderMarkdown(t.text)
@@ -191,7 +191,7 @@ function answerHTML(t){
       button.dataset.index=String(index)
       button.textContent='D'+m[1]
       button.title=ref.name+' · '+bookLocator(ref)
-      button.setAttribute('aria-label','Abrir referência '+button.textContent+' · '+button.title)
+      button.setAttribute('aria-label',uiText("Abrir referência ","Open reference ")+button.textContent+' · '+button.title)
       fragment.append(button)
       last=m.index+m[0].length
     }
@@ -204,15 +204,15 @@ function turnActions(t,index){
   const tool=(a,i,label,cls='')=>`<button title="${label}" class="icon ${cls}" data-a="${a}" data-id="${esc(t.id)}">${icon(i,16)}</button>`
   let actions=''
   const voice=speaking===t.id
-  if(t.text&&!m.art&&!m.artDeleted)actions+=tool('copy','copy','Copiar resposta')+tool('speak',voice?'stop':'audio',voice?'Parar leitura':'Ouvir resposta',voice?'playing':'')
-  if(index===turns.length-1&&!m.written&&!m.installed&&!m.terminal&&!busy)actions+=tool('retry','retry','Gerar de novo')
-  if(t.text&&!m.art&&!m.artDeleted)actions+=tool('remember','brain','Guardar na memória')
-  if(t.text&&!m.art&&!m.artDeleted)actions+=smartAnswer(t)+tool('openWork','pen','Abrir na área de trabalho')
-  if(m.art)actions+=tool('artSave','download','Guardar imagem')
-  if(t.text&&state.prefs.webhook)actions+=tool('automate','n8n','Enviar para o n8n')
-  const thought=m.thoughtSeconds==null?'':' · Raciocinou '+(m.thoughtSeconds<1?'menos de 1':Math.round(m.thoughtSeconds))+' s'
-  const metric=`${m.art?esc(m.art.style)+' · '+m.art.width+' × '+m.art.height:m.artDeleted?'Galeria':esc(modelLabel(m.model))}${thought}${m.tps?' · '+Number(m.tps).toLocaleString('pt-PT')+' tokens/s':''}`
-  actions+=m.selection?`<details class="metrics chosenModel"><summary title="Porquê este modelo?">${icon('wand',13)}${metric}${icon('chev',13)}</summary><span>${esc(m.selection)}</span></details>`:
+  if(t.text&&!m.art&&!m.artDeleted)actions+=tool('copy','copy',uiText("Copiar resposta","Copy response"))+tool('speak',voice?'stop':'audio',voice?uiText("Parar leitura","Stop reading"):uiText("Ouvir resposta","Read aloud"),voice?'playing':'')
+  if(index===turns.length-1&&!m.written&&!m.installed&&!m.terminal&&!busy)actions+=tool('retry','retry',uiText("Gerar de novo","Regenerate"))
+  if(t.text&&!m.art&&!m.artDeleted)actions+=tool('remember','brain',uiText("Guardar na memória","Save to memory"))
+  if(t.text&&!m.art&&!m.artDeleted)actions+=smartAnswer(t)+tool('openWork','pen',uiText("Abrir na área de trabalho","Open in workspace"))
+  if(m.art)actions+=tool('artSave','download',uiText("Guardar imagem","Save image"))
+  if(t.text&&state.prefs.webhook)actions+=tool('automate','n8n',uiText("Enviar para o n8n","Send to n8n"))
+  const thought=m.thoughtSeconds==null?'':uiText(" · Raciocinou "," · Thought for ")+(m.thoughtSeconds<1?uiText("menos de 1","less than 1"):Math.round(m.thoughtSeconds))+' s'
+  const metric=`${m.art?esc(m.art.style)+' · '+m.art.width+' × '+m.art.height:m.artDeleted?uiText("Galeria","Gallery"):esc(modelLabel(m.model))}${thought}${m.tps?' · '+Number(m.tps).toLocaleString(uiLocale())+' tokens/s':''}`
+  actions+=m.selection?`<details class="metrics chosenModel"><summary title="${uiText("Porquê este modelo?","Why this model?")}">${icon('wand',13)}${metric}${icon('chev',13)}</summary><span>${esc(m.selection)}</span></details>`:
     `<span class="metrics" title="${Number(m.tokens||0)} tokens">${metric}</span>`
   return actions
 }
@@ -222,9 +222,9 @@ function turnHTML(t,index){
     return `<article class="user" data-turn="${esc(t.id)}"><div class="docs">${(m.docs||[]).map(attachmentView).join('')}</div><div class="bubble">${esc(t.text)}</div>${smartEdit(t)}</article>`
   }
   const live=!!t.live
-  const steps=m.team?smartReport(m):m.steps?.length?`<details class="steps"><summary>${m.steps.length===1?'1 operação':m.steps.length+' operações'}</summary>${m.steps.map(s=>`<p>${esc(s)}</p>`).join('')}</details>`:''
+  const steps=m.team?smartReport(m):m.steps?.length?`<details class="steps"><summary>${m.steps.length===1?uiText("1 operação","1 action"):m.steps.length+uiText(" operações"," actions")}</summary>${m.steps.map(s=>`<p>${esc(s)}</p>`).join('')}</details>`:''
   const actions=live?'':turnActions(t,index)
-  return `<article class="assistant" data-turn="${esc(t.id)}" ${live?'id="live"':''}><img class="avatar" alt="Orchard AI" src="mark.svg"><div>${steps}${commandView(m.terminal,live)}<div class="markdown">${m.art?artView(m.art):answerHTML(t)}</div>${live&&!t.text?`<div class="progress">${esc(t.status)}</div>`:''}${live&&busy.proposal?'<button data-a="review" class="secondary">Rever pedido</button>':''}${m.stopped?'<div class="notice">Resposta interrompida.</div>':''}${m.error?`<div class="error">${esc(m.error)}</div>`:''}${(m.notes||[]).map(n=>`<div class="notice">${esc(n)}</div>`).join('')}${programReport(m)}${sourcesView(m)}${bookSources(m,t.id)}<div class="actions">${actions}</div></div></article>`
+  return `<article class="assistant" data-turn="${esc(t.id)}" ${live?'id="live"':''}><img class="avatar" alt="Orchard AI" src="mark.svg"><div>${steps}${commandView(m.terminal,live)}<div class="markdown">${m.art?artView(m.art):answerHTML(t)}</div>${live&&!t.text?`<div class="progress">${esc(t.status)}</div>`:''}${live&&busy.proposal?uiText("<button data-a=\"review\" class=\"secondary\">Rever pedido</button>","<button data-a=\"review\" class=\"secondary\">Review request</button>"):''}${m.stopped?uiText("<div class=\"notice\">Resposta interrompida.</div>","<div class=\"notice\">Response stopped.</div>"):''}${m.error?`<div class="error">${esc(m.error)}</div>`:''}${(m.notes||[]).map(n=>`<div class="notice">${esc(n)}</div>`).join('')}${programReport(m)}${sourcesView(m)}${bookSources(m,t.id)}<div class="actions">${actions}</div></div></article>`
 }
 function goEnd(){
   scrolling=true
@@ -357,7 +357,7 @@ function render(bottom=false,completed=null){
 }
 async function openChat(id=null,folder=pid){
   if(sending)return
-  if(mic)throw Error('Termina o ditado antes de mudar de conversa.')
+  if(mic)throw Error(uiText("Termina o ditado antes de mudar de conversa.","Finish dictation before switching chats."))
   smartFlush()
   hidePopup()
   if(modal.open)modal.close()
@@ -378,7 +378,7 @@ async function attach(paths){
   const d=draft()
   if(!paths?.length)return
   const remaining=6-d.docs.length
-  if(paths.length>remaining)showToast('Podes anexar até seis ficheiros por mensagem.')
+  if(paths.length>remaining)showToast(uiText("Podes anexar até seis ficheiros por mensagem.","You can attach up to six files per message."))
   for(const path of paths.slice(0,remaining)){
     const f={name:path.split('/').pop()}
     d.docs.push(f)
@@ -401,10 +401,10 @@ async function send(retry=false,operation=''){
     const target=turns.at(-1), original=turns.at(-2)?.meta||target?.meta||{}
     const code=!!original.programmer, tools=code||!!original.agent
     if(programmer!==code||agent!==tools){
-      const mode=code?'Programador':tools?'Agente':'Conversa'
-      const scope=tools?'O modo '+mode+' pode consultar a pasta «'+project().folder+'». Continuas a confirmar as alterações.':'O pedido original foi feito sem acesso de Agente à pasta.'
-      confirmAction('Repetir em '+mode+'?',scope+' A nova resposta vai substituir a anterior.','Repetir em '+mode,async()=>{
-        if(busy||sending||target!==turns.at(-1))throw Error('A conversa mudou. Volta a abri-la.')
+      const mode=code?uiText("Programador","Developer"):tools?uiText("Agente","Agent"):uiText("Conversa","Chat")
+      const scope=tools?uiText("O modo ","The ")+mode+uiText(" pode consultar a pasta «"," mode can read the folder “")+project().folder+uiText("». Continuas a confirmar as alterações.","”. You still approve each change."):uiText("O pedido original foi feito sem acesso de Agente à pasta.","The original request did not give the agent access to the folder.")
+      confirmAction(uiText("Repetir em ","Retry in ")+mode+'?',scope+uiText(" A nova resposta vai substituir a anterior."," The new response will replace the previous one."),uiText("Repetir em ","Retry in ")+mode,async()=>{
+        if(busy||sending||target!==turns.at(-1))throw Error(uiText("A conversa mudou. Volta a abri-la.","The chat has changed. Open it again."))
         modal.close()
         if(tools&&!project().folder)return projectDialog(pid,code?'programmer':true)
         programmer=code;agent=tools;composer()
@@ -414,10 +414,10 @@ async function send(retry=false,operation=''){
       return
     }
   }
-  if(programmer&&operation)throw Error('Sai do Programador para atuar na pasta original.')
+  if(programmer&&operation)throw Error(uiText("Sai do Programador para atuar na pasta original.","Exit Developer mode to work in the original folder."))
   const programming=!operation&&programmer
   if(!state.prefs.autoModel&&state.catalog?.[state.prefs.model]?.engine==='LocalMaxxer'&&(agent||programming||operation||d.entry))
-    throw Error('O LocalMaxxer é para texto em Conversa e na Mesa. Escolhe outro modelo para usar ferramentas.')
+    throw Error(uiText("O LocalMaxxer é para texto em Conversa e na Mesa. Escolhe outro modelo para usar ferramentas.","LocalMaxxer supports text in Chat and Agent Canvas. Choose another model to use tools."))
   if(programming&&!project().folder)return projectDialog(pid,'programmer')
   if(!project().folder&&!operation&&!retry&&(d.entry===RUN||(!d.entry&&/^\/(terminal|cmd|lixo|pasta|mover|copiar)\s/i.test(d.text.trim()))))return projectDialog(pid,'folder')
   const model=state.prefs.model, old=cid||'new'+pid
@@ -439,7 +439,7 @@ async function send(retry=false,operation=''){
       turns.length=knownCount
       turns.push(res.appendTurn)
     }else turns=res.turns
-    busy={cid,live:true,text:'',status:'A iniciar…',meta:{model:res.model||model,selection:res.selection,agent:agent||programming,programmer:programming,steps:[]}}
+    busy={cid,live:true,text:'',status:uiText("A iniciar…","Starting…"),meta:{model:res.model||model,selection:res.selection,agent:agent||programming,programmer:programming,steps:[]}}
     busy.meta.team=turns.at(-1)?.meta?.team
   }finally{sending=false;box.disabled=false;render(true);box.focus()}
 }
@@ -491,7 +491,7 @@ function receiveEvent(e){
     if(!modal.open&&!modelTests.visible()&&!modelManager.visible())perform(()=>action(e.event));return
   }
   if(e.event==='drop'){
-    if(modal.open||modelTests.visible()||modelManager.visible())showToast('Fecha esta janela antes de anexar ficheiros.')
+    if(modal.open||modelTests.visible()||modelManager.visible())showToast(uiText("Fecha esta janela antes de anexar ficheiros.","Close this window before attaching files."))
     else perform(()=>attach(e.paths))
     return
   }
@@ -510,7 +510,7 @@ function receiveEvent(e){
       busy.proposal=null
       if(modal.open&&modal.dataset.kind==='review')modal.close()
       Object.assign(busy.meta,e.records)
-      busy.status=e.text||'A preparar a resposta…'
+      busy.status=e.text||uiText("A preparar a resposta…","Preparing a response…")
       break
     case 'output':{
       const t=busy.meta.terminal
@@ -527,7 +527,7 @@ function receiveEvent(e){
     case 'proposal':
       busy.text=''
       busy.proposal=e.proposal
-      busy.status='A aguardar a tua confirmação'
+      busy.status=uiText("A aguardar a tua confirmação","Waiting for your approval")
       if(current()&&(!modal.open||modal.dataset.kind==='review'))review()
       break
     case 'end':
@@ -614,12 +614,12 @@ function dialog(title,content,kind='',wide=false){
   hidePopup()
   modal.className=wide?'wide':''
   modal.dataset.kind=kind
-  modal.innerHTML=`<div class="dialogTitle"><h2>${esc(title)}</h2><button class="icon" data-a="close" title="Fechar">${icon('x')}</button></div>${content}<div id="err" role="alert"></div>`
+  modal.innerHTML=`<div class="dialogTitle"><h2>${esc(title)}</h2><button class="icon" data-a="close" title="${uiText("Fechar","Close")}">${icon('x')}</button></div>${content}<div id="err" role="alert"></div>`
   if(!modal.open)modal.showModal()
   modal.scrollTop=0
   modal.querySelector('[autofocus]')?.focus()
 }
-const bar=(a,title,del=false,extra='')=>`<div class="bar">${extra}<button class="secondary" data-a="close">Cancelar</button><button class="${del?'danger':'primary'}" data-a="${a}">${title}</button></div>`
+const bar=(a,title,del=false,extra='')=>`<div class="bar">${extra}<button class="secondary" data-a="close">${uiText("Cancelar","Cancel")}</button><button class="${del?'danger':'primary'}" data-a="${a}">${title}</button></div>`
 let submitDialog=null
 function form(title,content,fn,kind='',wide=false){
   submitDialog=fn
@@ -631,20 +631,20 @@ function confirmAction(title,text,label,fn,del=false){
 function projectDialog(id,activate=false){
   const p=id?project(id):{name:'',notes:'',folder:''}
   const fixed=p.folder&&state.chats.some(c=>c.pid===id)
-  const del=id&&id!=='personal'?`<button class="icon red" title="Eliminar projeto" data-a="deleteProject" data-id="${id}">${icon('trash',17)}</button><div class="fill"></div>`:''
+  const del=id&&id!=='personal'?`<button class="icon red" title="${uiText("Eliminar projeto","Delete project")}" data-a="deleteProject" data-id="${id}">${icon('trash',17)}</button><div class="fill"></div>`:''
   const code=activate==='programmer'
-  const help=code?'O Programador edita e testa numa cópia isolada, sem rede. Revê as diferenças e decide se as queres aplicar à pasta original.':
-    'O Agente pode consultar esta pasta e propor edições. Cada gravação precisa da tua confirmação.'
-  form(code?'Escolher pasta para o Programador':id?'Editar projeto':'Novo projeto',`
-    <label for="pname">Nome</label>
-    <input ${code?'':'autofocus'} id="pname" value="${esc(p.name)}" maxlength="48" placeholder="Ex. Viagens">
-    <label for="folder">Pasta no Mac${activate?'':' · opcional'}</label>
-    <div class="line"><input id="folder" readonly value="${esc(p.folder)}" placeholder="Sem pasta associada">${fixed?'<button class="secondary" data-a="clearFolder">Desassociar</button>':'<button class="secondary" data-a="folder" '+(code?'autofocus':'')+'>Escolher</button><button class="icon" data-a="clearFolder" title="Desassociar pasta">'+icon('x',15)+'</button>'}</div>
-    <small>${fixed?'O histórico está associado a esta pasta. Para usar outra, cria um projeto.':help}</small>
-    <label for="notes">Instruções do projeto</label><textarea rows="4" id="notes" placeholder="O que deve o Qwen ter em conta em todas as conversas deste projeto?" maxlength="1800">${esc(p.notes)}</textarea>
-    ${bar('submit',code?'Associar e continuar':id?'Guardar':'Criar projeto',false,del)}`,async()=>{
+  const help=code?uiText("O Programador edita e testa numa cópia isolada, sem rede. Revê as diferenças e decide se as queres aplicar à pasta original.","Developer edits and tests an isolated copy offline. Review the changes before deciding whether to apply them to the original folder."):
+    uiText("O Agente pode consultar esta pasta e propor edições. Cada gravação precisa da tua confirmação.","Agent can read this folder and propose edits. You approve each change before saving.")
+  form(code?uiText("Escolher pasta para o Programador","Choose a folder for Developer mode"):id?uiText("Editar projeto","Edit project"):uiText("Novo projeto","New project"),`
+    <label for="pname">${uiText("Nome","Name")}</label>
+    <input ${code?'':'autofocus'} id="pname" value="${esc(p.name)}" maxlength="48" placeholder="${uiText("Ex. Viagens","e.g. Travel")}">
+    <label for="folder">${uiText("Pasta no Mac","Folder on this Mac")}${activate?'':uiText(" · opcional"," · optional")}</label>
+    <div class="line"><input id="folder" readonly value="${esc(p.folder)}" placeholder="${uiText("Sem pasta associada","No linked folder")}">${fixed?uiText("<button class=\"secondary\" data-a=\"clearFolder\">Desassociar</button>","<button class=\"secondary\" data-a=\"clearFolder\">Unlink</button>"):'<button class="secondary" data-a="folder" '+(code?'autofocus':'')+uiText(">Escolher</button><button class=\"icon\" data-a=\"clearFolder\" title=\"Desassociar pasta\">",">Choose</button><button class=\"icon\" data-a=\"clearFolder\" title=\"Unlink folder\">")+icon('x',15)+'</button>'}</div>
+    <small>${fixed?uiText("O histórico está associado a esta pasta. Para usar outra, cria um projeto.","This history is linked to the folder. Create a new project to use a different folder."):help}</small>
+    <label for="notes">${uiText("Instruções do projeto","Project instructions")}</label><textarea rows="4" id="notes" placeholder="${uiText("O que deve o Qwen ter em conta em todas as conversas deste projeto?","What should the model keep in mind in every chat in this project?")}" maxlength="1800">${esc(p.notes)}</textarea>
+    ${bar('submit',code?uiText("Associar e continuar","Link and continue"):id?uiText("Guardar","Save"):uiText("Criar projeto","Create project"),false,del)}`,async()=>{
       const folder=$('#folder').value
-      if(activate&&!folder)throw Error('Escolhe a pasta de trabalho do projeto.')
+      if(activate&&!folder)throw Error(uiText("Escolhe a pasta de trabalho do projeto.","Choose a working folder for this project."))
       const res=await rpc('project',{pid:id||null,name:$('#pname').value,notes:$('#notes').value,folder})
       state=res;modal.close()
       if(res.prefs.project!==pid)await openChat(null,res.prefs.project)
@@ -691,7 +691,7 @@ async function toggleMic(){
   }else if(mic.state==='recording'){
     const job=mic
     clearInterval(job.clock)
-    job.state='finishing';$('#recordTime').textContent='A transcrever…'
+    job.state='finishing';$('#recordTime').textContent=uiText("A transcrever…","Transcribing…")
     composer()
     try{
       const text=await rpc('stopRecord')
@@ -709,7 +709,7 @@ async function action(a,id,el){
   if(!state)return
   if(a.startsWith('smart'))return smartAction(a,id,el)
   if(a.startsWith('guardian'))return guardianAction(a)
-  if(mic&&['new','settings','search','addProject','editProject','chatMenu','project','orchardProject','programMode'].includes(a))throw Error('Termina primeiro o ditado.')
+  if(mic&&['new','settings','search','addProject','editProject','chatMenu','project','orchardProject','programMode'].includes(a))throw Error(uiText("Termina primeiro o ditado.","Finish dictation first."))
   const findTurn=()=>turns.find(t=>t.id===id)
   const button=async(fn)=>{
     el.disabled=true
@@ -722,7 +722,7 @@ async function action(a,id,el){
     case 'submit':return button(submitDialog)
     case 'new':
       if(!cid&&(draft().text.trim()||draft().docs.length||draft().book)&&!mic){
-        confirmAction('Novo rascunho','Descartar a mensagem que ainda não enviaste?','Descartar',()=>{dropDraft('new'+pid);return openChat()})
+        confirmAction(uiText("Novo rascunho","New draft"),uiText("Descartar a mensagem que ainda não enviaste?","Discard your unsent message?"),uiText("Descartar","Discard"),()=>{dropDraft('new'+pid);return openChat()})
       }else await openChat()
       break
     case 'openWork':return hubOpenEditor(findTurn().text)
@@ -740,7 +740,7 @@ async function action(a,id,el){
     case 'unload':
       await rpc('unload')
       state.loaded=null;state.preparation=null;displayPreparation()
-      el.textContent='Pedido enviado'
+      el.textContent=uiText("Pedido enviado","Request sent")
       break
     case 'addProject':projectDialog(null);break
     case 'project':await openChat(null,id);break
@@ -755,11 +755,11 @@ async function action(a,id,el){
       $('#folder').value=''
       if(el.classList.contains('secondary')){
         el.disabled=true
-        el.closest('.line').nextElementSibling.textContent='Guarda para retirar o acesso à pasta. O histórico mantém-se neste projeto.'
+        el.closest('.line').nextElementSibling.textContent=uiText("Guarda para retirar o acesso à pasta. O histórico mantém-se neste projeto.","Save to remove access to this folder. The project keeps its history.")
       }
       break
     case 'deleteProject':
-      confirmAction('Eliminar projeto?',`O projeto «${project(id).name}» e as respetivas conversas, imagens, anexos, automatizações, biblioteca e memórias de projeto serão apagados. Os ficheiros da pasta ficam no Mac.`, 'Eliminar',async()=>{
+      confirmAction(uiText("Eliminar projeto?","Delete project?"),`${uiText("O projeto «","The project “")}${project(id).name}${uiText("» e as respetivas conversas, imagens, anexos, automatizações, biblioteca e memórias de projeto serão apagados. Os ficheiros da pasta ficam no Mac.","” and its chats, images, attachments, automations, library and project memories will be deleted. Files in the folder will stay on this Mac.")}`, uiText("Eliminar","Delete"),async()=>{
         const chats=state.chats.filter(c=>c.pid===id)
         state=await rpc('deleteProject',{pid:id})
         chats.forEach(c=>dropDraft(c.id));dropDraft('new'+id)
@@ -770,11 +770,11 @@ async function action(a,id,el){
     case 'chatMenu':
       return chatOptions(el,id||cid)
     case 'rename':
-      form('Mudar nome',`<input autofocus id="name" value="${esc(chat(id).title)}" maxlength="110">${bar('submit','Guardar')}`,async()=>{
+      form(uiText("Mudar nome","Rename"),`<input autofocus id="name" value="${esc(chat(id).title)}" maxlength="110">${bar('submit',uiText("Guardar","Save"))}`,async()=>{
         state=await rpc('rename',{cid:id,title:$('#name').value});modal.close();navigation()
       });$('#name').select();break
     case 'delete':
-      confirmAction('Apagar conversa?',`A conversa «${chat(id).title}», os anexos e as imagens criadas nesta conversa serão apagados.`, 'Apagar',async()=>{
+      confirmAction(uiText("Apagar conversa?","Delete chat?"),`${uiText("A conversa «","The chat “")}${chat(id).title}${uiText("», os anexos e as imagens criadas nesta conversa serão apagados.","”, its attachments and images created in this chat will be deleted.")}`, uiText("Apagar","Delete"),async()=>{
         state=await rpc('delete',{cid:id});dropDraft(id);modal.close()
         if(id===cid)await openChat()
         else navigation()
@@ -786,7 +786,7 @@ async function action(a,id,el){
     case 'chooseModel':await prefs({model:id});composer();box.focus();break
     case 'programCheck':
       if(!programmer||busy||sending||draft().text.trim()||draft().docs.length)return
-      draft().text=project().folder===state.orchardSource?'/compilar':'/testar'
+      draft().text=project().folder===state.orchardSource?uiText('/compilar','/build'):uiText('/testar','/test')
       return send()
     case 'programModel':return button(async()=>{await prefs({model:'9'});composer();box.focus()})
     case 'thinking':
@@ -813,7 +813,7 @@ async function action(a,id,el){
     case 'files':return fileDialog()
     case 'pickWeb':return chooseEntry(WEB)
     case 'pickTerminal':return chooseEntry(RUN)
-    case 'copyOutput':await rpc('copy',{text:el.closest('.console').querySelector('.output').textContent});showToast('Saída copiada');break
+    case 'copyOutput':await rpc('copy',{text:el.closest('.console').querySelector('.output').textContent});showToast(uiText("Saída copiada","Output copied"));break
     case 'visit':{
       const owner=el.closest('.assistant')
       const row=owner.id==='live'?busy:turns.find(t=>t.id===owner.dataset.turn)
@@ -829,13 +829,13 @@ async function action(a,id,el){
     }
     case 'summary':
       await attach(await rpc('pickFiles'))
-      if(draft().docs.length)suggest('Resume o documento e destaca os pontos principais.')
+      if(draft().docs.length)suggest(uiText("Resume o documento e destaca os pontos principais.","Summarize the document and highlight its main points."))
       break
-    case 'write':suggest('Ajuda-me a escrever um email sobre ');break
-    case 'code':suggest('Explica como funciona este código e sugere melhorias.\n');break
-    case 'feature':suggest('Implementa esta funcionalidade e acrescenta testes para o novo comportamento.\n');break
-    case 'fix':suggest('Investiga e corrige o erro que ocorre quando ');break
-    case 'tests':suggest('Adiciona testes que cubram os casos normais e os limites de ');break
+    case 'write':suggest(uiText("Ajuda-me a escrever um email sobre ","Help me write an email about "));break
+    case 'code':suggest(uiText("Explica como funciona este código e sugere melhorias.\n","Explain how this code works and suggest improvements.\n"));break
+    case 'feature':suggest(uiText("Implementa esta funcionalidade e acrescenta testes para o novo comportamento.\n","Implement this feature and add tests for the new behavior.\n"));break
+    case 'fix':suggest(uiText("Investiga e corrige o erro que ocorre quando ","Investigate and fix the error that occurs when "));break
+    case 'tests':suggest(uiText("Adiciona testes que cubram os casos normais e os limites de ","Add tests covering typical and boundary cases for "));break
     case 'mic':return toggleMic()
     case 'send':if(current())return stop();return send()
     case 'retry':return send(true)
@@ -845,15 +845,15 @@ async function action(a,id,el){
     case 'approve':return button(()=>decide(true))
     case 'decline':return button(()=>decide(false))
     case 'copyCode':
-    case 'copy':await rpc('copy',{text:a==='copy'?findTurn().text:el.closest('.codehead').nextElementSibling.textContent});showToast('Copiado');break
+    case 'copy':await rpc('copy',{text:a==='copy'?findTurn().text:el.closest('.codehead').nextElementSibling.textContent});showToast(uiText("Copiado","Copied"));break
     case 'speak':
       if(speaking===id){await rpc('stopSpeak');speaking=null}
       else{await rpc('speak',{text:el.closest('.assistant').querySelector('.markdown').innerText});speaking=id}
       messages();break
     case 'automate':{
       const hook=state.prefs.webhook
-      form('Enviar ao n8n?',`<p>O fluxo em <b>127.0.0.1:5678${esc(hook)}</b> receberá o texto abaixo. Confirma o destino e as ações do fluxo antes de enviar.</p><pre class="review">${esc(findTurn().text)}</pre>${bar('submit','Enviar ao n8n')}`,async()=>{
-        await rpc('automate',{mid:id,hook});modal.close();showToast('Resposta entregue ao n8n local.')
+      form(uiText("Enviar ao n8n?","Send to n8n?"),`<p>${uiText("O fluxo em","The workflow at")} <b>127.0.0.1:5678${esc(hook)}</b> ${uiText("receberá o texto abaixo. Confirma o destino e as ações do fluxo antes de enviar.","will receive the text below. Check the destination and workflow actions before sending.")}</p><pre class="review">${esc(findTurn().text)}</pre>${bar('submit',uiText("Enviar ao n8n","Send to n8n"))}`,async()=>{
+        await rpc('automate',{mid:id,hook});modal.close();showToast(uiText("Resposta entregue ao n8n local.","Response delivered to local n8n."))
       },'automation',true)
       break
     }

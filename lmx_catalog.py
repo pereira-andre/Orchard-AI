@@ -1,4 +1,5 @@
 """Inventário local do LocalMaxxer no Mac. Sem arrancar o motor nem descarregar pesos."""
+from orchard_language import tr
 from contextlib import contextmanager
 import hashlib
 import json
@@ -68,7 +69,7 @@ _INVALID = (OSError, ValueError, RecursionError, OverflowError)
 
 def _require(condition):
     if not condition:
-        raise ValueError('Instalação local inválida.')
+        raise ValueError(tr('Instalação local inválida.', 'Invalid local installation.'))
 
 
 @contextmanager
@@ -129,7 +130,7 @@ def _engine_digest(path, kind):
 
 
 def _engine(home, root):
-    notice = 'Não encontrei o LocalMaxxer em Aplicações.'
+    notice = tr('Não encontrei o LocalMaxxer em Aplicações.', 'LocalMaxxer not found in Applications.')
     for base in (_DIST, home / 'Applications'):
         contents = base / 'LocalMaxxer.app/Contents'
         try:
@@ -137,13 +138,13 @@ def _engine(home, root):
         except FileNotFoundError:
             continue
         except _INVALID:
-            notice = 'Não consegui verificar a aplicação LocalMaxxer.'
+            notice = tr('Não consegui verificar a aplicação LocalMaxxer.', 'Could not verify the LocalMaxxer app.')
             continue
         try:
             meta = plistlib.loads(data)
             _require(isinstance(meta, dict) and meta.get('CFBundleIdentifier') == 'org.localmaxxer.app')
             if meta.get('CFBundleShortVersionString') != _VERSION:
-                notice = 'Para esta ligação, o Orchard requer o LocalMaxxer ' + _VERSION + '.'
+                notice = tr('Para esta ligação, o Orchard requer o LocalMaxxer ', 'This connection requires LocalMaxxer ') + _VERSION + '.'
                 continue
             folder = contents / 'Resources/engine'
             exe = folder / 'lmx-engine'
@@ -153,7 +154,7 @@ def _engine(home, root):
             return dict(exe=str(exe), version=_VERSION, fingerprint=digest.hexdigest(), notice='')
         except Exception:
             # plistlib também pode devolver erros específicos do parser XML.
-            notice = 'O motor LocalMaxxer ou a biblioteca gráfica não passaram a verificação.'
+            notice = tr('O motor LocalMaxxer ou a biblioteca gráfica não passaram a verificação.', 'The LocalMaxxer engine or graphics library failed verification.')
     return dict(exe='', version='', fingerprint='', notice=notice)
 
 
@@ -187,7 +188,7 @@ def _model_digest(root, spec, fingerprint):
             except FileNotFoundError:
                 pass
             else:
-                raise ValueError('Diretório de variante duplicado.')
+                raise ValueError(tr('Diretório de variante duplicado.', 'Duplicate variant directory.'))
     manifest = json.loads(_read(folder / 'manifest.json'))
     _require(isinstance(manifest, dict) and isinstance(manifest.get('files'), list))
     rows = manifest['files']
@@ -216,7 +217,7 @@ def scan():
                for v in _VARIANTS]
     result = dict(exe='', root='', version='', fingerprint='', notice='', items={}, options=options)
     if sys.platform != 'darwin':
-        result['notice'] = 'A integração LocalMaxxer está disponível no Mac com Apple Silicon.'
+        result['notice'] = tr('A integração LocalMaxxer está disponível no Mac com Apple Silicon.', 'LocalMaxxer integration is available on Apple Silicon Macs.')
         return result
     home = Path.home()
     try:
@@ -227,7 +228,7 @@ def scan():
         except FileNotFoundError:
             pass
     except _INVALID:
-        result['notice'] = 'Verifica a pasta de modelos e as definições do LocalMaxxer.'
+        result['notice'] = tr('Verifica a pasta de modelos e as definições do LocalMaxxer.', 'Check the models folder and your LocalMaxxer settings.')
         return result
     result.update(_engine(home, root), root=str(root))
     if not result['exe']:
@@ -240,7 +241,7 @@ def scan():
         key = 'lmx:' + spec.model + (':' + spec.variant if spec.variant else '')
         option['installed'] = True
         result['items'][key] = dict(model=spec.model, variant=spec.variant, label=spec.label,
-                                    digest=digest, size=option['size'], detail=f'LocalMaxxer · {spec.ram} GB de memória · Texto')
+                                    digest=digest, size=option['size'], detail=tr(f'LocalMaxxer · {spec.ram} GB de memória · Texto', f'LocalMaxxer · {spec.ram} GB of memory · Text'))
     if not result['items']:
-        result['notice'] = 'Não encontrei modelos completos compatíveis. Verifica as transferências no LocalMaxxer.'
+        result['notice'] = tr('Não encontrei modelos completos compatíveis. Verifica as transferências no LocalMaxxer.', 'No complete, compatible models found. Check your downloads in LocalMaxxer.')
     return result

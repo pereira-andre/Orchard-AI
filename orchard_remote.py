@@ -17,6 +17,8 @@ import tempfile
 import threading
 import time
 
+from orchard_language import tr
+
 PORT=8443
 NETWORKS=tuple(ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','100.64.0.0/10','127.0.0.0/8'))
 CAPS=frozenset(('chat','books','agents','approve'))
@@ -27,7 +29,8 @@ ACTIONS={'remoteStart','remoteStatus','remoteStop','remoteInfo'}
 def private(address):
     ip=ipaddress.IPv4Address(address)
     if not any(ip in prefix for prefix in NETWORKS):
-        raise ValueError('Escolhe o IPv4 privado deste computador ou da rede privada virtual.')
+        raise ValueError(tr('Escolhe o IPv4 privado deste computador ou da rede privada virtual.',
+                            'Choose the private IPv4 address of this computer or its virtual private network.'))
     return str(ip)
 
 
@@ -61,18 +64,22 @@ def tls(folder,mode,address,base):
     host=address
     if mode=='tailscale':
         tool=tailscale()
-        if not tool:raise ValueError('Instala e liga o Tailscale nos dois dispositivos para usar esta opção.')
+        if not tool:raise ValueError(tr('Instala e liga o Tailscale nos dois dispositivos para usar esta opção.',
+                                     'Install and connect Tailscale on both devices to use this option.'))
         info=json.loads(subprocess.check_output([tool,'status','--json'],stderr=subprocess.DEVNULL,timeout=5))['Self']
         host=info['DNSName'].lower().rstrip('.')
-        if not re.fullmatch(r'[a-z0-9.-]+\.ts\.net',host):raise ValueError('Confirma o nome HTTPS do dispositivo.')
+        if not re.fullmatch(r'[a-z0-9.-]+\.ts\.net',host):raise ValueError(tr('Confirma o nome HTTPS do dispositivo.',
+                                     'Check the HTTPS name of the device.'))
         address=next((ip for ip in info['TailscaleIPs'] if ':' not in ip and ipaddress.IPv4Address(ip) in NETWORKS[3]),None)
-        if not address:raise ValueError('Liga primeiro a rede privada.')
+        if not address:raise ValueError(tr('Liga primeiro a rede privada.', 'Connect to the private network first.'))
         subprocess.run([tool,'cert','--cert-file='+str(cert),'--key-file='+str(key),host],stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=40,check=True)
     elif mode=='certificate':
         cert,key=base/'Remote/cert.pem',base/'Remote/key.pem'
         if any(p.is_symlink() or not p.is_file() for p in (cert,key)) or cert.parent.is_symlink():
-            raise ValueError('Coloca cert.pem e key.pem em Remote na pasta de dados. O certificado deve corresponder ao IP.')
+            raise ValueError(tr('Coloca cert.pem e key.pem em Remote na pasta de dados. O certificado deve corresponder ao IP.',
+                                'Place cert.pem and key.pem in the Remote folder inside your data '
+                                'folder. The certificate must match the IP address.'))
     elif mode=='local':
         exe='/usr/bin/openssl'
         if __import__('sys').platform!='darwin':
@@ -96,7 +103,7 @@ def tls(folder,mode,address,base):
                               '\n[v3]\nsubjectAltName=IP:'+address+'\nbasicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n')
             subprocess.run([exe,'req','-x509','-newkey','rsa:2048','-sha256','-nodes','-days','1','-config',str(config),
                             '-keyout',str(key),'-out',str(cert)],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=15)
-    else:raise ValueError('Escolhe a ligação privada.')
+    else:raise ValueError(tr('Escolhe a ligação privada.', 'Choose the private connection.'))
     context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version=ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(cert,key,password=lambda:'')
@@ -262,8 +269,9 @@ class Link:
                 for r in reversed(turns.fetchall()):
                     text=r['text'][:32000]
                     if not text and r['role']=='assistant':
-                        text=('Não consegui concluir a resposta. Verifica o modelo no computador.'
-                              if json.loads(r['meta']).get('error') else 'Resposta interrompida.')
+                        text=(tr('Não consegui concluir a resposta. Verifica o modelo no computador.',
+                                 'Could not complete the response. Check the model on the computer.')
+                              if json.loads(r['meta']).get('error') else tr('Resposta interrompida.', 'Response stopped.'))
                     result['turns'].append(dict(role=r['role'],text=text))
                 if remote:result['pending']=active['text'][-32000:]
             if 'agents' in self.caps and app.scheduler:
@@ -310,12 +318,13 @@ def close(app):
 def handle(app,link,expires,d,reply):
     if (getattr(app,'phone',None) is not link or link.expired() or time.monotonic()>expires or
         not link.key or app.db is None):
-        reply.put({'error':'A sessão terminou.'})
+        reply.put({'error':tr('A sessão terminou.', 'The session ended.')})
         return
     try:
         with app.db:result=link.perform(app,d)
         reply.put(result)
-    except Exception:reply.put({'error':'Pedido indisponível. Confirma o projeto e a tarefa atual no computador.'})
+    except Exception:reply.put({'error':tr('Pedido indisponível. Confirma o projeto e a tarefa atual no computador.',
+                                     'Request unavailable. Check the project and the current task on the computer.')})
 
 
 def action(app,d):
@@ -330,10 +339,11 @@ def action(app,d):
         close(app)
         link=None
     if op=='remoteStatus':return link.state() if link else dict(running=False)
-    if op!='remoteStart' or link or d.get('confirmed') is not True:raise ValueError('Confirma o início de uma única sessão.')
+    if op!='remoteStart' or link or d.get('confirmed') is not True:raise ValueError(tr('Confirma o início de uma única sessão.',
+                                     'Confirm the start of a single session.'))
     app.get('projects',d['pid'])
     caps=frozenset(d.get('caps',[]))
-    if not caps or not caps<=CAPS:raise ValueError('Escolhe pelo menos uma permissão.')
+    if not caps or not caps<=CAPS:raise ValueError(tr('Escolhe pelo menos uma permissão.', 'Choose at least one permission.'))
     mode=d.get('mode')
     addr=private(d.get('address','')) if mode!='tailscale' else ''
     link=Link(app,d['pid'],caps)
@@ -341,6 +351,7 @@ def action(app,d):
         with tempfile.TemporaryDirectory() as name:settings=tls(Path(name),mode,addr,app.base)
         link.start(*settings)
     except (subprocess.SubprocessError,OSError,KeyError,ImportError):
-        raise ValueError('Não foi possível iniciar o HTTPS. Confirma a interface, a porta 8443, o certificado ou a autorização do Tailscale.') from None
+        raise ValueError(tr('Não foi possível iniciar o HTTPS. Confirma a interface, a porta 8443, o certificado ou a autorização do Tailscale.',
+                            'Could not start HTTPS. Check the interface, port 8443, the certificate or Tailscale authorization.')) from None
     app.phone=link
     return link.state()

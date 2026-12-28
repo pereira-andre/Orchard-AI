@@ -1,4 +1,5 @@
 """Sugestões locais e determinísticas para o primeiro arranque do Orchard."""
+from orchard_language import tr
 import ctypes as c
 import os
 from pathlib import Path
@@ -179,25 +180,25 @@ def recommend(hw: dict, installed: list[str]) -> list[dict]:
         ceiling = 1
     balanced = max(0, min(len(candidates) - 2, ceiling))
     profiles = [
-        ('fast', candidates[max(0, balanced - 1)], 'Opção leve para perguntas curtas e tarefas simples.'),
-        ('balanced', candidates[balanced], 'Compromisso entre rapidez e qualidade para o dia a dia.'),
-        ('quality', candidates[-1], 'Mais capacidade para código e análise. Pode demorar mais.'),
+        ('fast', candidates[max(0, balanced - 1)], tr('Opção leve para perguntas curtas e tarefas simples.', 'Lightweight option for short questions and simple tasks.')),
+        ('balanced', candidates[balanced], tr('Compromisso entre rapidez e qualidade para o dia a dia.', 'A balance of speed and quality for everyday use.')),
+        ('quality', candidates[-1], tr('Mais capacidade para código e análise. Pode demorar mais.', 'More capable at coding and analysis. May take longer.')),
     ]
     rows = []
     for mode, tag, reason in profiles:
         if not memory:
-            reason = 'Não consegui medir a RAM.' if not ram else 'Pouca RAM para recomendar um modelo local.'
+            reason = tr('Não consegui medir a RAM.', 'Could not measure available RAM.') if not ram else tr('Pouca RAM para recomendar um modelo local.', 'Too little RAM to recommend a local model.')
         elif not usable:
-            reason = 'Não consegui confirmar espaço livre suficiente para este modelo.'
+            reason = tr('Não consegui confirmar espaço livre suficiente para este modelo.', 'Could not confirm enough free space for this model.')
         elif len(usable) == 1 or (mode == 'balanced' and balanced == 0):
             if len(memory) == 1:
-                reason = 'A RAM limita a escolha a este modelo. Usa perguntas curtas.'
+                reason = tr('A RAM limita a escolha a este modelo. Usa perguntas curtas.', 'RAM limits your choice to this model. Keep questions short.')
             elif len(usable) == 1:
-                reason = 'O espaço livre limita a escolha a este modelo.'
+                reason = tr('O espaço livre limita a escolha a este modelo.', 'Free space limits your choice to this model.')
             else:
-                reason = 'Com os recursos disponíveis, o perfil rápido também é o mais equilibrado.'
+                reason = tr('Com os recursos disponíveis, o perfil rápido também é o mais equilibrado.', 'With the resources available, the fastest option also offers the best balance.')
         elif mode == 'quality' and tag == 'qwen3.5:27b' and vram < 22 * _GIB:
-            reason = 'A RAM permite tentar o 27B. Pode ser muito lento sem aceleração gráfica.'
+            reason = tr('A RAM permite tentar o 27B. Pode ser muito lento sem aceleração gráfica.', 'You have enough RAM to try 27B. It may be very slow without GPU acceleration.')
         rows.append(dict(mode=mode, model=tag, bytes=MODELS[tag], installed=tag in local,
                          fits=tag in usable, reason=reason))
     return rows

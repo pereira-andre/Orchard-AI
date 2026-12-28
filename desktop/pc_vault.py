@@ -40,7 +40,7 @@ class Sodium:
 
 def _sodium():
     if lib.sodium_init() < 0 or not hasattr(sqlite3.Connection, 'serialize') or not hasattr(sqlite3.Connection, 'deserialize'):
-        raise ValueError(vault._UNAVAILABLE)
+        raise ValueError(vault.message(vault._UNAVAILABLE))
     return Sodium
 
 
@@ -59,12 +59,12 @@ class WindowsLease:
             msvcrt.locking(self.fd, msvcrt.LK_NBLCK, 1)
         except OSError:
             self.close()
-            raise ValueError(vault._BUSY) from None
+            raise ValueError(vault.message(vault._BUSY)) from None
 
     def verify(self):
         if (not os.path.samestat(self.path.parent.lstat(), self.parent)
                 or not os.path.samestat(os.fstat(self.fd), self.lock.lstat())):
-            raise ValueError(vault._CHANGED)
+            raise ValueError(vault.message(vault._CHANGED))
 
 
 def seal_windows(db, password, stamp):
@@ -82,7 +82,7 @@ def seal_windows(db, password, stamp):
             closed = vault._stamp(lease.path.lstat())
             if closed != stamp:
                 if closed[:3] != stamp[:3] or lease.path.read_bytes() != mirror.serialize():
-                    raise ValueError(vault._CHANGED)
+                    raise ValueError(vault.message(vault._CHANGED))
                 stamp = closed
             result = vault._seal(mirror, password, stamp)
             db._lease = None

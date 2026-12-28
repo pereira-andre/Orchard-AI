@@ -1,4 +1,5 @@
 """Reconhecer pastas MLX pelos metadados, sem carregar os tensores ou código do modelo."""
+from orchard_language import tr
 from functools import lru_cache
 import json
 import os
@@ -18,7 +19,7 @@ _MIB = 1024**2
 
 def _check(condition):
     if not condition:
-        raise ValueError('Pasta MLX incompatível.')
+        raise ValueError(tr('Pasta MLX incompatível.', 'Incompatible MLX folder.'))
 
 
 def _read(path, limit, *, prefix=False):
@@ -106,7 +107,7 @@ def inspect_model(base, name):
                 _check(not entry.name.lower().endswith(_BLOCKED))
                 stamp.append((entry.name, info.st_size, info.st_ino, info.st_mtime_ns, info.st_ctime_ns))
         family, size = _inspect(folder, tuple(sorted(stamp)))
-        return dict(label=name, detail=f'MLX · {family} · Só texto', engine='MLX',
+        return dict(label=name, detail=tr(f'MLX · {family} · Só texto', f'MLX · {family} · Text only'), engine='MLX',
                     family=family, size=size, textOnly=True)
     except (OSError, ValueError, TypeError, KeyError, RuntimeError):
         return None

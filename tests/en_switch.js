@@ -1,0 +1,20 @@
+  // WKWebView re-enters this test on reload. The host uses a test-only language override.
+  if(uiChoice==='en'){
+    set('#prompt','Nova conversa')
+    a('settings')
+    set('#uiLanguage','pt')
+    a('submit')
+    await wait(()=>$('#err')?.textContent.includes('draft'))
+    if($('#prompt').value!=='Nova conversa')throw Error('Draft lost')
+    a('close')
+    set('#prompt','')
+    a('settings')
+    set('#uiLanguage','pt')
+    a('submit')
+    await sleep(9000)
+    throw Error('Language was not applied')
+  }
+  if(uiChoice!=='pt'||document.documentElement.lang!=='pt-PT'||$('#welcome h1').innerText!=='Como te posso ajudar?')throw Error('Portuguese not restored')
+  a('settings')
+  if($('#uiLanguage').value!=='pt')throw Error('Selection not retained')
+  if((await rpc('init')).projects[0].name!=='Pessoal')throw Error('Default project label')

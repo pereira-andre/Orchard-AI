@@ -1,4 +1,5 @@
 """Gestão de modelos locais. Só a fila principal altera a seleção e o catálogo."""
+from orchard_language import tr
 import json
 from pathlib import Path
 import secrets
@@ -10,8 +11,14 @@ import lmx_catalog
 
 ACTIONS = frozenset(('managerList', 'managerReview', 'managerApply', 'managerCancel', 'managerFlag', 'managerLmxReview', 'managerLmxDisable'))
 PREFIX = 'ollama:'
-_REVIEW = 'Revê a operação no gestor de modelos antes de continuar.'
-_BUSY = 'Aguarda o fim da tarefa em curso.'
+
+
+def _msg_review():
+    return tr('Revê a operação no gestor de modelos antes de continuar.', 'Review the action in the model manager before continuing.')
+
+
+def _msg_busy():
+    return tr('Aguarda o fim da tarefa em curso.', 'Wait for the current task to finish.')
 
 
 def check(condition, message):
@@ -83,8 +90,8 @@ def start_ollama(app, model, *, preload=False):
     """Só a fila do serviço publica o modelo ativo e submete pedidos."""
     manager = app.manager
     if preload:
-        check(app.prefs.get('preloadModel') is True, 'Ativa a preparação do modelo nas definições.')
-    check(manager.catalog.installed(model), 'Atualiza a lista de modelos nas definições.')
+        check(app.prefs.get('preloadModel') is True, tr('Ativa a preparação do modelo nas definições.', 'Enable model preloading in Settings.'))
+    check(manager.catalog.installed(model), tr('Atualiza a lista de modelos nas definições.', 'Refresh your model list in Settings.'))
     if app.model == model and isinstance(app.proc, threading.Event) and not app.proc.is_set():
         # A primeira pergunta pode chegar durante o pré-carregamento. O
         # evento ready prossegue o pedido uma só vez na fila principal.
@@ -108,7 +115,7 @@ def start_ollama(app, model, *, preload=False):
             stop.preload(seconds)
             event = dict(type='ready')
         except Exception:
-            event = dict(type='error', id=None, error='Não consegui pré-carregar o modelo. Verifica o Ollama e a memória disponível.')
+            event = dict(type='error', id=None, error=tr('Não consegui pré-carregar o modelo. Verifica o Ollama e a memória disponível.', 'Could not preload the model. Check Ollama and available memory.'))
         if not stop.is_set():
             inbox.put(('engine', stop, event))
 
@@ -138,7 +145,7 @@ def stream_ollama(app, request):
         except ValueError as exc:
             emit(dict(type='error',error=str(exc)))
         except Exception:
-            emit(dict(type='error',error='O modelo local parou. Verifica o Ollama e tenta novamente.'))
+            emit(dict(type='error',error=tr('O modelo local parou. Verifica o Ollama e tenta novamente.', 'The local model stopped. Check Ollama and try again.')))
 
     threading.Thread(target=run, daemon=True).start()
 
@@ -151,6 +158,30 @@ class Manager:
         self.pending = self.job = None
         self.online = False
         self.lmx = None
+
+    def language_changed(self):
+        """Refresh only labels. Never launch, scan for or change installed models here."""
+        self.pending = None
+        originals = self.catalog.mlx.originals() if self.mac and hasattr(self.catalog.mlx, 'originals') else {}
+        for key, entry in self.catalog.CATALOG.items():
+            if key in originals:
+                entry['detail'] = originals[key]['detail']
+                # Refresh builds a new view from this cache.
+                if key in self.catalog.mlx.CATALOG:
+                    self.catalog.mlx.CATALOG[key]['detail'] = entry['detail']
+            elif entry.get('engine') == 'Ollama' and type(entry.get('size')) is int:
+                entry['detail'] = tr('Ollama local · ', 'Local Ollama · ') + orchard_ollama._size(entry['size'])
+            elif entry.get('engine') == 'MLX' and entry.get('family'):
+                entry['detail'] = 'MLX · ' + entry['family'] + tr(' · Só texto', ' · Text only')
+        if self.lmx:
+            memory = {option['label']: option['ram'] for option in self.lmx['options']}
+            for key, entry in self.lmx['items'].items():
+                ram = memory.get(entry['label'])
+                if ram:
+                    entry['detail'] = tr(f'LocalMaxxer · {ram} GB de memória · Texto',
+                                         f'LocalMaxxer · {ram} GB of memory · Text')
+                    if key in self.catalog.CATALOG:
+                        self.catalog.CATALOG[key]['detail'] = entry['detail']
 
     def startup(self):
         # Sem consultas ao Ollama no Mac até o utilizador abrir o gestor.
@@ -196,7 +227,7 @@ class Manager:
             info.update(enabled=bool(self.catalog.lmx_enabled), ready=bool(self.lmx['items']),
                         approved=bool(self.app.prefs.get('localMaxxerApproval')),
                         ramMiB=stats['ramMiB'], freeMiB=stats['freeMiB'])
-        return dict(state=snapshot, lmx=info, online=self.online, suggestions=orchard_ollama.SUGGESTIONS,
+        return dict(state=snapshot, lmx=info, online=self.online, suggestions=orchard_ollama.suggestions(),
                     mlxFolder=str(self.catalog.mlx.EXTRA) if self.mac else '', notice=notice,
                     **flags(self.app))
 
@@ -215,16 +246,16 @@ class Manager:
         except Exception:
             self.catalog.CATALOG, self.catalog.lmx_enabled, app.prefs = previous
             raise
-        return self._view('LocalMaxxer ativo. Escolhe um modelo para o usar.' if fingerprint
-                          else 'Ligação desativada. Os modelos continuam na pasta do LocalMaxxer.')
+        return self._view(tr('LocalMaxxer ativo. Escolhe um modelo para o usar.', 'LocalMaxxer enabled. Choose a model to use it.') if fingerprint
+                          else tr('Ligação desativada. Os modelos continuam na pasta do LocalMaxxer.', 'Connection disabled. Your models remain in the LocalMaxxer folder.'))
 
     def _flag(self, d):
         model, flag, value = d.get('model'), d.get('flag'), d.get('value')
-        check(isinstance(model,str) and self.catalog.installed(model), 'Atualiza a lista de modelos.')
-        check(flag in ('hidden','favorite') and type(value) is bool, 'Preferência inválida.')
+        check(isinstance(model,str) and self.catalog.installed(model), tr('Atualiza a lista de modelos.', 'Refresh your model list.'))
+        check(flag in ('hidden','favorite') and type(value) is bool, tr('Preferência inválida.', 'Invalid preference.'))
         if flag == 'hidden' and value:
             check(model != self.app.prefs.get('model') or self.app.prefs.get('autoModel'),
-                  'Escolhe primeiro outro modelo para ocultares este.')
+                  tr('Escolhe primeiro outro modelo para ocultares este.', 'Select another model before hiding this one.'))
         current = flags(self.app)
         key = 'favorites' if flag == 'favorite' else 'hidden'
         for attr in current:
@@ -242,46 +273,48 @@ class Manager:
         if action == 'managerCancel':
             self.close()
             return emit(id=req,result=True)
-        check(app.db is not None and app.window_visible,'Abre e desbloqueia o Orchard.')
+        check(app.db is not None and app.window_visible,tr('Abre e desbloqueia o Orchard.', 'Open and unlock Orchard.'))
         check(not self.job and not app.active and not app.comparison and not app.art_job
-              and not getattr(app,'setup_job',None), _BUSY)
+              and not getattr(app,'setup_job',None), _msg_busy())
         pending,self.pending = self.pending,None
         if action == 'managerLmxDisable':
-            check(self.mac and app.prefs.get('localMaxxerApproval'), _REVIEW)
+            check(self.mac and app.prefs.get('localMaxxerApproval'), _msg_review())
             return emit(id=req, result=self._local_maxxer(''))
         if action == 'managerLmxReview':
             scan = self.lmx
-            check(self.mac and scan and scan['fingerprint'] and scan['items'], _REVIEW)
+            check(self.mac and scan and scan['fingerprint'] and scan['items'], _msg_review())
             token = secrets.token_urlsafe(24)
             self.pending = (token, time.monotonic()+180, dict(op='lmx',fingerprint=scan['fingerprint']))
-            detail = ('Permitir ao Orchard iniciar este motor externo quando escolheres um modelo '
+            detail = (tr('Permitir ao Orchard iniciar este motor externo quando escolheres um modelo '
                       'LocalMaxxer, incluindo preparação, testes e agendamentos autorizados?\n\n'
-                      'Motor · ' + scan['exe'] + '\nModelos · ' + scan['root'] +
-                      '\n\nO motor recebe o texto e contexto de cada pedido. Pode gravar estatísticas de uso '
+                      'Motor · ',
+                         'Allow Orchard to start this external engine when you choose a LocalMaxxer model, including preloading, tests and approved schedules?\n\nEngine · ') + scan['exe'] + tr('\nModelos · ', '\nModels · ') + scan['root'] +
+                      tr('\n\nO motor recebe o texto e contexto de cada pedido. Pode gravar estatísticas de uso '
                       'na pasta do modelo. Não recebe as ferramentas do Orchard. '
-                      'Podes desativar a ligação em Gerir modelos.')
-            return emit(id=req, result=dict(title='Ativar o LocalMaxxer?', token=token, detail=detail))
+                      'Podes desativar a ligação em Gerir modelos.',
+                         '\n\nThe engine receives the text and context of each request. It can write usage statistics to the model folder. It has no access to Orchard tools. You can disable the connection in Manage models.'))
+            return emit(id=req, result=dict(title=tr('Ativar o LocalMaxxer?', 'Enable LocalMaxxer?'), token=token, detail=detail))
         if action == 'managerFlag':
             return emit(id=req,result=self._flag(d))
         if action == 'managerReview':
             op, name = d.get('op'), d.get('name')
-            check(op in ('pull','delete') and isinstance(name,str), _REVIEW)
+            check(op in ('pull','delete') and isinstance(name,str), _msg_review())
         elif action == 'managerApply':
             check(pending and pending[0]==d.get('token') and pending[1]>time.monotonic()
-                  and d.get('confirmed') is True, _REVIEW)
+                  and d.get('confirmed') is True, _msg_review())
             plan = pending[2]
             if plan['op'] == 'lmx':
-                check(self.mac, _REVIEW)
+                check(self.mac, _msg_review())
                 self.lmx = lmx_catalog.scan()
                 check(self.lmx['items'] and self.lmx['fingerprint'] == plan['fingerprint'],
-                      'O motor ou a pasta mudou. Atualiza a lista e revê a autorização.')
+                      tr('O motor ou a pasta mudou. Atualiza a lista e revê a autorização.', 'The engine or folder changed. Refresh the list and review permissions.'))
                 return emit(id=req, result=self._local_maxxer(plan['fingerprint']))
             if plan['op'] == 'delete' and app.model:
                 item = self.catalog.CATALOG.get(app.model,{})
                 if item.get('engine')=='Ollama' or not self.mac:
                     app.release()
         else:
-            check(action=='managerList', _REVIEW)
+            check(action=='managerList', _msg_review())
         stop = threading.Event()
         self.job = (req,stop,action)
         app.workers.add(req)
@@ -307,7 +340,7 @@ class Manager:
             except ValueError as exc:
                 error = str(exc)
             except Exception:
-                error = 'Não foi possível concluir o pedido. Verifica o Ollama e atualiza os modelos.'
+                error = tr('Não foi possível concluir o pedido. Verifica o Ollama e atualiza os modelos.', 'Could not finish the request. Check Ollama and refresh your models.')
             app.inbox.put(('managerComplete',stop,result,error))
 
         try:
@@ -325,14 +358,14 @@ class Manager:
         app = self.app
         app.workers.discard(req)
         if app.db is None or stop.is_set():
-            return emit(id=req,error='Pedido interrompido. Atualiza a lista para confirmar o estado local.')
+            return emit(id=req,error=tr('Pedido interrompido. Atualiza a lista para confirmar o estado local.', 'Request interrupted. Refresh the list to check local status.'))
         if error:
             return emit(id=req,error=error)
         if action == 'managerReview':
-            check(app.window_visible, _REVIEW)
+            check(app.window_visible, _msg_review())
             token = secrets.token_urlsafe(24)
             self.pending = (token, time.monotonic()+180, result)
-            title = 'Transferir modelo?' if result['op']=='pull' else 'Remover modelo do Ollama?'
+            title = tr('Transferir modelo?', 'Download model?') if result['op']=='pull' else tr('Remover modelo do Ollama?', 'Remove model from Ollama?')
             return emit(id=req,result=dict(token=token,title=title,detail=result['detail']))
         items,notice,self.lmx = result
         self.online = items is not None

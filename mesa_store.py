@@ -4,6 +4,7 @@ from pathlib import Path
 import secrets
 import time
 
+from orchard_language import tr
 import files
 import mesa_engine
 import monitor
@@ -13,12 +14,14 @@ import routines
 
 ACTIONS = {'mesaList', 'mesaSave', 'mesaDelete', 'mesaSchedule', 'mesaReview', 'mesaImport', 'mesaExport'}
 MAX_JSON = 2 * 1024 * 1024
-_INVALID_JSON = 'Escolhe um ficheiro JSON da Mesa do Orchard, versão 1, até 2 MiB.'
-_STALE = 'O circuito mudou. Volta a abri-lo antes de continuar.'
-_EXPIRED = 'A autorização expirou ou o pedido mudou. Volta a rever os acessos.'
-_INCOMPATIBLE = 'Este circuito é incompatível ou está danificado.'
-_FOLDER = 'A pasta mudou. Revê os acessos antes de voltar a agendar.'
-_INTERVALS = {60: 'de hora a hora', 360: 'a cada 6 horas', 1440: 'a cada 24 horas'}
+_INVALID_JSON = ('Escolhe um ficheiro JSON da Mesa do Orchard, versão 1, até 2 MiB.',
+                'Choose an Orchard Agent Canvas JSON file, version 1, up to 2 MiB.')
+_STALE = ('O circuito mudou. Volta a abri-lo antes de continuar.', 'The circuit changed. Open it again before continuing.')
+_EXPIRED = ('A autorização expirou ou o pedido mudou. Volta a rever os acessos.',
+           'Permission expired or the request changed. Review access again.')
+_INCOMPATIBLE = ('Este circuito é incompatível ou está danificado.', 'This circuit is incompatible or damaged.')
+_FOLDER = ('A pasta mudou. Revê os acessos antes de voltar a agendar.', 'The folder changed. Review access before scheduling again.')
+_INTERVALS = {60: ('de hora a hora', 'every hour'), 360: ('a cada 6 horas', 'every 6 hours'), 1440: ('a cada 24 horas', 'every 24 hours')}
 check = hub.check
 
 
@@ -42,7 +45,7 @@ def _revision():
 
 
 def _clip(text, limit):
-    suffix = '\n[Excerto]'
+    suffix = tr('\n[Excerto]', '\n[Excerpt]')
     return text if len(text) <= limit else text[:limit - len(suffix)] + suffix
 
 
@@ -51,19 +54,19 @@ def _encode(graph):
 
 
 def _decode(spec, *, strict=False):
-    check(isinstance(spec, str) and len(spec) <= 2_000_000, _INCOMPATIBLE)
+    check(isinstance(spec, str) and len(spec) <= 2_000_000, tr(*_INCOMPATIBLE))
     try:
         payload = json.loads(spec)
     except (ValueError, RecursionError):
-        raise ValueError(_INCOMPATIBLE) from None
+        raise ValueError(tr(*_INCOMPATIBLE)) from None
     check(type(payload) is dict and payload.keys() == {'version', 'graph'}
-          and type(payload['version']) is int and payload['version'] == 1, _INCOMPATIBLE)
+          and type(payload['version']) is int and payload['version'] == 1, tr(*_INCOMPATIBLE))
     return mesa_engine.validate(payload.get('graph'), strict=strict)
 
 
 def _unique_fields(pairs):
     obj = dict(pairs)
-    check(len(obj) == len(pairs), _INVALID_JSON)
+    check(len(obj) == len(pairs), tr(*_INVALID_JSON))
     return obj
 
 
@@ -82,21 +85,21 @@ def _portable(data):
 
 def _import_json(text):
     try:
-        check(isinstance(text, str) and len(text.encode('utf-8')) <= MAX_JSON, _INVALID_JSON)
+        check(isinstance(text, str) and len(text.encode('utf-8')) <= MAX_JSON, tr(*_INVALID_JSON))
         obj = json.loads(text.removeprefix('\ufeff'), object_pairs_hook=_unique_fields)
         check(type(obj) is dict and obj.keys() == {'format', 'version', 'name', 'graph'}
               and obj['format'] == 'orchard-mesa' and type(obj['version']) is int
-              and obj['version'] == 1, _INVALID_JSON)
+              and obj['version'] == 1, tr(*_INVALID_JSON))
         # Também rejeitar valores não finitos e substitutos Unicode isolados escritos com escapes.
         json.dumps(obj, ensure_ascii=False, allow_nan=False).encode('utf-8')
     except (ValueError, RecursionError, OverflowError):
-        raise ValueError(_INVALID_JSON) from None
+        raise ValueError(tr(*_INVALID_JSON)) from None
     return _portable(obj)
 
 
 def restore_record(record):
     """Importar só o desenho validado, nunca o aval, resultados ou pastas da origem."""
-    check(record['id'] and record['pid'], _INCOMPATIBLE)
+    check(record['id'] and record['pid'], tr(*_INCOMPATIBLE))
     record.update(name=routines._text(record['name'], 80, True), spec=_encode(_decode(record['spec'])),
                   revision=_revision(), minutes=0, due=0, scope='', failures=0, last='', lastAt=0)
 
@@ -107,9 +110,9 @@ def _item(row):
 
 
 def _find(app, pid, cid):
-    check(isinstance(cid, str) and cid, _STALE)
+    check(isinstance(cid, str) and cid, tr(*_STALE))
     row = app.db.execute('SELECT * FROM orchard_circuits WHERE id=? AND pid=?', (cid, pid)).fetchone()
-    check(row, _STALE)
+    check(row, tr(*_STALE))
     return row
 
 
@@ -121,9 +124,9 @@ def _access(project, graph):
         if node['type'] == 'file':
             path = cfg['path']
             parts = files._parts(path)
-            check(scope['root'], 'Associa uma pasta local ao projeto antes de ler ficheiros.')
-            check(scope['root'].isprintable(), 'Escolhe uma pasta sem caracteres ocultos.')
-            check(files._kind(parts[-1]) in files.READABLE, 'Escolhe um formato de ficheiro suportado.')
+            check(scope['root'], tr('Associa uma pasta local ao projeto antes de ler ficheiros.', 'Link a local folder to the project before reading files.'))
+            check(scope['root'].isprintable(), tr('Escolhe uma pasta sem caracteres ocultos.', 'Choose a folder without hidden characters.'))
+            check(files._kind(parts[-1]) in files.READABLE, tr('Escolhe um formato de ficheiro suportado.', 'Choose a supported file format.'))
             with files._directory(scope['root'], parts[:-1]) as (_, chain):
                 scope['chains'][path] = chain
         elif node['type'] == 'site':
@@ -133,34 +136,39 @@ def _access(project, graph):
 
 def read_file(scope, path):
     """Leitura pelo descritor da própria pasta revista. Também usa o adaptador de PC."""
-    check(scope and isinstance(path, str) and path in scope['chains'], _EXPIRED)
+    check(scope and isinstance(path, str) and path in scope['chains'], tr(*_EXPIRED))
     parts = files._parts(path)
     with files._directory(scope['root'], parts[:-1]) as (fd, chain):
-        check(chain == scope['chains'][path], _FOLDER)
+        check(chain == scope['chains'][path], tr(*_FOLDER))
         data, _ = files._file(fd, parts[-1], files.MAX_INPUT)
-    check(data is not None, 'Não encontrei o ficheiro na pasta do projeto.')
+    check(data is not None, tr('Não encontrei o ficheiro na pasta do projeto.', 'File not found in the project folder.'))
     return _clip(files._extract(data, files._kind(parts[-1])), files.MAX_READ)
 
 
 def _detail(project, graph, scope, interval=0, name=''):
     project_name = ''.join(c for c in project['name'] if c.isprintable())
-    lines = [f"Projeto «{project_name}»"]
+    lines = [tr(f"Projeto «{project_name}»", f"Project “{project_name}”")]
     if interval:
-        lines.extend([f"Executar «{name}» {_INTERVALS[interval]}. A primeira execução será daqui a {interval // 60} h.",
-                      'Requer o Orchard aberto e o cofre desbloqueado. A execução em segundo plano depende das definições.',
-                      'Guardar o último resultado na Mesa. Podes pausar o circuito a qualquer momento.'])
+        lines.extend([tr(f"Executar «{name}» {tr(*_INTERVALS[interval])}. A primeira execução será daqui a {interval // 60} h.",
+                      f"Run “{name}” {tr(*_INTERVALS[interval])}. The first run starts in {interval // 60} h."),
+                      tr('Requer o Orchard aberto e o cofre desbloqueado. A execução em segundo plano depende das definições.',
+                      'Keep Orchard running and the vault unlocked. Background runs depend on your settings.'),
+                      tr('Guardar o último resultado na Mesa. Podes pausar o circuito a qualquer momento.',
+                      'Save the latest result in Agent Canvas. You can pause the circuit at any time.')])
     else:
-        lines.append('Autorizar apenas esta execução.')
+        lines.append(tr('Autorizar apenas esta execução.', 'Allow this run only.'))
     if any(n['type'] == 'project' for n in graph['nodes']):
-        lines.append('Ler a descrição do projeto.')
+        lines.append(tr('Ler a descrição do projeto.', 'Read the project description.'))
     for path in scope['chains']:
-        lines.append('Ler ficheiro · ' + str(Path(scope['root']) / path))
+        lines.append(tr('Ler ficheiro · ', 'Read file · ') + str(Path(scope['root']) / path))
     if scope['sites']:
-        lines.append('Consultar páginas HTTPS públicas. Cada site recebe o teu IP e o endereço pedido.')
+        lines.append(tr('Consultar páginas HTTPS públicas. Cada site recebe o teu IP e o endereço pedido.',
+                     'Read public HTTPS pages. Each website receives your IP address and the requested URL.'))
         lines.extend(scope['sites'])
     for node in graph['nodes']:
         if node['type'] == 'agent':
-            lines.append(f"Agente local · {node['name']} · {node['config']['model'] or 'modelo atual'}")
+            lines.append(tr(f"Agente local · {node['name']} · {node['config']['model'] or 'modelo atual'}",
+                         f"Local agent · {node['name']} · {node['config']['model'] or 'current model'}"))
     return '\n'.join(lines)
 
 
@@ -173,7 +181,7 @@ def _preview(app, plan, detail):
 def _confirm(app, token, plan):
     pending = getattr(app, 'mesa_pending', None)
     app.mesa_pending = None
-    check(pending and pending[0] == token and time.monotonic() < pending[1] and pending[2] == plan, _EXPIRED)
+    check(pending and pending[0] == token and time.monotonic() < pending[1] and pending[2] == plan, tr(*_EXPIRED))
 
 
 def _manual(app, d, review):
@@ -241,7 +249,7 @@ def _save(app, d, pid, row=None):
 
 def _schedule(app, d, project, row):
     minutes = d.get('minutes')
-    check(type(minutes) is int and (minutes == 0 or minutes in _INTERVALS), 'Escolhe um intervalo válido.')
+    check(type(minutes) is int and (minutes == 0 or minutes in _INTERVALS), tr('Escolhe um intervalo válido.', 'Choose a valid interval.'))
     pid, cid = row['pid'], row['id']
     due, saved = 0, ''
     if minutes:
@@ -257,13 +265,13 @@ def _schedule(app, d, project, row):
     _cancel(app, pid, cid)
     app.db.execute("""UPDATE orchard_circuits SET minutes=?, due=?, revision=?, scope=?, failures=0
                       WHERE id=? AND pid=?""", (minutes, due, _revision(), saved, cid, pid))
-    hub.event(app, pid, 'Mesa · ' + row['name'], _INTERVALS.get(minutes, 'Agendamento removido'),
-              'Autorizada' if minutes else 'Pausada')
+    hub.event(app, pid, tr('Mesa · ', 'Agent Canvas · ') + row['name'], tr(*_INTERVALS[minutes]) if minutes else tr('Agendamento removido', 'Schedule removed'),
+              tr('Autorizada', 'Allowed') if minutes else tr('Pausada', 'Paused'))
     return dict(item=_item(_find(app, pid, cid)))
 
 
 def handle(app, op, d):
-    check(op in ACTIONS, 'Pedido desconhecido.')
+    check(op in ACTIONS, tr('Pedido desconhecido.', 'Unknown request.'))
     if op == 'mesaReview':
         return _manual(app, d, True)
     pid, cid = d['pid'], d.get('circuit', '')
@@ -274,16 +282,16 @@ def handle(app, op, d):
         data = _portable(d)
         text = json.dumps(dict(format='orchard-mesa', version=1, **data),
                           ensure_ascii=False, allow_nan=False, indent=2) + '\n'
-        check(len(text.encode('utf-8')) <= MAX_JSON, _INVALID_JSON)
+        check(len(text.encode('utf-8')) <= MAX_JSON, tr(*_INVALID_JSON))
         return dict(text=text, name=data['name'])
     if op == 'mesaList':
         rows = app.db.execute('SELECT * FROM orchard_circuits WHERE pid=? ORDER BY rowid DESC', (pid,))
         return dict(items=[_item(row) for row in rows])
     if op == 'mesaSave' and not cid:
-        check(cid in ('', None) and not d.get('revision'), _STALE)
+        check(cid in ('', None) and not d.get('revision'), tr(*_STALE))
         return _save(app, d, pid)
     row = _find(app, pid, cid)
-    check(row['revision'] == d.get('revision'), _STALE)
+    check(row['revision'] == d.get('revision'), tr(*_STALE))
     if op == 'mesaSave':
         return _save(app, d, pid, row)
     if op == 'mesaSchedule':
@@ -299,7 +307,7 @@ def _pause(app, row, message, failures=0):
         app.db.execute("""UPDATE orchard_circuits SET minutes=0, due=0, scope='', failures=?, revision=?, last=?, lastAt=?
                           WHERE id=? AND pid=? AND revision=?""",
                        (failures, _revision(), _clip(message, 12000), _now(), row['id'], row['pid'], row['revision']))
-        hub.event(app, row['pid'], 'Mesa · ' + row['name'], message, 'Pausada')
+        hub.event(app, row['pid'], tr('Mesa · ', 'Agent Canvas · ') + row['name'], message, tr('Pausada', 'Paused'))
 
 
 def tick(app, start):
@@ -314,13 +322,13 @@ def tick(app, start):
         return
     pid, cid = row['pid'], row['id']
     try:
-        check(row['minutes'] in _INTERVALS, _INCOMPATIBLE)
+        check(row['minutes'] in _INTERVALS, tr(*_INCOMPATIBLE))
         graph = _decode(row['spec'], strict=True)
         scope = _access(app.get('projects', pid), graph)
-        check(scope == json.loads(row['scope']), _FOLDER)
+        check(scope == json.loads(row['scope']), tr(*_FOLDER))
     except (OSError, ValueError, TypeError, RecursionError):
-        _pause(app, row, 'Agendamento em pausa. Revê o circuito e os acessos.')
-        app.notice_extension('mesa', state='scheduled', pid=pid, error='Agendamento em pausa. Revê os acessos.')
+        _pause(app, row, tr('Agendamento em pausa. Revê o circuito e os acessos.', 'Schedule paused. Review the circuit and its permissions.'))
+        app.notice_extension('mesa', state='scheduled', pid=pid, error=tr('Agendamento em pausa. Revê os acessos.', 'Schedule paused. Review access.'))
         return
 
     with app.db:
@@ -340,25 +348,25 @@ def tick(app, start):
         if not current or current['revision'] != row['revision'] or not current['minutes']:
             return
         try:
-            check(_access(app.get('projects', pid), graph) == scope, _FOLDER)
+            check(_access(app.get('projects', pid), graph) == scope, tr(*_FOLDER))
         except (ValueError, OSError):
-            _pause(app, row, _FOLDER)
+            _pause(app, row, tr(*_FOLDER))
             return
         failures = row['failures'] + 1 if error else 0
-        message = _clip('Erro · ' + error if error else text, 12000)
+        message = _clip(tr('Erro · ', 'Error · ') + error if error else text, 12000)
         if failures >= 3:
-            _pause(app, row, 'Pausa após três falhas. ' + message, failures)
+            _pause(app, row, tr('Pausa após três falhas. ', 'Paused after three failures. ') + message, failures)
             return
         with app.db:
             app.db.execute("""UPDATE orchard_circuits SET last=?, lastAt=?, failures=?
                               WHERE id=? AND pid=? AND revision=?""",
                            (message, _now(), failures, cid, pid, row['revision']))
-            hub.event(app, pid, 'Mesa · ' + row['name'], 'Execução agendada', 'Erro' if error else 'Concluída')
+            hub.event(app, pid, tr('Mesa · ', 'Agent Canvas · ') + row['name'], tr('Execução agendada', 'Scheduled run'), tr('Erro', 'Error') if error else tr('Concluída', 'Completed'))
 
     try:
         start(pid, graph, done)
     except Exception as exc:
         if app.mesa_running is not running:
             raise
-        done('', str(exc) if isinstance(exc, ValueError) else 'Não consegui iniciar a execução agendada.')
-        app.notice_extension('mesa', state='scheduled', pid=pid, error='Não consegui iniciar a execução agendada.')
+        done('', str(exc) if isinstance(exc, ValueError) else tr('Não consegui iniciar a execução agendada.', 'Could not start the scheduled run.'))
+        app.notice_extension('mesa', state='scheduled', pid=pid, error=tr('Não consegui iniciar a execução agendada.', 'Could not start the scheduled run.'))

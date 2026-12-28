@@ -1,4 +1,5 @@
 """Modelos de conversa do Ollama. A autorização fica no serviço, fora da janela."""
+from orchard_language import tr
 from concurrent.futures import ThreadPoolExecutor
 import re
 import time
@@ -11,38 +12,51 @@ except ImportError:
 
 # Tamanhos aproximados em bytes, segundo a biblioteca do Ollama. As etiquetas
 # podem mudar e o motor pode reutilizar ficheiros de outras instalações.
-SUGGESTIONS = [
-    dict(name='gemma3:1b', label='Gemma 3 1B', detail='Leve · Perguntas curtas', size=806_000_000),
-    dict(name='qwen3.5:0.8b', label='Qwen3.5 0.8B', detail='Leve · Tarefas rápidas', size=1_322_069_277),
-    dict(name='llama3.2:3b', label='Llama 3.2 3B', detail='Conversa · Resumos', size=2_000_000_000),
-    dict(name='phi4-mini:latest', label='Phi-4 Mini', detail='Análise · Matemática', size=2_500_000_000),
-    dict(name='qwen3:4b', label='Qwen3 4B', detail='Conversa · Raciocínio', size=2_500_000_000),
-    dict(name='qwen3.5:2b', label='Qwen3.5 2B', detail='Equilíbrio · Uso diário', size=2_683_396_812),
-    dict(name='qwen3.5:4b', label='Qwen3.5 4B', detail='Equilíbrio · Texto e imagens', size=3_324_173_934),
-    dict(name='gemma3:4b', label='Gemma 3 4B', detail='Visão · Texto e imagens', size=3_400_000_000),
-    dict(name='mistral:7b', label='Mistral 7B', detail='Escrita · Texto longo', size=4_400_000_000),
-    dict(name='qwen2.5-coder:7b', label='Qwen2.5 Coder 7B', detail='Código · Programação', size=4_700_000_000),
-    dict(name='deepseek-r1:8b', label='DeepSeek R1 8B', detail='Raciocínio · Análise', size=5_200_000_000),
-    dict(name='qwen3.5:9b', label='Qwen3.5 9B', detail='Análise · Texto e imagens', size=6_550_825_550),
-]
+def suggestions():
+    return [
+        dict(name='gemma3:1b', label='Gemma 3 1B', detail=tr('Leve · Perguntas curtas', 'Lightweight · Short questions'), size=806_000_000),
+        dict(name='qwen3.5:0.8b', label='Qwen3.5 0.8B', detail=tr('Leve · Tarefas rápidas', 'Lightweight · Quick tasks'), size=1_322_069_277),
+        dict(name='llama3.2:3b', label='Llama 3.2 3B', detail=tr('Conversa · Resumos', 'Chat · Summaries'), size=2_000_000_000),
+        dict(name='phi4-mini:latest', label='Phi-4 Mini', detail=tr('Análise · Matemática', 'Analysis · Math'), size=2_500_000_000),
+        dict(name='qwen3:4b', label='Qwen3 4B', detail=tr('Conversa · Raciocínio', 'Chat · Reasoning'), size=2_500_000_000),
+        dict(name='qwen3.5:2b', label='Qwen3.5 2B', detail=tr('Equilíbrio · Uso diário', 'Balanced · Everyday use'), size=2_683_396_812),
+        dict(name='qwen3.5:4b', label='Qwen3.5 4B', detail=tr('Equilíbrio · Texto e imagens', 'Balanced · Text and images'), size=3_324_173_934),
+        dict(name='gemma3:4b', label='Gemma 3 4B', detail=tr('Visão · Texto e imagens', 'Vision · Text and images'), size=3_400_000_000),
+        dict(name='mistral:7b', label='Mistral 7B', detail=tr('Escrita · Texto longo', 'Writing · Long text'), size=4_400_000_000),
+        dict(name='qwen2.5-coder:7b', label='Qwen2.5 Coder 7B', detail=tr('Código · Programação', 'Code · Programming'), size=4_700_000_000),
+        dict(name='deepseek-r1:8b', label='DeepSeek R1 8B', detail=tr('Raciocínio · Análise', 'Reasoning · Analysis'), size=5_200_000_000),
+        dict(name='qwen3.5:9b', label='Qwen3.5 9B', detail=tr('Análise · Texto e imagens', 'Analysis · Text and images'), size=6_550_825_550),
+    ]
+
+
+SUGGESTIONS = suggestions()
 
 # Só o catálogo oficial e os espaços de autores no mesmo registo. Sem URLs,
 # outros servidores, seletores de origem, caminhos, parâmetros ou comandos.
 _NAME = re.compile(r'(?:[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}/)?[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}'
                    r'(?::[a-zA-Z0-9][a-zA-Z0-9._-]{0,79})?')
-_CHANGED = 'O modelo mudou. Atualiza a lista e revê a operação.'
-_INVALID = 'Indica um modelo local do Ollama, por exemplo gemma3:1b ou autor/modelo:versão.'
-_CANCEL = 'Pedido interrompido. Atualiza a lista para confirmar o estado local.'
+
+
+def _msg_changed():
+    return tr('O modelo mudou. Atualiza a lista e revê a operação.', 'The model changed. Refresh the list and review the action.')
+
+
+def _msg_invalid():
+    return tr('Indica um modelo local do Ollama, por exemplo gemma3:1b ou autor/modelo:versão.', 'Enter a local Ollama model, such as gemma3:1b or author/model:version.')
+
+
+def _msg_cancel():
+    return tr('Pedido interrompido. Atualiza a lista para confirmar o estado local.', 'Request interrupted. Refresh the list to check local status.')
 _CAPS = frozenset(('completion', 'tools', 'vision', 'thinking'))
 
 
 def _name(value):
     if (not client._local_name(value) or not _NAME.fullmatch(value)
             or value.lower().partition(':')[0].endswith('-cloud')):
-        raise ValueError(_INVALID)
+        raise ValueError(_msg_invalid())
     name = value if ':' in value else value + ':latest'
     if not client._local_name(name):
-        raise ValueError(_INVALID)
+        raise ValueError(_msg_invalid())
     return name
 
 
@@ -60,7 +74,7 @@ def _index(*, strict=True):
         names = [item.get(k) for k in ('model', 'name') if item.get(k)] if isinstance(item, dict) else []
         if not names or any(not isinstance(n, str) or not n.strip() for n in names):
             if strict:
-                raise ValueError('Não consegui verificar os nomes no Ollama local. Atualiza a lista.')
+                raise ValueError(tr('Não consegui verificar os nomes no Ollama local. Atualiza a lista.', 'Could not verify model names in local Ollama. Refresh your list.'))
             continue
         keys = {_key(n) for n in names}
         for key in keys:
@@ -71,7 +85,7 @@ def _index(*, strict=True):
 
 
 def _size(n):
-    return f'{n/1e9:.2f} GB'.replace('.', ',')
+    return f'{n/1e9:.2f} GB'.replace('.', tr(',', '.'))
 
 
 def _entry(item, deadline):
@@ -108,7 +122,7 @@ def _entry(item, deadline):
         removable = bool(digest)
     except ValueError:
         removable = False
-    return dict(label=name, detail='Ollama local · ' + _size(size), size=size, digest=digest,
+    return dict(label=name, detail=tr('Ollama local · ', 'Local Ollama · ') + _size(size), size=size, digest=digest,
                 family=field('family'), parameters=field('parameter_size'),
                 quantization=field('quantization_level'), capabilities=sorted(_CAPS.intersection(caps)),
                 removable=removable)
@@ -128,37 +142,39 @@ def inventory():
 def review(op, name):
     """Preparar uma proposta só com consultas locais. O serviço guarda o plano."""
     if op not in ('pull', 'delete'):
-        raise ValueError('Operação de modelo desconhecida.')
+        raise ValueError(tr('Operação de modelo desconhecida.', 'Unknown model action.'))
     name = _name(name)
     key = _key(name)
     models = _index()
     if op == 'pull':
         if key in models:
-            raise ValueError('Já existe um modelo com esse nome no Ollama. Escolhe outra etiqueta.')
+            raise ValueError(tr('Já existe um modelo com esse nome no Ollama. Escolhe outra etiqueta.', 'Ollama already has a model with this name. Choose another tag.'))
         estimate = next((row['size'] for row in SUGGESTIONS if row['name'] == key), None)
-        size = 'Cerca de ' + _size(estimate) if estimate else 'Tamanho desconhecido'
-        origin = 'Catálogo do Ollama' if '/' not in key else 'Comunidade do Ollama · ' + key.split('/')[0]
-        detail = (f'{name}\n{origin} · {size}\n\nO Ollama vai contactar o registo pela Internet e '
+        size = tr('Cerca de ', 'About ') + _size(estimate) if estimate else tr('Tamanho desconhecido', 'Unknown size')
+        origin = tr('Catálogo do Ollama', 'Ollama catalog') if '/' not in key else tr('Comunidade do Ollama · ', 'Ollama community · ') + key.split('/')[0]
+        detail = (tr(f'{name}\n{origin} · {size}\n\nO Ollama vai contactar o registo pela Internet e '
                   'guardar o modelo neste computador. O espaço necessário pode variar. '
-                  'Confirma a origem e a licença. Outras aplicações locais também o poderão usar.')
+                  'Confirma a origem e a licença. Outras aplicações locais também o poderão usar.',
+                     f'{name}\n{origin} · {size}\n\nOllama will contact the registry over the internet and store the model on this computer. The space required may vary. Check the source and license. Other local apps may also use this model.'))
         return dict(op=op, name=name, detail=detail, size=estimate)
     row = _entry(models.get(key), time.monotonic() + 2)
     if not row or not row['removable']:
-        raise ValueError('Não consegui confirmar a versão local a remover. Atualiza os modelos.')
-    detail = (f'{row["label"]}\nOllama local · {_size(row["size"])}\n\nEsta remoção afeta todas as '
+        raise ValueError(tr('Não consegui confirmar a versão local a remover. Atualiza os modelos.', 'Could not confirm which local version to remove. Refresh your models.'))
+    detail = (tr(f'{row["label"]}\nOllama local · {_size(row["size"])}\n\nEsta remoção afeta todas as '
               'aplicações que usam o mesmo Ollama. Os ficheiros partilhados podem continuar no disco. '
-              'O Orchard mantém as conversas. Para voltares a usar o modelo terás de o instalar novamente.')
+              'O Orchard mantém as conversas. Para voltares a usar o modelo terás de o instalar novamente.',
+                 f'{row["label"]}\nLocal Ollama · {_size(row["size"])}\n\nRemoval affects every app using the same Ollama instance. Shared files may remain on disk. Orchard keeps your chats. To use the model again, reinstall it.'))
     return dict(op=op, name=name, detail=detail, size=row['size'], digest=row['digest'])
 
 
 def _check(stop):
     if stop.is_set():
-        raise ValueError(_CANCEL)
+        raise ValueError(_msg_cancel())
 
 
 def _pull(plan, stop, progress):
     name = plan['name']
-    progress(None, 'A pedir o modelo ao Ollama…')
+    progress(None, tr('A pedir o modelo ao Ollama…', 'Requesting the model from Ollama…'))
     totals, counts = {}, {}
     last = -1
     with client._response('/api/pull', dict(model=name, stream=True), stop) as response:
@@ -166,13 +182,13 @@ def _pull(plan, stop, progress):
             _check(stop)
             raw = response.readline(65537)
             if not raw or len(raw) > 65536:
-                raise ValueError('Transferência incompleta. Verifica o modelo e a ligação.')
+                raise ValueError(tr('Transferência incompleta. Verifica o modelo e a ligação.', 'Incomplete download. Check the model and your connection.'))
             msg = client._decode(raw)
             status = msg.get('status')
             if status == 'success':
                 return
             if status in ('verifying sha256 digest', 'writing manifest'):
-                progress(None, 'A verificar os ficheiros…')
+                progress(None, tr('A verificar os ficheiros…', 'Verifying files…'))
                 continue
             digest, total, count = msg.get('digest'), msg.get('total'), msg.get('completed')
             if not isinstance(digest, str) or not 0 < len(digest) <= 128:
@@ -182,13 +198,13 @@ def _pull(plan, stop, progress):
             if type(count) is int and 0 <= count < 2**53:
                 counts[digest] = count
             if len(totals) > 256 or len(counts) > 256:
-                raise ValueError('O Ollama devolveu demasiados ficheiros para este modelo.')
+                raise ValueError(tr('O Ollama devolveu demasiados ficheiros para este modelo.', 'Ollama returned too many files for this model.'))
             # O Ollama comunica cada camada em separado, sem total geral.
             received = sum(counts.values())
             estimate = max(plan['size'] or 0, sum(totals.values()))
             percent = min(99, received * 100 // estimate) if estimate else None
             if percent is not None and percent > last:
-                progress(percent, 'A transferir · ' + _size(received))
+                progress(percent, tr('A transferir · ', 'Downloading · ') + _size(received))
                 last = percent
 
 
@@ -196,7 +212,7 @@ def execute(plan, stop, progress):
     """Só após confirmação do plano no serviço. Nunca aceitar uma URL da interface."""
     _check(stop)
     if not isinstance(plan, dict) or review(plan.get('op'), plan.get('name')) != plan:
-        raise ValueError(_CHANGED)
+        raise ValueError(_msg_changed())
     _check(stop)
     name = plan['name']
     key = _key(name)
@@ -215,10 +231,11 @@ def execute(plan, stop, progress):
         raise
     if plan['op'] == 'delete':
         if key in result:
-            raise ValueError('O modelo continua no Ollama. Atualiza a lista e tenta novamente.')
-        return name + ' removido do Ollama.'
+            raise ValueError(tr('O modelo continua no Ollama. Atualiza a lista e tenta novamente.', 'The model is still in Ollama. Refresh your list and try again.'))
+        return name + tr(' removido do Ollama.', ' removed from Ollama.')
     if not _entry(result.get(key), time.monotonic() + 2):
-        raise ValueError('Transferência concluída. Não consegui confirmar suporte para conversa local. '
-                         'O modelo pode continuar no disco. Verifica-o no Ollama.')
-    progress(100, 'Modelo disponível.')
-    return name + ' instalado no Ollama.'
+        raise ValueError(tr('Transferência concluída. Não consegui confirmar suporte para conversa local. '
+                         'O modelo pode continuar no disco. Verifica-o no Ollama.',
+                            'Download complete. Could not confirm support for local chat. The model may still be on disk. Check Ollama.'))
+    progress(100, tr('Modelo disponível.', 'Model available.'))
+    return name + tr(' instalado no Ollama.', ' installed in Ollama.')

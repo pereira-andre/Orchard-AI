@@ -1,4 +1,5 @@
 """Medições locais. Só a fila principal lê e escreve na base do utilizador."""
+from orchard_language import tr
 import json
 import threading
 import time
@@ -50,7 +51,7 @@ class Comparison:
         if not (isinstance(models, list) and 1 <= len(models) <= 8
                 and all(isinstance(m, str) and catalog.installed(m) for m in models)
                 and len(set(models)) == len(models)):
-            raise ValueError('Escolhe entre um e oito modelos locais distintos.')
+            raise ValueError(tr('Escolhe entre um e oito modelos locais distintos.', 'Choose one to eight distinct local models.'))
         self.req, self.models = req, models
         self.versions = {m: _version(catalog, m) for m in models}
         self.desktop = getattr(catalog, 'direct_offline', False)
@@ -58,7 +59,7 @@ class Comparison:
         self.mac_lmx = {m for m in models if not self.desktop and m.startswith('lmx:')}
         self.lmx_fingerprint = getattr(catalog, 'lmx_enabled', '')
         if self.mac_lmx and (not hasattr(catalog, 'PATHS') or not all(self.versions[m] for m in self.mac_lmx)):
-            raise ValueError('Confirma o LocalMaxxer no gestor de modelos antes de testar.')
+            raise ValueError(tr('Confirma o LocalMaxxer no gestor de modelos antes de testar.', 'Confirm LocalMaxxer in the model manager before testing.'))
         self.inventory = getattr(catalog, 'inventory', None)
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self._run, args=(inbox,), daemon=True)
@@ -83,7 +84,7 @@ class Comparison:
                     if not self.stop.is_set():
                         errors[name] = str(exc)[:280]
                 except Exception:
-                    errors[name] = 'Não foi possível testar este modelo.'
+                    errors[name] = tr('Não foi possível testar este modelo.', 'Could not test this model.')
             if self.mac_ollama.intersection(done):
                 from orchard_ollama import client
                 current = client.discover()
@@ -91,7 +92,7 @@ class Comparison:
                     item = current.get(name.removeprefix('ollama:'))
                     if not item or self.versions[name] != _revision(item):
                         del done[name]
-                        errors[name] = 'O modelo mudou durante o teste. Atualiza a lista.'
+                        errors[name] = tr('O modelo mudou durante o teste. Atualiza a lista.', 'The model changed during the test. Refresh your list.')
             if done and self.inventory:
                 # Outra aplicação pode substituir um modelo no Ollama durante a medição.
                 try:
@@ -101,7 +102,7 @@ class Comparison:
                 for name in list(done):
                     if name not in current or self.versions[name] != _revision(current[name]):
                         del done[name]
-                        errors[name] = 'Não consegui confirmar a versão do modelo. Atualiza a lista e repete o teste.'
+                        errors[name] = tr('Não consegui confirmar a versão do modelo. Atualiza a lista e repete o teste.', 'Could not verify the model version. Refresh your list and test again.')
         finally:
             inbox.put(('testComplete', self, done, errors))
 
@@ -110,7 +111,7 @@ class Comparison:
             for name, row in done.items():
                 version = self.versions[name]
                 if not version or not catalog.installed(name) or version != _version(catalog, name):
-                    errors[name] = 'O modelo mudou durante o teste. Volta a testar.'
+                    errors[name] = tr('O modelo mudou durante o teste. Volta a testar.', 'The model changed during the test. Test it again.')
                     continue
                 db.execute('INSERT OR REPLACE INTO model_tests VALUES(?,?,?)',
                            (name, version, json.dumps(row, allow_nan=False)))

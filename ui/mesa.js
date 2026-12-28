@@ -4,41 +4,41 @@
 const mesa=(()=>{
   let session=null
   const types={
-    text:['Texto','text','#c48a36',{text:''}],
-    project:['Projeto','folder','#c48a36',{}],
-    file:['Ficheiro','doc','#c48a36',{path:''}],
-    site:['Site','globe','#c48a36',{url:''}],
-    agent:['Agente','brain','#9374cd',{role:'Resume os pontos principais em três frases.',model:''}],
-    fn:['Função','function','#558abe',{op:'trim'}],
-    code:['Código','code','#558abe',{expr:'text.strip().upper()'}],
-    condition:['Condição','branch','#558abe',{contains:''}],
-    merge:['Juntar','n8n','#558abe',{}],
-    output:['Resultado','check','#3f996a',{}]
+    text:[uiText('Texto','Text'),'text','#c48a36',{text:''}],
+    project:[uiText('Projeto','Project'),'folder','#c48a36',{}],
+    file:[uiText('Ficheiro','File'),'doc','#c48a36',{path:''}],
+    site:[uiText('Site','Website'),'globe','#c48a36',{url:''}],
+    agent:[uiText('Agente','Agent'),'brain','#9374cd',{role:uiText('Resume os pontos principais em três frases.','Summarize the main points in three sentences.'),model:''}],
+    fn:[uiText('Função','Function'),'function','#558abe',{op:'trim'}],
+    code:[uiText('Código','Code'),'code','#558abe',{expr:'text.strip().upper()'}],
+    condition:[uiText('Condição','Condition'),'branch','#558abe',{contains:''}],
+    merge:[uiText('Juntar','Merge'),'n8n','#558abe',{}],
+    output:[uiText('Resultado','Result'),'check','#3f996a',{}]
   }
-  const ops={trim:'Aparar espaços',upper:'Maiúsculas',lower:'Minúsculas',sort:'Ordenar linhas',unique:'Remover linhas repetidas',count:'Contar palavras',lines:'Contar linhas',first:'Primeira linha'}
-  const intervals={0:'Sem agendamento',60:'De hora a hora',360:'A cada 6 horas',1440:'A cada 24 horas'}
+  const ops={trim:uiText('Aparar espaços','Trim whitespace'),upper:uiText('Maiúsculas','Uppercase'),lower:uiText('Minúsculas','Lowercase'),sort:uiText('Ordenar linhas','Sort lines'),unique:uiText('Remover linhas repetidas','Remove duplicate lines'),count:uiText('Contar palavras','Count words'),lines:uiText('Contar linhas','Count lines'),first:uiText('Primeira linha','First line')}
+  const intervals={0:uiText('Sem agendamento','Not scheduled'),60:uiText('De hora a hora','Every hour'),360:uiText('A cada 6 horas','Every 6 hours'),1440:uiText('A cada 24 horas','Every 24 hours')}
   const examples=[
-    ['Notas da reunião','A Clara transforma apontamentos em tarefas.',['text','agent','output']],
-    ['Triagem de pedidos','Separa os pedidos urgentes dos restantes.',['text','condition','output','output']],
-    ['Vigiar uma página','Lê uma página pública e destaca os pontos importantes.',['site','agent','output']],
-    ['Organizar texto','Elimina repetições, ordena e formata uma lista.',['text','fn','fn','code','output']],
-    ['Revisão por dois agentes','A Inês identifica a pessoa e o Luís procura o prazo.',['text','agent','agent','merge','output']]
+    [uiText('Notas da reunião','Meeting notes'),uiText('A Clara transforma apontamentos em tarefas.','Clara turns meeting notes into tasks.'),['text','agent','output']],
+    [uiText('Triagem de pedidos','Request routing'),uiText('Separa os pedidos urgentes dos restantes.','Separate urgent requests from other requests.'),['text','condition','output','output']],
+    [uiText('Vigiar uma página','Monitor a web page'),uiText('Lê uma página pública e destaca os pontos importantes.','Read a public web page and highlight key points.'),['site','agent','output']],
+    [uiText('Organizar texto','Organize text'),uiText('Elimina repetições, ordena e formata uma lista.','Remove duplicates, sort and format a list.'),['text','fn','fn','code','output']],
+    [uiText('Revisão por dois agentes','Two-agent review'),uiText('A Inês identifica a pessoa e o Luís procura o prazo.','Inês identifies the person and Luís finds the deadline.'),['text','agent','agent','merge','output']]
   ]
   function sample(i){
     const labels=[
-      ['Apontamentos','Clara','Próximos passos'],
-      ['Pedido recebido','É urgente?','Prioridade alta','Fila normal'],
-      ['Página pública','Duarte','Boletim'],
-      ['Lista de compras','Sem repetições','Ordem alfabética','Formatar','Lista final'],
-      ['Pedido','Inês','Luís','Combinar','Conclusão']
+      [uiText('Apontamentos','Notes'),'Clara',uiText('Próximos passos','Next steps')],
+      [uiText('Pedido recebido','Incoming request'),uiText('É urgente?','Is it urgent?'),uiText('Prioridade alta','High priority'),uiText('Fila normal','Standard queue')],
+      [uiText('Página pública','Public web page'),'Duarte',uiText('Boletim','Bulletin')],
+      [uiText('Lista de compras','Shopping list'),uiText('Sem repetições','Remove duplicates'),uiText('Ordem alfabética','Sort alphabetically'),uiText('Formatar','Format'),uiText('Lista final','Final list')],
+      [uiText('Pedido','Request'),'Inês','Luís',uiText('Combinar','Combine'),uiText('Conclusão','Conclusion')]
     ][i]
     const options=[
-      [{text:'A Marta envia o orçamento até sexta. O Tiago confirma a sala amanhã. A Ana apresenta a proposta na terça-feira.'},{role:'Extrai as tarefas. Indica o responsável e o prazo de cada uma. Escreve «por definir» se faltar algum dado. Responde em lista e não inventes dados.'}],
-      [{text:'Urgente! Confirmar entrega antes das 16h.'},{contains:'urgente'}],
-      [{url:'https://example.com/'},{role:'Identifica o assunto e resume as novidades visíveis nesta página. Se não houver novidades, diz isso.'}],
-      [{text:'peras\nmaçãs\nperas\nbananas'},{op:'unique'},{op:'sort'},{expr:'text.title()'}],
-      [{text:'A Rita envia o novo orçamento na sexta-feira.'},{role:'Identifica a pessoa responsável pelo orçamento. Responde só com o nome.'},
-       {role:'Indica apenas o dia da semana previsto para enviar o orçamento.'}]
+      [{text:uiText('A Marta envia o orçamento até sexta. O Tiago confirma a sala amanhã. A Ana apresenta a proposta na terça-feira.','Marta will send the quote by Friday. Tiago will confirm the room tomorrow. Ana will present the proposal on Tuesday.')},{role:uiText('Extrai as tarefas. Indica o responsável e o prazo de cada uma. Escreve «por definir» se faltar algum dado. Responde em lista e não inventes dados.','List the tasks. Give the owner and deadline for each one. Use “to be decided” for missing information. Do not invent details.')}],
+      [{text:uiText('Urgente! Confirmar entrega antes das 16h.','Urgent! Confirm delivery before 4 pm.')},{contains:uiText('urgente','urgent')}],
+      [{url:'https://example.com/'},{role:uiText('Identifica o assunto e resume as novidades visíveis nesta página. Se não houver novidades, diz isso.','Identify the topic and summarize any updates visible on this page. Say if there are no updates.')}],
+      [{text:uiText('peras\nmaçãs\nperas\nbananas','pears\napples\npears\nbananas')},{op:'unique'},{op:'sort'},{expr:'text.title()'}],
+      [{text:uiText('A Rita envia o novo orçamento na sexta-feira.','Rita will send the new quote on Friday.')},{role:uiText('Identifica a pessoa responsável pelo orçamento. Responde só com o nome.','Identify the person responsible for the quote. Reply with the name only.')},
+       {role:uiText('Indica apenas o dia da semana previsto para enviar o orçamento.','Give only the day of the week when the quote will be sent.')}]
     ][i]
     const nodes=examples[i][2].map((type,n)=>({id:'b'+n,type,name:labels[n],config:{...types[type][3],...options[n]},
       x:(i===4?[0,1,1,2,3][n]:i===1?Math.min(2,n):n)*282,
@@ -48,54 +48,56 @@ const mesa=(()=>{
     const edges=links.map(([from,to,port='out'])=>({from:'b'+from,to:'b'+to,port}))
     return {name:examples[i][0],graph:{nodes,edges}}
   }
-  const labels={done:'Concluído',skipped:'Ramo ignorado',error:'Erro',waiting:'Em espera',running:'A executar…',stopped:'Interrompido'}
+  const labels={done:uiText('Concluído','Completed'),skipped:uiText('Ramo ignorado','Branch skipped'),error:uiText('Erro','Error'),waiting:uiText('Em espera','Waiting'),running:uiText('A executar…','Running…'),stopped:uiText('Interrompido','Stopped')}
+  const blocks=n=>n+uiText(n===1?' bloco':' blocos',n===1?' block':' blocks')
+  const counts=g=>blocks(g.nodes.length)+' · '+g.edges.length+uiText(g.edges.length===1?' ligação':' ligações',g.edges.length===1?' connection':' connections')
   const clone=data=>JSON.parse(JSON.stringify(data))
   const btn=(act,symbol,label,title=label,cls='')=>`<button type="button" class="${cls}" data-m="${act}" aria-label="${esc(title||label)}" title="${esc(title||label)}">${symbol?icon(symbol,17):''}${label?`<span>${esc(label)}</span>`:''}</button>`
   const opt=(value,name,selected)=>`<option value="${esc(value)}" ${value===String(selected)?'selected':''}>${esc(name)}</option>`
-  const desc=(type,body)=>`<div class="ms-small">${esc(type)}</div><pre>${esc(body||'Sem conteúdo')}</pre>`
+  const desc=(type,body)=>`<div class="ms-small">${esc(type)}</div><pre>${esc(body||uiText('Sem conteúdo','No content'))}</pre>`
   function describe(node){
     const [label,symbol,color]=types[node.type], c=node.config
     const subtitle={
-      text:c.text||'Escreve a entrada',file:c.path||'Escolhe o caminho',site:c.url||'Página HTTPS',
-      project:project().name,agent:c.role||'Define a função',fn:ops[c.op],code:c.expr,
-      condition:c.contains?'Contém «'+c.contains+'»':'Sim ou não',merge:'Por ordem de ligação',output:'Mostrar na Mesa'
+      text:c.text||uiText('Escreve a entrada','Enter text'),file:c.path||uiText('Escolhe o caminho','Choose a path'),site:c.url||uiText('Página HTTPS','HTTPS page'),
+      project:project().name,agent:c.role||uiText('Define a função','Describe the role'),fn:ops[c.op],code:c.expr,
+      condition:c.contains?uiText('Contém «'+c.contains+'»','Contains “'+c.contains+'”'):uiText('Sim ou não','Yes or no'),merge:uiText('Por ordem de ligação','In connection order'),output:uiText('Mostrar na Mesa','Show on canvas')
     }[node.type]
     return {label,color,icon:icon(symbol,17),subtitle}
   }
   function palette(){
-    return [['Entradas',['text','project','file','site']],['Processamento',['agent','fn','code','condition','merge']],['Saída',['output']]]
+    return [[uiText('Entradas','Inputs'),['text','project','file','site']],[uiText('Processamento','Processing'),['agent','fn','code','condition','merge']],[uiText('Saída','Output'),['output']]]
       .map(([group,list])=>`<div class="ms-group"><div class="ms-small">${group}</div>${list.map(k=>{
         const [name,symbol,color]=types[k]
-        return `<button type="button" data-block="${k}" draggable="true" style="--mc-color:${color}" title="Clica ou arrasta para adicionar"><i>${icon(symbol,16)}</i>${name}${icon('plus',14)}</button>`
+        return `<button type="button" data-block="${k}" draggable="true" style="--mc-color:${color}" title="${uiText('Clica ou arrasta para adicionar','Click or drag to add')}"><i>${icon(symbol,16)}</i>${name}${icon('plus',14)}</button>`
       }).join('')}</div>`).join('')
   }
   function markup(){
     return `<div class="ms-bar ${state.platform==='desktop'?'ms-pc':''}">
-      ${btn('back','back','','Voltar à conversa')}
-      <button data-m="library" id="ms-library" title="Os meus circuitos">${icon('circuit',21)}<span>Mesa de agentes<small>${esc(project().name)}</small></span>${icon('down',14)}</button>
-      <span class="ms-divider"></span><input id="ms-title" aria-label="Nome do circuito" title="Mudar o nome do circuito" maxlength="80">
-      <span id="ms-edited" hidden title="Alterações por guardar"></span>
+      ${btn('back','back','',uiText('Voltar à conversa','Back to chat'))}
+      <button data-m="library" id="ms-library" title="${uiText('Os meus circuitos','My circuits')}">${icon('circuit',21)}<span>${uiText('Mesa de agentes','Agent Canvas')}<small>${esc(project().name)}</small></span>${icon('down',14)}</button>
+      <span class="ms-divider"></span><input id="ms-title" aria-label="${uiText('Nome do circuito','Circuit name')}" title="${uiText('Mudar o nome do circuito','Rename circuit')}" maxlength="80">
+      <span id="ms-edited" hidden title="${uiText('Alterações por guardar','Unsaved changes')}"></span>
       <div class="ms-spacer dragbar"></div>
-      ${btn('schedule','clock','','Agendar e consultar o último resultado')}
-      ${btn('save','save','Guardar','Guardar circuito','ms-label')}
-      ${btn('plan','wand','Criar com IA','Desenhar um circuito com o modelo local','ms-outline')}
+      ${btn('schedule','clock','',uiText('Agendar e consultar o último resultado','Schedule and view the latest result'))}
+      ${btn('save','save',uiText('Guardar','Save'),uiText('Guardar circuito','Save circuit'),'ms-label')}
+      ${btn('plan','wand',uiText('Criar com IA','Create with AI'),uiText('Desenhar um circuito com o modelo local','Design a circuit with the local model'),'ms-outline')}
       <button id="ms-run" data-m="run" class="ms-primary"></button>
     </div>
     <div class="ms-main">
       <div class="ms-palette">
-        <div class="ms-tools">${btn('new','plus','Novo circuito','','ms-outline')}</div>
+        <div class="ms-tools">${btn('new','plus',uiText('Novo circuito','New circuit'),'','ms-outline')}</div>
         <div class="ms-blocks">${palette()}</div>
-        <div class="ms-examples">${btn('examples','book','Exemplos')}${btn('help','bulb','Como usar')}</div>
+        <div class="ms-examples">${btn('examples','book',uiText('Exemplos','Examples'))}${btn('help','bulb',uiText('Como usar','How to use'))}</div>
       </div>
       <div class="ms-area">
         <div id="ms-host"></div>
-        <div id="ms-empty" hidden><div>${icon('circuit',33)}</div><strong>O que vamos montar?</strong>
-          <p>Arrasta um bloco para aqui ou escolhe um exemplo.</p>
-          ${btn('examples','book','Ver exemplos','','ms-outline')} ${btn('plan','wand','Criar com IA','','ms-outline')}</div>
-        <div id="ms-hint">Liga uma saída a uma entrada com dois cliques ou arrasta o cabo.</div>
+        <div id="ms-empty" hidden><div>${icon('circuit',33)}</div><strong>${uiText('O que vamos montar?','What would you like to build?')}</strong>
+          <p>${uiText('Arrasta um bloco para aqui ou escolhe um exemplo.','Drag a block here or choose an example.')}</p>
+          ${btn('examples','book',uiText('Ver exemplos','View examples'),'','ms-outline')} ${btn('plan','wand',uiText('Criar com IA','Create with AI'),'','ms-outline')}</div>
+        <div id="ms-hint">${uiText('Liga uma saída a uma entrada com dois cliques ou arrasta o cabo.','Click an output and then an input to connect them, or drag the wire.')}</div>
         <div class="ms-controls">
-          <div class="ms-dock">${btn('undo','undo','','Desfazer')}${btn('redo','undo','','Refazer')}<span class="ms-divider"></span>
-          ${btn('minus','','−','Reduzir')}<button id="ms-scale" data-m="fit" title="Ajustar à janela">100%</button>${btn('plus','plus','','Ampliar')}${btn('fit','frame','','Ajustar à janela')}${btn('arrange','circuit','','Organizar blocos')}</div>
+          <div class="ms-dock">${btn('undo','undo','',uiText('Desfazer','Undo'))}${btn('redo','undo','',uiText('Refazer','Redo'))}<span class="ms-divider"></span>
+          ${btn('minus','','−',uiText('Reduzir','Zoom out'))}<button id="ms-scale" data-m="fit" title="${uiText('Ajustar à janela','Fit to window')}">100%</button>${btn('plus','plus','',uiText('Ampliar','Zoom in'))}${btn('fit','frame','',uiText('Ajustar à janela','Fit to window'))}${btn('arrange','circuit','',uiText('Organizar blocos','Arrange blocks'))}</div>
           <button id="ms-status" data-m="report"></button>
         </div>
         <div id="ms-notice" hidden role="status"></div>
@@ -107,7 +109,7 @@ const mesa=(()=>{
   function create(){
     const root=document.createElement('dialog')
     root.id='mesa'
-    root.setAttribute('aria-label','Mesa de agentes')
+    root.setAttribute('aria-label',uiText('Mesa de agentes','Agent Canvas'))
     root.innerHTML=markup()
     document.body.append(root)
     const find=sel=>root.querySelector(sel), button=key=>find('[data-m="'+key+'"]')
@@ -181,7 +183,7 @@ const mesa=(()=>{
     }
     function add(type,x,y){
       if(locked()||!Object.hasOwn(types,type))return
-      if(graph.nodes.length>=32)return notice('O circuito já tem 32 blocos.')
+      if(graph.nodes.length>=32)return notice(uiText('O circuito já tem 32 blocos.','The circuit already has 32 blocks.'))
       if(x===undefined){
         const p=canvas.center()
         const prev=node(selected)||graph.nodes.at(-1)
@@ -216,16 +218,16 @@ const mesa=(()=>{
     }
     function connect(from,to,port){
       if(locked()||!node(from)||!node(to))return
-      if(graph.edges.length>=64)return notice('O circuito já tem 64 ligações.')
-      if(graph.edges.some(e=>e.from===from&&e.port===port&&e.to===to))return notice('Essa ligação já existe.')
-      if(node(to).type!=='merge'&&graph.edges.some(e=>e.to===to))return notice('A entrada já está ligada. Usa «Juntar» para combinar dados.')
+      if(graph.edges.length>=64)return notice(uiText('O circuito já tem 64 ligações.','The circuit already has 64 connections.'))
+      if(graph.edges.some(e=>e.from===from&&e.port===port&&e.to===to))return notice(uiText('Essa ligação já existe.','This connection already exists.'))
+      if(node(to).type!=='merge'&&graph.edges.some(e=>e.to===to))return notice(uiText('A entrada já está ligada. Usa «Juntar» para combinar dados.','This input is already connected. Use Merge to combine data.'))
       const visited=new Set()
       function reaches(id){
         if(visited.has(id))return false
         visited.add(id)
         return id===from||graph.edges.some(e=>e.from===id&&reaches(e.to))
       }
-      if(reaches(to))return notice('Esta ligação criaria um ciclo. Escolhe outra entrada.')
+      if(reaches(to))return notice(uiText('Esta ligação criaria um ciclo. Escolhe outra entrada.','This connection would create a cycle. Choose another input.'))
       before()
       graph.edges.push({from,to,port})
       paint()
@@ -246,43 +248,43 @@ const mesa=(()=>{
       const tip=s=>`<p>${esc(s)}</p>`
       const body=()=>{
         switch(n.type){
-          case 'text':return input('text','Texto de entrada',12000,'Escreve ou cola um texto…',7)
-          case 'project':return tip('Passa o nome e as instruções de «'+project().name+'». Os ficheiros e as conversas ficam de fora.')
-          case 'file':return input('path','Caminho no projeto',1024,'notas/reuniao.txt')+tip(project().folder?
-            'Pasta autorizada · '+project().folder+' · Lê um excerto de texto.':'Associa uma pasta ao projeto antes de ler ficheiros.')
-          case 'site':return input('url','Página pública',2048,'https://…')+tip('Lê texto de uma página HTTPS pública. Só contacta o site depois de autorizares.')
+          case 'text':return input('text',uiText('Texto de entrada','Input text'),12000,uiText('Escreve ou cola um texto…','Type or paste text…'),7)
+          case 'project':return tip(uiText('Passa o nome e as instruções de «'+project().name+'». Os ficheiros e as conversas ficam de fora.', 'Passes the name and instructions for “'+project().name+'”. Files and chats are excluded.'))
+          case 'file':return input('path',uiText('Caminho no projeto','Project file path'),1024,uiText('notas/reuniao.txt','notes/meeting.txt'))+tip(project().folder?
+            uiText('Pasta autorizada · ','Allowed folder · ')+project().folder+uiText(' · Lê um excerto de texto.',' · Reads a text excerpt.'):uiText('Associa uma pasta ao projeto antes de ler ficheiros.','Link a folder to the project before reading files.'))
+          case 'site':return input('url',uiText('Página pública','Public web page'),2048,'https://…')+tip(uiText('Lê texto de uma página HTTPS pública. Só contacta o site depois de autorizares.','Read text from a public HTTPS page. Orchard contacts the site only with your permission.'))
           case 'agent':{
             const ids=state.models.slice()
             if(c.model&&!ids.includes(c.model))ids.push(c.model)
-            return input('role','Função do agente',2000,'O que deve fazer com a entrada?',5)+
-              `<label>Modelo local<select data-field="model">${opt('',state.models.length?'Atual · '+modelLabel(state.prefs.model):'Sem modelo instalado',c.model)}${ids.map(m=>opt(m,modelLabel(m)+(state.models.includes(m)?'':' · indisponível'),c.model)).join('')}</select></label>`+
-              tip('Só recebe a função e a entrada deste bloco, até 12 000 caracteres.')
+            return input('role',uiText('Função do agente','Agent role'),2000,uiText('O que deve fazer com a entrada?','What should the agent do with the input?'),5)+
+              `<label>${uiText('Modelo local','Local model')}<select data-field="model">${opt('',state.models.length?uiText('Atual · ','Current · ')+modelLabel(state.prefs.model):uiText('Sem modelo instalado','No model installed'),c.model)}${ids.map(m=>opt(m,modelLabel(m)+(state.models.includes(m)?'':uiText(' · indisponível',' · unavailable')),c.model)).join('')}</select></label>`+
+              tip(uiText('Só recebe a função e a entrada deste bloco, até 12 000 caracteres.','Receives only the role and input of this block, up to 12,000 characters.'))
           }
-          case 'fn':return `<label>Operação<select data-field="op">${Object.entries(ops).map(([v,name])=>opt(v,name,c.op)).join('')}</select></label>`
-          case 'code':return input('expr','Expressão de texto',2000,'text.strip().upper()',4)+tip("Usa text com strip, upper, lower, title ou replace. Exemplo: text.replace('a', 'b'). Sem acesso ao sistema.")
-          case 'condition':return input('contains','A entrada contém',250,'Palavra ou frase')+tip('Se encontrar o texto, segue por Sim. Caso contrário, por Não. Ignora maiúsculas e minúsculas.')
-          case 'merge':return tip('Junta as entradas por ordem de ligação e separa-as por uma linha vazia. Liga pelo menos duas.')
-          case 'output':return tip('Mostra o texto recebido no fim do circuito. Podes ter várias saídas.')
+          case 'fn':return `<label>${uiText('Operação','Operation')}<select data-field="op">${Object.entries(ops).map(([v,name])=>opt(v,name,c.op)).join('')}</select></label>`
+          case 'code':return input('expr',uiText('Expressão de texto','Text expression'),2000,'text.strip().upper()',4)+tip(uiText("Usa text com strip, upper, lower, title ou replace. Exemplo: text.replace('a', 'b'). Sem acesso ao sistema.",'Use text with strip, upper, lower, title or replace. Try text.replace(\'a\', \'b\'). No system access.'))
+          case 'condition':return input('contains',uiText('A entrada contém','Input contains'),250,uiText('Palavra ou frase','Word or phrase'))+tip(uiText('Se encontrar o texto, segue por Sim. Caso contrário, por Não. Ignora maiúsculas e minúsculas.','Follows Yes if the text is present and No otherwise. Matches are case-insensitive.'))
+          case 'merge':return tip(uiText('Junta as entradas por ordem de ligação e separa-as por uma linha vazia. Liga pelo menos duas.','Combines inputs in connection order with a blank line between them. Connect at least two inputs.'))
+          case 'output':return tip(uiText('Mostra o texto recebido no fim do circuito. Podes ter várias saídas.','Shows the text received at the end of the circuit. You can have multiple outputs.'))
         }
       }
-      return input('name',n.type==='agent'?'Nome do agente':'Nome do bloco',80)+body()
+      return input('name',n.type==='agent'?uiText('Nome do agente','Agent name'):uiText('Nome do bloco','Block name'),80)+body()
     }
     function inspector(){
       const n=node(selected)
       side.hidden=!report&&!n
-      const head=(symbol,name)=>`<div class="ms-heading">${icon(symbol,18)}<strong>${esc(name)}</strong>${btn('hide','x','','Fechar painel')}</div>`
+      const head=(symbol,name)=>`<div class="ms-heading">${icon(symbol,18)}<strong>${esc(name)}</strong>${btn('hide','x','',uiText('Fechar painel','Close panel'))}</div>`
       if(report){
-        side.innerHTML=head('circuit','Execução')+`<div class="ms-scroll">
+        side.innerHTML=head('circuit',uiText('Execução','Run'))+`<div class="ms-scroll">
         ${result?.error?`<div class="ms-error">${esc(result.error)}</div>`:''}
-        ${result?.state==='done'?desc('Resultado',result.text||'Nenhum ramo produziu uma saída.') : ''}
-        <div class="ms-small">Passos</div>${graph.nodes.filter(b=>run[b.id]).map(b=>
+        ${result?.state==='done'?desc(uiText('Resultado','Result'),result.text||uiText('Nenhum ramo produziu uma saída.','No branch produced a result.')) : ''}
+        <div class="ms-small">${uiText('Passos','Steps')}</div>${graph.nodes.filter(b=>run[b.id]).map(b=>
           `<button data-focus-node="${esc(b.id)}">${icon(types[b.type][1],16)}<span>${esc(b.name)}</span><small>${labels[run[b.id].state]}</small></button>`).join('')}</div>`
       }else if(n){
         const r=run[n.id], [label,symbol]=types[n.type]
         side.innerHTML=head(symbol,label)+`<div class="ms-scroll">
           <fieldset ${locked()?'disabled':''}>${fields(n)}</fieldset>
-          <div class="ms-actions">${btn('test','play','Testar até aqui','Executar este bloco e as suas entradas','ms-outline')}${btn('remove','trash','','Remover bloco')}</div>
-          <div id="ms-io">${r?`<div class="ms-state">${labels[r.state]}</div>${r.input?desc('Entrada',r.input):''}${r.text!==undefined?desc('Saída',r.text):''}`:''}</div>
+          <div class="ms-actions">${btn('test','play',uiText('Testar até aqui','Test to here'),uiText('Executar este bloco e as suas entradas','Run this block and its inputs'),'ms-outline')}${btn('remove','trash','',uiText('Remover bloco','Remove block'))}</div>
+          <div id="ms-io">${r?`<div class="ms-state">${labels[r.state]}</div>${r.input?desc(uiText('Entrada','Input'),r.input):''}${r.text!==undefined?desc(uiText('Saída','Output'),r.text):''}`:''}</div>
           </div>`
         button('test').disabled=button('remove').disabled=locked()
       }else side.replaceChildren()
@@ -300,15 +302,15 @@ const mesa=(()=>{
       button('redo').disabled=block||!redo.length
       button('save').disabled=block||(!unsaved&&!!item.id)
       button('schedule').classList.toggle('ms-on',!!item.minutes)
-      button('schedule').title=item.minutes?intervals[item.minutes]:'Agendar e consultar o último resultado'
+      button('schedule').title=item.minutes?intervals[item.minutes]:uiText('Agendar e consultar o último resultado','Schedule and view the latest result')
       const runBtn=button('run')
       runBtn.disabled=pending||(!job&&!graph.nodes.length)
       runBtn.classList.toggle('ms-stop',!!job)
-      runBtn.innerHTML=job?icon('stop',15)+'Parar':icon('play',16)+'Executar'
+      runBtn.innerHTML=job?icon('stop',15)+uiText('Parar','Stop'):icon('play',16)+uiText('Executar','Run')
       const status=find('#ms-status')
       status.disabled=!result&&!job
-      status.textContent=automatic?'Execução agendada':job?(result?.plan?'A desenhar…':'A executar…'):
-        result?labels[result.state]+' · Ver passos':graph.nodes.length+' blocos  ·  '+graph.edges.length+' ligações'
+      status.textContent=automatic?uiText('Execução agendada','Scheduled run'):job?(result?.plan?uiText('A desenhar…','Designing…'):uiText('A executar…','Running…')):
+        result?labels[result.state]+uiText(' · Ver passos',' · View steps'):counts(graph)
       status.classList.toggle('ms-on',!!result)
       find('#ms-hint').hidden=!!(result||job||!graph.nodes.length||selected||item.id)
       find('#ms-empty').hidden=!!graph.nodes.length
@@ -316,25 +318,25 @@ const mesa=(()=>{
       canvas.render(graph,selected,run)
     }
     function openSheet(heading,body,actions=''){
-      sheet.innerHTML=`<div class="ms-heading"><strong>${esc(heading)}</strong>${btn('dismiss','x','','Fechar')}</div><div class="ms-scroll">${body}</div>${actions?`<div class="ms-sheet-actions">${actions}</div>`:''}`
+      sheet.innerHTML=`<div class="ms-heading"><strong>${esc(heading)}</strong>${btn('dismiss','x','',uiText('Fechar','Close'))}</div><div class="ms-scroll">${body}</div>${actions?`<div class="ms-sheet-actions">${actions}</div>`:''}`
       if(!sheet.open)sheet.showModal()
     }
     function ask(heading,body,action,after,warning=false){
       confirm=after
-      openSheet(heading,body,btn('dismiss','','Cancelar')+btn('accept','',action,action,warning?'ms-primary ms-stop':'ms-primary'))
+      openSheet(heading,body,btn('dismiss','',uiText('Cancelar','Cancel'))+btn('accept','',action,action,warning?'ms-primary ms-stop':'ms-primary'))
       button('dismiss').focus()
     }
     function change(next,draft=false){
       const apply=()=>{sheet.close();load(next,draft)}
       if(!dirty())return apply()
-      ask('Trocar de circuito?',`<p>As alterações que ainda não guardaste em «${esc(title.value)}» vão perder-se.</p>`,'Descartar e abrir',apply,true)
+      ask(uiText('Trocar de circuito?','Switch circuits?'),`<p>${uiText('As alterações que ainda não guardaste em «'+esc(title.value)+'» vão perder-se.', 'You will lose unsaved changes to “'+esc(title.value)+'”.')}</p>`,uiText('Descartar e abrir','Discard and open'),apply,true)
     }
     function library(){
-      openSheet('Circuitos de '+project().name,(items.length?items.map((b,i)=>
-        `<button class="ms-row" data-item="${i}">${icon('circuit',18)}<span>${esc(b.name)}<small>${b.graph.nodes.length} blocos · ${intervals[b.minutes]}</small></span>${b.id===item.id?icon('check'):''}</button>`).join(''):
-        '<p>Ainda não há circuitos guardados neste projeto.</p>')+
-        '<div class="ms-transfer">'+btn('import','doc','Importar JSON')+btn('export','download','Exportar JSON')+'</div>',
-        (item.id?btn('delete','trash','Apagar'):'')+btn('duplicate','copy','Duplicar')+btn('new','plus','Novo','','ms-primary'))
+      openSheet(uiText('Circuitos de ','Circuits in ')+project().name,(items.length?items.map((b,i)=>
+        `<button class="ms-row" data-item="${i}">${icon('circuit',18)}<span>${esc(b.name)}<small>${blocks(b.graph.nodes.length)} · ${intervals[b.minutes]}</small></span>${b.id===item.id?icon('check'):''}</button>`).join(''):
+        uiText('<p>Ainda não há circuitos guardados neste projeto.</p>','<p>No circuits saved in this project yet.</p>'))+
+        '<div class="ms-transfer">'+btn('import','doc',uiText('Importar JSON','Import JSON'))+btn('export','download',uiText('Exportar JSON','Export JSON'))+'</div>',
+        (item.id?btn('delete','trash',uiText('Apagar','Delete')):'')+btn('duplicate','copy',uiText('Duplicar','Duplicate'))+btn('new','plus',uiText('Novo','New'),'','ms-primary'))
     }
     async function importCircuit(){
       sheet.close()
@@ -345,27 +347,27 @@ const mesa=(()=>{
       const {nodes,edges}=draft.graph
       const sources=nodes.filter(n=>['file','site','agent','code'].includes(n.type)).map(n=>
         desc(types[n.type][0]+' · '+n.name,Object.values(n.config).filter(Boolean).join('\n'))).join('')
-      ask('Importar «'+draft.name+'»?',`<p>${nodes.length} blocos · ${edges.length} ligações</p>
-        <p>Abre uma cópia por guardar, sem executar, agendar ou conceder acessos. Revê os blocos antes de a usar.</p>${sources}`,
-        'Abrir cópia',()=>change(draft,true))
+      ask(uiText('Importar «'+draft.name+'»?','Import “'+draft.name+'”?'),`<p>${counts(draft.graph)}</p>
+        <p>${uiText('Abre uma cópia por guardar, sem executar, agendar ou conceder acessos. Revê os blocos antes de a usar.','This opens an unsaved copy. No steps will run and no schedules or permissions will be added. Review the blocks before using the circuit.')}</p>${sources}`,
+        uiText('Abrir cópia','Open copy'),()=>change(draft,true))
     }
     async function exportCircuit(){
       const data=await call('Export',{name:title.value,graph})
       if(!active())return
       const saved=await rpc('saveCircuit',{title:data.name,text:data.text})
-      if(active()&&saved)notice('Circuito exportado em JSON.')
+      if(active()&&saved)notice(uiText('Circuito exportado em JSON.','Circuit exported as JSON.'))
     }
     function schedule(){
       const scheduled=!!item.minutes
-      const detail=scheduled?`<p>Próxima execução em ${esc(new Date(item.due).toLocaleString('pt-PT'))}.</p>`:''
-      const last=item.lastAt?desc('Última execução · '+new Date(item.lastAt).toLocaleString('pt-PT'),item.last):''
-      openSheet('Agendamento',`<p>O Orchard tem de estar aberto e o cofre desbloqueado. A execução com a janela fechada segue a preferência das automatizações.</p>
-        <label>Repetir<select id="ms-minutes">${Object.entries(intervals).map(([v,k])=>opt(v,k,item.minutes||60)).join('')}</select></label>
-        ${detail}${last}`,btn('dismiss','','Cancelar')+btn('applySchedule','clock','Rever horário','','ms-primary'))
+      const detail=scheduled?`<p>${uiText('Próxima execução em ','Next run on ')}${esc(new Date(item.due).toLocaleString(uiLocale()))}.</p>`:''
+      const last=item.lastAt?desc(uiText('Última execução · ','Last run · ')+new Date(item.lastAt).toLocaleString(uiLocale()),item.last):''
+      openSheet(uiText('Agendamento','Schedule'),`<p>${uiText('O Orchard tem de estar aberto e o cofre desbloqueado. A execução com a janela fechada segue a preferência das automatizações.','Keep Orchard running and the vault unlocked. To run circuits with the window closed, enable background operation in Automations.')}</p>
+        <label>${uiText('Repetir','Repeat')}<select id="ms-minutes">${Object.entries(intervals).map(([v,k])=>opt(v,k,item.minutes||60)).join('')}</select></label>
+        ${detail}${last}`,btn('dismiss','',uiText('Cancelar','Cancel'))+btn('applySchedule','clock',uiText('Rever horário','Review schedule'),'','ms-primary'))
     }
     async function save(){
       const name=title.value.trim()
-      if(!name)return notice('Dá um nome ao circuito.')
+      if(!name)return notice(uiText('Dá um nome ao circuito.','Name your circuit.'))
       const data=await call('Save',{...ref(),graph,name})
       if(!active())return
       item=data.item
@@ -373,7 +375,7 @@ const mesa=(()=>{
       title.value=item.name
       items=[item,...items.filter(x=>x.id!==item.id)]
       original=snap()
-      notice('Circuito guardado em '+project().name+'.')
+      notice(uiText('Circuito guardado em ','Circuit saved in ')+project().name+'.')
     }
     async function applySchedule(){
       const data={...ref(),minutes:Number(find('#ms-minutes').value)}
@@ -382,28 +384,28 @@ const mesa=(()=>{
       const update=b=>{
         item=b
         items=items.map(x=>x.id===item.id?item:x)
-        notice(b.minutes?'Agendamento ativo.':'Agendamento em pausa.')
+        notice(b.minutes?uiText('Agendamento ativo.','Schedule active.'):uiText('Agendamento em pausa.','Schedule paused.'))
       }
-      if(res.token)ask('Autorizar agendamento?',`<pre>${esc(res.detail)}</pre>`,'Autorizar',async()=>{
+      if(res.token)ask(uiText('Autorizar agendamento?','Allow scheduled runs?'),`<pre>${esc(res.detail)}</pre>`,uiText('Autorizar','Allow'),async()=>{
         update((await call('Schedule',{...data,token:res.token})).item)
       })
       else update(res.item)
     }
     function plan(){
-      openSheet('Criar com IA',`<p>Descreve as entradas, as tarefas e o resultado. O modelo local vai propor um novo circuito para reveres.</p>
-        <label>O que queres automatizar?<textarea id="ms-request" maxlength="4000" rows="5" placeholder="Lê o ficheiro notas.txt, pede à Rita para extrair prazos e mostra o resultado."></textarea></label>
-        <p>O modelo recebe o pedido e os tipos de bloco da Mesa. A proposta só é executada quando o pedires.</p>`,
-        btn('dismiss','','Cancelar')+btn('generate','wand','Criar proposta','','ms-primary'))
+      openSheet(uiText('Criar com IA','Create with AI'),`<p>${uiText('Descreve as entradas, as tarefas e o resultado. O modelo local vai propor um novo circuito para reveres.','Describe the inputs, tasks and result. The local model will draft a circuit for you to review.')}</p>
+        <label>${uiText('O que queres automatizar?','What would you like to automate?')}<textarea id="ms-request" maxlength="4000" rows="5" placeholder="${uiText('Lê o ficheiro notas.txt, pede à Rita para extrair prazos e mostra o resultado.','Read notes.txt, ask Rita to extract deadlines and show the result.')}"></textarea></label>
+        <p>${uiText('O modelo recebe o pedido e os tipos de bloco da Mesa. A proposta só é executada quando o pedires.','The model receives your request and the available block types. The circuit runs only when you ask.')}</p>`,
+        btn('dismiss','',uiText('Cancelar','Cancel'))+btn('generate','wand',uiText('Criar proposta','Create draft'),'','ms-primary'))
       find('#ms-request').value=request
       find('#ms-request').focus()
     }
     function preview(p){
       const {nodes,edges}=p.graph
       const body=nodes.map(b=>{
-        const route=edges.filter(e=>e.from===b.id).map(e=>(e.port==='yes'?'Sim → ':e.port==='no'?'Não → ':'→ ')+nodes.find(n=>n.id===e.to).name)
+        const route=edges.filter(e=>e.from===b.id).map(e=>(e.port==='yes'?uiText('Sim → ','Yes → '):e.port==='no'?uiText('Não → ','No → '):'→ ')+nodes.find(n=>n.id===e.to).name)
         return `<div class="ms-row">${icon(types[b.type][1])}<span>${esc(b.name)} · ${esc(types[b.type][0])}<small>${esc(describe(b).subtitle)}</small><small>${esc(route.join(' · '))}</small></span></div>`
       }).join('')
-      ask('Proposta · '+p.name,body,'Abrir na Mesa',()=>change(p))
+      ask(uiText('Proposta · ','Draft · ')+p.name,body,uiText('Abrir na Mesa','Open on canvas'),()=>change(p))
     }
     async function execute(target=''){
       const data={graph,target}
@@ -424,7 +426,7 @@ const mesa=(()=>{
         for(const n of graph.nodes)if(!target||needed.has(n.id))run[n.id]={state:'waiting'}
         notice('')
       }
-      if(res.token)return ask('Rever acessos',`<pre>${esc(res.detail)}</pre>`,'Autorizar uma vez',start)
+      if(res.token)return ask(uiText('Rever acessos','Review access'),`<pre>${esc(res.detail)}</pre>`,uiText('Autorizar uma vez','Allow once'),start)
       return start()
     }
     async function event(e){
@@ -436,7 +438,7 @@ const mesa=(()=>{
         if(!active())return
         items=s.items
         item=items.find(b=>b.id===item.id)||item
-        notice(e.error||'Agendamento atualizado. Consulta o relógio para ver o resultado.')
+        notice(e.error||uiText('Agendamento atualizado. Consulta o relógio para ver o resultado.','Schedule updated. Select the clock to see the result.'))
         return paint()
       }
       if(e.state==='starting'&&e.pid===projectId){
@@ -444,7 +446,7 @@ const mesa=(()=>{
           if(find('#ms-request'))request=find('#ms-request').value
           sheet.close()
           confirm=null
-          notice('Iniciou-se uma execução agendada. Podes pará-la e voltar ao pedido.')
+          notice(uiText('Iniciou-se uma execução agendada. Podes pará-la e voltar ao pedido.','A scheduled run has started. You can stop it and return to your request.'))
         }
         automatic=true;job=e.job;return paint()
       }
@@ -457,7 +459,7 @@ const mesa=(()=>{
       if(result?.plan){
         result=null
         if(e.plan){request='';preview(e.plan)}
-        else if(e.state==='error')notice(e.error+' Volta a «Criar com IA» para ajustar o pedido.')
+        else if(e.state==='error')notice(e.error+uiText(' Volta a «Criar com IA» para ajustar o pedido.',' Return to Create with AI to adjust your request.'))
       }else{
         result=e
         if(e.state==='error'&&e.node)run[e.node]={...run[e.node],state:'error',text:e.error}
@@ -479,9 +481,9 @@ const mesa=(()=>{
       session=null
     }
     function exit(){
-      if(locked())return notice('Para a execução antes de sair da Mesa.')
+      if(locked())return notice(uiText('Para a execução antes de sair da Mesa.','Stop the run before leaving the canvas.'))
       if(!dirty())return close()
-      ask('Sair sem guardar?','<p>Ao sair vais perder as alterações deste circuito.</p>','Descartar e sair',close,true)
+      ask(uiText('Sair sem guardar?','Leave without saving?'),uiText('<p>Ao sair vais perder as alterações deste circuito.</p>','<p>You will lose unsaved changes to this circuit.</p>'),uiText('Descartar e sair','Discard and leave'),close,true)
     }
     async function performAction(key,el){
       if(pending)return
@@ -501,33 +503,33 @@ const mesa=(()=>{
         case 'report':
           if(!result||result.plan)return
           report=!report;selected=null;paint();canvas.fit();return
-        case 'new':return change({name:'Novo circuito',graph:{nodes:[],edges:[]}})
-        case 'duplicate':return change({name:('Cópia de '+title.value).slice(0,80),graph:clone(graph)})
+        case 'new':return change({name:uiText('Novo circuito','New circuit'),graph:{nodes:[],edges:[]}})
+        case 'duplicate':return change({name:(uiText('Cópia de ','Copy of ')+title.value).slice(0,80),graph:clone(graph)})
         case 'library':return library()
-        case 'export':return ask('Exportar «'+title.value+'»?',
-          '<p>O JSON contém o desenho atual em texto simples, mesmo com o cofre ativo. Confirma os textos, instruções, modelos, caminhos e endereços antes de partilhar.</p><p>As permissões, os agendamentos e os resultados ficam de fora.</p>',
-          'Escolher destino',exportCircuit)
+        case 'export':return ask(uiText('Exportar «'+title.value+'»?','Export “'+title.value+'”?'),
+          uiText('<p>O JSON contém o desenho atual em texto simples, mesmo com o cofre ativo. Confirma os textos, instruções, modelos, caminhos e endereços antes de partilhar.</p><p>As permissões, os agendamentos e os resultados ficam de fora.</p>','<p>The JSON file contains your current circuit in plain text, even when the vault is enabled. Review all text, instructions, models, paths and URLs before sharing.</p><p>Permissions, schedules and results are excluded.</p>'),
+          uiText('Escolher destino','Choose destination'),exportCircuit)
         case 'item':return change(items[Number(el.dataset.item)])
-        case 'examples':return openSheet('Começar com um exemplo',examples.map(([name,detail,t],i)=>
+        case 'examples':return openSheet(uiText('Começar com um exemplo','Start with an example'),examples.map(([name,detail,t],i)=>
           `<button data-example="${i}" class="ms-row">${icon(types[t[1]][1],19)}<span>${esc(name)}<small>${esc(detail)}</small></span>${icon('chev',14)}</button>`).join(''))
         case 'example':return change(sample(Number(el.dataset.example)))
         case 'plan':return plan()
-        case 'help':return openSheet('Como usar a Mesa',
-          `<p><b>1. Monta.</b> Clica num bloco ou arrasta-o. Seleciona-o para mudar o nome e as opções.</p>
-          <p><b>2. Liga.</b> Arrasta de uma saída até uma entrada ou clica nas duas portas. Clica na seta do cabo para o desligar. Usa «Juntar» para combinar entradas.</p>
-          <p><b>3. Experimenta.</b> «Testar até aqui» executa o bloco selecionado e os anteriores. «Executar» percorre o circuito. Clica em cada passo para ver os dados.</p>
-          <p><b>4. Guarda.</b> Abre os teus circuitos no menu «Mesa de agentes». Para repetir um circuito, usa o relógio.</p>
-          <p>Arrasta o fundo para navegar. Usa a roda para ampliar e 0 para enquadrar. Com o bloco focado, usa as setas para mover e Enter para editar.</p>`)
+        case 'help':return openSheet(uiText('Como usar a Mesa','How to use the canvas'),
+          `<p><b>${uiText('1. Monta.','1. Build.')}</b>${uiText(' Clica num bloco ou arrasta-o. Seleciona-o para mudar o nome e as opções.',' Click or drag a block to add it. Select it to change its name and settings.')}</p>
+          <p><b>${uiText('2. Liga.','2. Connect.')}</b>${uiText(' Arrasta de uma saída até uma entrada ou clica nas duas portas. Clica na seta do cabo para o desligar. Usa «Juntar» para combinar entradas.',' Drag from an output to an input or click both ports. Click the arrow on a wire to disconnect it. Use Merge to combine inputs.')}</p>
+          <p><b>${uiText('3. Experimenta.','3. Test.')}</b>${uiText(' «Testar até aqui» executa o bloco selecionado e os anteriores. «Executar» percorre o circuito. Clica em cada passo para ver os dados.',' “Test to here” runs the selected block and its inputs. “Run” executes the entire circuit. Click a step to inspect its data.')}</p>
+          <p><b>${uiText('4. Guarda.','4. Save.')}</b>${uiText(' Abre os teus circuitos no menu «Mesa de agentes». Para repetir um circuito, usa o relógio.',' Open your circuits from the Agent Canvas menu. Click the clock to schedule recurring runs.')}</p>
+          <p>${uiText('Arrasta o fundo para navegar. Usa a roda para ampliar e 0 para enquadrar. Com o bloco focado, usa as setas para mover e Enter para editar.','Drag the background to pan. Use the wheel to zoom and 0 to fit the circuit. Focus a block and press the arrow keys to move it or Enter to edit.')}</p>`)
         case 'dismiss':sheet.close();confirm=null;return
-        case 'delete':return ask('Apagar circuito?',`<p>O circuito «${esc(item.name)}» e o seu agendamento serão removidos deste projeto.</p>`,'Apagar',async()=>{
+        case 'delete':return ask(uiText('Apagar circuito?','Delete circuit?'),`<p>${uiText('O circuito «'+esc(item.name)+'» e o seu agendamento serão removidos deste projeto.', 'This will remove “'+esc(item.name)+'” and its schedule from this project.')}</p>`,uiText('Apagar','Delete'),async()=>{
           await call('Delete',ref())
           items=items.filter(x=>x.id!==item.id)
           load(items[0]||sample(0))
         },true)
         case 'schedule':
-          if(!item.id||dirty())return notice('Guarda o circuito antes de o agendar.')
+          if(!item.id||dirty())return notice(uiText('Guarda o circuito antes de o agendar.','Save the circuit before scheduling it.'))
           return schedule()
-        case 'save':if(item.minutes&&dirty())return ask('Guardar e pausar?',`<p>Guardar esta alteração vai pausar o agendamento e limpar o último resultado. Volta a autorizá-lo no relógio.</p>`,'Guardar e pausar',save)
+        case 'save':if(item.minutes&&dirty())return ask(uiText('Guardar e pausar?','Save and pause?'),`<p>${uiText('Guardar esta alteração vai pausar o agendamento e limpar o último resultado. Volta a autorizá-lo no relógio.','Saving this change will pause the schedule and clear the latest result. Use the clock to authorize it again.')}</p>`,uiText('Guardar e pausar','Save and pause'),save)
       }
       pending=true
       paint()
@@ -638,7 +640,7 @@ const mesa=(()=>{
     active:()=>!!session,
     open(){
       if(session)return
-      if(busy||sending||mic)return showToast('Termina primeiro a tarefa em curso.')
+      if(busy||sending||mic)return showToast(uiText('Termina primeiro a tarefa em curso.','Finish the current task first.'))
       session=create()
       return session.start()
     },

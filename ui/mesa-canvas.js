@@ -4,8 +4,8 @@
 function mesaCanvas(host,config){
   const W=202,H=96, mime='application/x-orchard-block'
   const sources=new Set(['text','project','file','site'])
-  const names={in:'Entrada',out:'Saída',yes:'Sim',no:'Não'}
-  const states={running:'A executar',done:'Concluído',error:'Erro',waiting:'Em espera',skipped:'Ignorado'}
+  const names={in:uiText('Entrada','Input'),out:uiText('Saída','Output'),yes:uiText('Sim','Yes'),no:uiText('Não','No')}
+  const states={running:uiText('A executar','Running'),done:uiText('Concluído','Completed'),error:uiText('Erro','Error'),waiting:uiText('Em espera','Waiting'),skipped:uiText('Ignorado','Skipped')}
   const create=(parent,tag,cls)=>{
     const el=document.createElement(tag)
     if(tag==='button')el.type='button'
@@ -16,7 +16,7 @@ function mesaCanvas(host,config){
   const board=create(host,'div','mc-board')
   board.tabIndex=0
   board.setAttribute('role','region')
-  board.setAttribute('aria-label','Mesa de trabalho. Usa Tab para percorrer os blocos e as portas. As setas deslocam a vista, mais e menos ampliam ou reduzem, zero ajusta tudo.')
+  board.setAttribute('aria-label',uiText('Mesa de trabalho. Usa Tab para percorrer os blocos e as portas. As setas deslocam a vista, mais e menos ampliam ou reduzem, zero ajusta tudo.','Agent Canvas. Use Tab to move between blocks and ports. Use arrow keys to pan, plus and minus to zoom and zero to fit the circuit.'))
   const world=create(board,'div','mc-world')
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
   svg.setAttribute('class','mc-lines')
@@ -120,7 +120,7 @@ function mesaCanvas(host,config){
     c.face.title=[node.name,d.subtitle,state,result?.text].filter(Boolean).join('\n')
     c.face.setAttribute('aria-label',[node.name,d.label,state||d.subtitle].filter(Boolean).join(', '))
     c.face.setAttribute('aria-pressed',String(node.id===selected))
-    c.face.setAttribute('aria-description',locked?'Selecionar bloco':'Enter para editar, espaço para selecionar, setas para mover')
+    c.face.setAttribute('aria-description',locked?uiText('Selecionar bloco','Select block'):uiText('Enter para editar, espaço para selecionar, setas para mover','Press Enter to edit, Space to select or arrow keys to move'))
     for(const [key,port] of c.ports){
       port.disabled=locked
       port.title=names[key]+' · '+node.name
@@ -175,7 +175,7 @@ function mesaCanvas(host,config){
       button.classList.toggle('mc-active',active)
       button.dataset.edge=index
       button.disabled=locked
-      button.title='Desligar '+a.node.name+' ('+names[port]+') de '+b.node.name
+      button.title=uiText('Desligar ','Disconnect ')+a.node.name+' ('+names[port]+uiText(') de ',') from ')+b.node.name
       button.setAttribute('aria-label',button.title)
       draw(link)
     })
@@ -226,7 +226,7 @@ function mesaCanvas(host,config){
     const [out,input]=reverse?[port,from]:[from,port]
     const a=cardOf(out).node.id,b=cardOf(input).node.id
     startLink(null)
-    if(a===b)return config.error('Escolhe a entrada de outro bloco.')
+    if(a===b)return config.error(uiText('Escolhe a entrada de outro bloco.','Choose the input of another block.'))
     config.connect(a,b,out.dataset.port)
   }
   function moveCard(c,x,y){

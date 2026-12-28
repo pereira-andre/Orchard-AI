@@ -3,6 +3,7 @@
 O Windows não aceita dir_fd. Mantemos cada pasta aberta sem partilha de
 eliminação enquanto usamos caminhos absolutos sob a pasta autorizada.
 """
+from orchard_language import tr
 from contextlib import contextmanager, ExitStack
 import ctypes
 from ctypes import wintypes as wt
@@ -52,7 +53,7 @@ def local_path(path):
             or any(p in ('.', '..') or p.endswith(('.', ' ')) or any(c in p for c in ':*?"<>|')
                    for p in path.parts[1:])
             or _drive(path.anchor) not in (2, 3)):  # unidade amovível ou fixa
-        raise ValueError('Escolhe uma pasta numa unidade local.')
+        raise ValueError(tr('Escolhe uma pasta numa unidade local.', 'Choose a folder on a local drive.'))
 
 
 def _handle(path, *, folder):
@@ -70,7 +71,7 @@ def _handle(path, *, folder):
             raise ctypes.WinError(ctypes.get_last_error())
         if (attrs[0] & stat.FILE_ATTRIBUTE_REPARSE_POINT
                 or bool(attrs[0] & stat.FILE_ATTRIBUTE_DIRECTORY) != folder):
-            raise ValueError('O caminho contém uma ligação, junção ou outro tipo de objeto inválido.')
+            raise ValueError(tr('O caminho contém uma ligação, junção ou outro tipo de objeto inválido.', 'The path contains a link, junction or other invalid object.'))
         return handle
     except BaseException:
         _close(handle)
@@ -79,7 +80,7 @@ def _handle(path, *, folder):
 
 def _check_path(path):
     if path.resolve(strict=True) != path:
-        raise ValueError('Escolhe o caminho completo, sem atalhos nem abreviaturas.')
+        raise ValueError(tr('Escolhe o caminho completo, sem atalhos nem abreviaturas.', 'Choose the full path without shortcuts or abbreviations.'))
 
 
 @contextmanager
@@ -98,16 +99,16 @@ def directory(root, folders, *, private=False):
                     stack.callback(_close, _handle(path, folder=True))
                 info = path.lstat()
                 if not stat.S_ISDIR(info.st_mode) or not info.st_ino or not private and files._hidden(info):
-                    raise ValueError('Escolhe uma pasta local visível, sem atalhos.')
+                    raise ValueError(tr('Escolhe uma pasta local visível, sem atalhos.', 'Choose a visible local folder without shortcuts.'))
                 chain.append([info.st_dev, info.st_ino])
             _check_path(path)
             yield path, chain
     except FileNotFoundError:
-        raise ValueError('O ficheiro ou a pasta não existe.') from None
+        raise ValueError(tr('O ficheiro ou a pasta não existe.', 'The file or folder does not exist.')) from None
     except PermissionError:
-        raise ValueError('O Orchard AI não tem acesso a este ficheiro ou pasta.') from None
+        raise ValueError(tr('O Orchard AI não tem acesso a este ficheiro ou pasta.', 'Orchard AI cannot access this file or folder.')) from None
     except OSError:
-        raise ValueError('Não foi possível aceder ao caminho em segurança. Verifica a pasta e os atalhos.') from None
+        raise ValueError(tr('Não foi possível aceder ao caminho em segurança. Verifica a pasta e os atalhos.', 'Could not safely access this path. Check the folder and shortcuts.')) from None
 
 
 @contextmanager
@@ -123,7 +124,7 @@ def _reader(path):
         info = path.lstat()
         if (not stat.S_ISREG(info.st_mode) or files._hidden(info) or not info.st_ino
                 or info.st_nlink != 1 or info.st_dev != path.parent.lstat().st_dev):
-            raise ValueError('Escolhe um único ficheiro normal e visível, sem ligações adicionais.')
+            raise ValueError(tr('Escolhe um único ficheiro normal e visível, sem ligações adicionais.', 'Choose a single regular, visible file with no additional links.'))
         yield fd, files._stamp(info)
     finally:
         os.close(fd)  # open_osfhandle transferiu a propriedade para o descritor.
@@ -146,11 +147,11 @@ def read(folder, name, limit):
 def extract(path):
     path = Path(path)
     if not files._permitted(path.name):
-        raise ValueError('Escolhe um documento visível sem credenciais nem dados secretos.')
+        raise ValueError(tr('Escolhe um documento visível sem credenciais nem dados secretos.', 'Choose a visible document without credentials or secret data.'))
     with directory(path.parent, [], private=True) as (parent, _):
         data, _ = read(parent, path.name, files.MAX_INPUT)
         if data is None:
-            raise ValueError('Não encontrei esse ficheiro.')
+            raise ValueError(tr('Não encontrei esse ficheiro.', 'File not found.'))
         return files._extract(data, files._kind(path.name))
 
 
@@ -210,7 +211,7 @@ class LocalOS:
         path = dir_fd / name
         info = path.lstat()
         if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-            raise ValueError('Escolhe um ficheiro sem ligações nem atalhos.')
+            raise ValueError(tr('Escolhe um ficheiro sem ligações nem atalhos.', 'Choose a file without links or shortcuts.'))
         _check_path(path)
         return info
 
@@ -249,7 +250,7 @@ class LocalOS:
         # Os temporários privados do Programador e do diário herdam a ACL da
         # pasta do perfil, que o Windows usa em vez dos bits de acesso POSIX.
         if mode not in (0o600, 0o700):
-            raise ValueError('Permissões indisponíveis nesta plataforma.')
+            raise ValueError(tr('Permissões indisponíveis nesta plataforma.', 'Permissions unavailable on this platform.'))
 
 
 class _FileOperation(ctypes.Structure):
@@ -268,7 +269,7 @@ def _recycle(path):
     # FOF_NOCONFIRMATION | FOF_NOERRORUI. Uma autorização, um ficheiro.
     args.fFlags = 0x0040 | 0x2000 | 0x0004 | 0x0010 | 0x0400
     if operation(ctypes.byref(args)) or args.fAnyOperationsAborted:
-        raise ValueError('O Windows não confirmou o envio para a Reciclagem.')
+        raise ValueError(tr('O Windows não confirmou o envio para a Reciclagem.', 'Windows did not confirm the move to the Recycle Bin.'))
 
 
 def trash(path):
@@ -280,12 +281,12 @@ def trash(path):
     """
     source = Path(path)
     if _drive(source.anchor) != 3 or len(path.encode('utf-16-le')) >= 520:
-        raise ValueError('A Reciclagem requer um caminho curto numa unidade local fixa.')
+        raise ValueError(tr('A Reciclagem requer um caminho curto numa unidade local fixa.', 'The Recycle Bin requires a short path on a fixed local drive.'))
     guard = source.with_name('.orchard-recycle-' + secrets.token_hex(16))
     info = source.lstat()
     if (files._hidden(info) or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
             or info.st_file_attributes & stat.FILE_ATTRIBUTE_READONLY):
-        raise ValueError('Não foi possível proteger o original.')
+        raise ValueError(tr('Não foi possível proteger o original.', 'Could not protect the original.'))
     os.link(source, guard, follow_symlinks=False)
     try:
         protected = guard.lstat()
@@ -302,4 +303,4 @@ def trash(path):
         else:
             # rename no Windows nunca substitui um novo ficheiro do utilizador.
             guard.rename(source)
-            raise ValueError('A Reciclagem não está disponível. Mantive o original.')
+            raise ValueError(tr('A Reciclagem não está disponível. Mantive o original.', 'The Recycle Bin is unavailable. The original was preserved.'))

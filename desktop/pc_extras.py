@@ -3,6 +3,7 @@
 O inventário nunca inicia programas. O serviço chama install apenas após a
 aprovação do plano. A interface indica IDs, nunca executáveis ou argumentos.
 """
+from orchard_language import tr
 import ctypes
 import os
 from pathlib import Path
@@ -110,14 +111,15 @@ def _options():
     def add(key, title, description, installed, manual):
         available = False
         if installed:
-            method = 'Detetado neste computador.'
+            method = tr('Detetado neste computador.', 'Detected on this computer.')
         elif manager and key in ('ocr', 'voice', 'sandbox'):
             packages = ', '.join(_packages(manager, key))
-            method = f'{manager} · {packages} e dependências dos repositórios do sistema. Requer autorização do administrador.'
+            method = tr(f'{manager} · {packages} e dependências dos repositórios do sistema. Requer autorização do administrador.', f'{manager} · {packages} and dependencies from the system repositories. Administrator approval required.')
             available = True
         elif winget and key == 'ocr':
-            method = (f'WinGet · {_WINGET_ID} {_WINGET_VERSION} do projeto Tesseract no GitHub, '
-                      'com português e inglês. O Windows pode pedir autorização de administrador.')
+            method = (tr(f'WinGet · {_WINGET_ID} {_WINGET_VERSION} do projeto Tesseract no GitHub, '
+                      'com português e inglês. O Windows pode pedir autorização de administrador.',
+                         f'WinGet · {_WINGET_ID} {_WINGET_VERSION} from the Tesseract project on GitHub, with English and Portuguese. Windows may request administrator approval.'))
             available = True
         else:
             method = manual
@@ -127,27 +129,27 @@ def _options():
     ocr = pc_media._tesseract()
     if ocr and not _ocr_data(ocr):
         # O binário personalizado teria prioridade sobre uma segunda instalação.
-        rows.append(dict(id='ocr', title='Tesseract OCR', description='Reconhecer texto em imagens e digitalizações.',
+        rows.append(dict(id='ocr', title='Tesseract OCR', description=tr('Reconhecer texto em imagens e digitalizações.', 'Recognize text in images and scans.'),
                          installed=False, available=False,
-                         method='Tesseract detetado. Adiciona por.traineddata ou eng.traineddata à pasta tessdata.'))
+                         method=tr('Tesseract detetado. Adiciona por.traineddata ou eng.traineddata à pasta tessdata.', 'Tesseract detected. Add eng.traineddata or por.traineddata to the tessdata folder.')))
     else:
-        add('ocr', 'Tesseract OCR', 'Reconhecer texto em imagens e digitalizações.', bool(ocr),
-            'Instala o Tesseract com português ou inglês. ' +
-            ('Para a instalação automática, atualiza o Instalador de Aplicações da Microsoft.' if windows else
-             'Para instalar aqui precisas de polkit e de APT, DNF ou pacman.'))
+        add('ocr', 'Tesseract OCR', tr('Reconhecer texto em imagens e digitalizações.', 'Recognize text in images and scans.'), bool(ocr),
+            tr('Instala o Tesseract com português ou inglês. ', 'Install Tesseract with English or Portuguese language data. ') +
+            (tr('Para a instalação automática, atualiza o Instalador de Aplicações da Microsoft.', 'For automatic installation, update Microsoft App Installer.') if windows else
+             tr('Para instalar aqui precisas de polkit e de APT, DNF ou pacman.', 'Installation requires polkit and APT, DNF or pacman.')))
     if not windows:
-        add('voice', 'Leitura em voz alta', 'Ouvir as respostas em português.',
-            os.access('/usr/bin/espeak-ng', os.X_OK), 'Instala espeak-ng com o gestor de pacotes da distribuição.')
-        add('sandbox', 'Terminal isolado', 'Executar Bash e testes em cópias de trabalho isoladas.',
+        add('voice', tr('Leitura em voz alta', 'Read aloud'), tr('Ouvir as respostas em português.', 'Listen to responses in English.'),
+            os.access('/usr/bin/espeak-ng', os.X_OK), tr('Instala espeak-ng com o gestor de pacotes da distribuição.', 'Install espeak-ng using your distribution’s package manager.'))
+        add('sandbox', tr('Terminal isolado', 'Isolated terminal'), tr('Executar Bash e testes em cópias de trabalho isoladas.', 'Run Bash and tests in isolated working copies.'),
             os.access('/usr/bin/bwrap', os.X_OK) and os.access('/bin/bash', os.X_OK),
-            'Instala bubblewrap e Bash e confirma que o sistema permite espaços de nomes de utilizador.')
+            tr('Instala bubblewrap e Bash e confirma que o sistema permite espaços de nomes de utilizador.', 'Install bubblewrap and Bash and check that your system allows user namespaces.'))
     docker = (Path(os.environ.get('ProgramFiles', r'C:\Program Files')) / 'Docker/Docker/resources/bin/docker.exe'
               if windows else Path('/usr/bin/docker'))
-    add('docker', 'Docker', 'Para Bash e testes isolados. Requer imagens locais de Python ou Node.',
+    add('docker', 'Docker', tr('Para Bash e testes isolados. Requer imagens locais de Python ou Node.', 'For Bash and isolated tests. Requires local Python or Node images.'),
         docker.is_absolute() and docker.is_file(),
-        'Instala o Docker com contentores Linux e prepara as imagens como indicado no guia do Orchard.')
-    add('art', 'Criação de imagens', 'Gerar imagens locais com Stable Diffusion.', bool(pc_media._art_paths()),
-        'Instala sd-cli e um modelo SD 1.5 na pasta Art, conforme o guia do Orchard.')
+        tr('Instala o Docker com contentores Linux e prepara as imagens como indicado no guia do Orchard.', 'Install Docker with Linux containers and prepare the images as described in the Orchard guide.'))
+    add('art', tr('Criação de imagens', 'Image creation'), tr('Gerar imagens locais com Stable Diffusion.', 'Generate images locally with Stable Diffusion.'), bool(pc_media._art_paths()),
+        tr('Instala sd-cli e um modelo SD 1.5 na pasta Art, conforme o guia do Orchard.', 'Install sd-cli and an SD 1.5 model in the Art folder as described in the Orchard guide.'))
     return rows, winget, manager
 
 
@@ -160,13 +162,13 @@ def inventory():
 def install(ids, cancel, progress):
     if (type(ids) is not list or any(type(key) is not str for key in ids) or
             len(set(ids)) != len(ids) or sys.platform not in ('win32', 'linux')):
-        raise ValueError('Seleção de componentes inválida.')
+        raise ValueError(tr('Seleção de componentes inválida.', 'Invalid component selection.'))
     if cancel.is_set():
-        raise ValueError('Instalação cancelada.')
+        raise ValueError(tr('Instalação cancelada.', 'Installation canceled.'))
     rows, winget, manager = _options()
     items = {row['id']: row for row in rows}
     if any(key not in items or not items[key]['available'] and not items[key]['installed'] for key in ids):
-        raise ValueError('Componente indisponível. Volta a verificar a configuração.')
+        raise ValueError(tr('Componente indisponível. Volta a verificar a configuração.', 'Component unavailable. Check your setup again.'))
     pending = [row['id'] for row in rows if row['id'] in ids and not row['installed']]
     if not pending:
         return
@@ -185,24 +187,24 @@ def install(ids, cancel, progress):
         env = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C.UTF-8'}
         cwd = '/'
     else:
-        raise ValueError('Não encontrei o instalador do sistema.')
-    progress('A instalar ' + ', '.join(items[key]['title'] for key in pending) +
-             '. Confirma o pedido do sistema. A transação em curso tem de terminar.')
+        raise ValueError(tr('Não encontrei o instalador do sistema.', 'System installer not found.'))
+    progress(tr('A instalar ', 'Installing ') + ', '.join(items[key]['title'] for key in pending) +
+             tr('. Confirma o pedido do sistema. A transação em curso tem de terminar.', '. Confirm the system prompt. The current transaction must finish.'))
     if cancel.is_set():
-        raise ValueError('Instalação cancelada.')
+        raise ValueError(tr('Instalação cancelada.', 'Installation canceled.'))
     try:
         # Interromper um gestor de pacotes durante a escrita pode danificar a instalação.
         result = subprocess.run(args, cwd=cwd, env=env, shell=False, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     except OSError:
-        raise ValueError('Não consegui iniciar o instalador do sistema. Verifica as permissões.') from None
+        raise ValueError(tr('Não consegui iniciar o instalador do sistema. Verifica as permissões.', 'Could not start the system installer. Check permissions.')) from None
     if result.returncode:
         if manager and result.returncode in (126, 127):
-            raise ValueError('Autorização recusada ou agente gráfico do polkit indisponível.')
-        raise ValueError('O instalador do sistema não concluiu a operação. Verifica a ligação e as permissões.')
+            raise ValueError(tr('Autorização recusada ou agente gráfico do polkit indisponível.', 'Authorization denied or the graphical polkit agent is unavailable.'))
+        raise ValueError(tr('O instalador do sistema não concluiu a operação. Verifica a ligação e as permissões.', 'The system installer could not finish. Check your connection and permissions.'))
     installed = {row['id'] for row in inventory() if row['installed']}
     if not installed.issuperset(pending):
-        raise ValueError('Não consegui confirmar os componentes instalados. Volta a verificar a configuração.')
+        raise ValueError(tr('Não consegui confirmar os componentes instalados. Volta a verificar a configuração.', 'Could not confirm the installed components. Check your setup again.'))
     if cancel.is_set():
-        raise ValueError('A instalação dos componentes do sistema terminou antes do cancelamento.')
+        raise ValueError(tr('A instalação dos componentes do sistema terminou antes do cancelamento.', 'Installation of system components finished before cancellation.'))

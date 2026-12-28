@@ -1,4 +1,5 @@
 """Orchard para PC. Uma fila e uma sessão SQLite por aplicação."""
+from orchard_language import tr
 from dataclasses import dataclass
 import threading
 import time
@@ -23,7 +24,7 @@ ALLOWED = frozenset("""
     modelResources benchmark cancelBenchmark clearBenchmarks
     preload unload healthy restoreCode preview imageSupport gallery art addArt deleteArt
     createImage cancelImage transcribe
-    init turns prefs project deleteProject rename delete chatFlags search
+    init setLanguage turns prefs project deleteProject rename delete chatFlags search
     memories saveMemory deleteMemory refreshModels send decide stop discard
     attach shelfImport shelfList shelfRead shelfSearch shelfToggle shelfDelete automate
     routineList routinePreview routineApprove routineDiscard routinePause routinePauseAll
@@ -116,7 +117,7 @@ class Desktop(service.Orchard):
             if 'error' not in data:
                 changes['pcWelcome'] = True
                 if data.get('model'):
-                    require(service.catalog.installed(data['model']), 'O modelo deixou de estar disponível.')
+                    require(service.catalog.installed(data['model']), tr('O modelo deixou de estar disponível.', 'The model is no longer available.'))
                     changes['model'] = data['model']
                     changes['autoModel'] = False
             with self.db:
@@ -133,9 +134,9 @@ class Desktop(service.Orchard):
             service.emit(id=req,result=True)
             return
         require(not self.active and not self.art_job and not self.setup_job and not self.comparison,
-                'Termina primeiro a tarefa em curso.')
+                tr('Termina primeiro a tarefa em curso.', 'Finish the current task first.'))
         if op=='setupInfo':
-            require(not self.workers,'Aguarda a conclusão da tarefa anterior.')
+            require(not self.workers,tr('Aguarda a conclusão da tarefa anterior.', 'Wait for the previous task to finish.'))
             self.background(req,self.setup.inspect)
             return
         if op=='setupSkip':
@@ -145,17 +146,17 @@ class Desktop(service.Orchard):
             service.emit(id=req,result=True)
             return
         if op=='setupAuto':
-            require(d.get('enabled') is False, 'Usa a configuração para autorizar o arranque.')
+            require(d.get('enabled') is False, tr('Usa a configuração para autorizar o arranque.', 'Authorize automatic startup in setup.'))
             with self.db:
                 self.preferences(pcLaunch='')
             service.emit(id=req,result=True)
             return
-        require(not self.workers,'Aguarda a conclusão da tarefa anterior.')
+        require(not self.workers,tr('Aguarda a conclusão da tarefa anterior.', 'Wait for the previous task to finish.'))
         if op=='setupPlan':
             review = self.setup.preview(d.get('model'),d.get('extras'))
             service.emit(id=req,result=dict(setupReview=review))
             return
-        require(op=='setupApply' and d.get('confirmed') is True,'Confirma primeiro a configuração.')
+        require(op=='setupApply' and d.get('confirmed') is True,tr('Confirma primeiro a configuração.', 'Confirm setup first.'))
         plan = self.setup.take(d.get('token'))
         self.release()
 
@@ -188,7 +189,7 @@ class Desktop(service.Orchard):
             self.prefs['model'] = models[0] if models else ''
         return dict(platform='desktop', vault=self._vault_state(), bookCounts=service.bookshelf.counts(self.db),
                     routines=self.scheduler.summary() if self.scheduler else None,
-                    projects=self.rows('SELECT * FROM projects ORDER BY rowid'),
+                    projects=self.project_list(),
                     chats=service.library_local.conversations(self.db),
                     prefs=self.prefs.copy(), models=models, **self.model_state(models),
                     loaded=self.model if self.ready and self.prefs.get('preloadModel') else None,
@@ -199,7 +200,7 @@ class Desktop(service.Orchard):
             if isinstance(d,_SetupEvent):
                 return self._setup_event(d)
             op = d['action']
-            require(op in ALLOWED, 'Esta função não está disponível na edição para PC.')
+            require(op in ALLOWED, tr('Esta função não está disponível na edição para PC.', 'This feature is unavailable on Windows and Linux.'))
             if self.db is None or op.startswith('vault') or op=='continuityRestore':
                 super().handle(d)
                 if self.db is None:
@@ -208,21 +209,21 @@ class Desktop(service.Orchard):
                 return
             # Entre dois agentes a Mesa pode estar a ler um ficheiro ou um site sem modelo ativo.
             if op in ('refreshModels', 'setupInfo', 'setupPlan', 'setupApply'):
-                require(not getattr(self, 'mesa_job', None), 'Aguarda a conclusão do circuito na Mesa de agentes.')
+                require(not getattr(self, 'mesa_job', None), tr('Aguarda a conclusão do circuito na Mesa de agentes.', 'Wait for the circuit on the Agent Canvas to finish.'))
             if op.startswith('setup'):
-                require(not self.manager.job,'Aguarda a atualização dos modelos.')
+                require(not self.manager.job,tr('Aguarda a atualização dos modelos.', 'Wait for the model update to finish.'))
                 return self._config(d)
             if op=='init' and d.get('newWindow'):
                 self.setup.plan = None
                 if self.setup_job:
                     self.setup.cancel.set()
             if op in ('refreshModels','send','smartPrivate','createImage','benchmark'):
-                require(not self.setup_job,'Aguarda o fim da configuração.')
+                require(not self.setup_job,tr('Aguarda o fim da configuração.', 'Wait for setup to finish.'))
             if op == 'healthy':
                 service.emit(id=d['id'], result=True)
                 return
             if op == 'transcribe':
-                require(len(self.workers) < 3, 'Aguarda a conclusão da tarefa anterior.')
+                require(len(self.workers) < 3, tr('Aguarda a conclusão da tarefa anterior.', 'Wait for the previous task to finish.'))
                 self.background(d['id'], pc_speech.transcribe, d['audio'])
                 return
             if op == 'imageSupport':
@@ -235,7 +236,7 @@ class Desktop(service.Orchard):
             if op in ('shelfImport','attach'):
                 if op == 'shelfImport':
                     self.get('projects', d['pid'])
-                require(len(self.workers) < 6, 'Aguarda a conclusão da importação.')
+                require(len(self.workers) < 6, tr('Aguarda a conclusão da importação.', 'Wait for the import to finish.'))
                 self.background(d['id'], upload, d)
                 return
             if op == 'project' and d.get('folder'):
@@ -243,14 +244,14 @@ class Desktop(service.Orchard):
             if op == 'prefs' and not service.catalog.CATALOG:
                 d['prefs'].pop('model', None)
             if op == 'refreshModels':
-                require(not self.manager.job,'Aguarda a atualização dos modelos.')
-                require(not self.active and not self.comparison, 'Aguarda a tarefa antes de atualizar os modelos.')
+                require(not self.manager.job,tr('Aguarda a atualização dos modelos.', 'Wait for the model update to finish.'))
+                require(not self.active and not self.comparison, tr('Aguarda a tarefa antes de atualizar os modelos.', 'Wait for the current task to finish before refreshing models.'))
                 service.catalog.refresh()
                 service.emit(id=d['id'], result=self.snapshot())
                 return
             super().handle(d)
         except Exception as e:
-            service.emit(id=d.get('id'), error=str(e) if isinstance(e, ValueError) else 'Pedido inválido.')
+            service.emit(id=d.get('id'), error=str(e) if isinstance(e, ValueError) else tr('Pedido inválido.', 'Invalid request.'))
 
     def start_model(self, model, *, preload=False):
         service.model_manager.start_ollama(self, model, preload=preload)
@@ -258,6 +259,7 @@ class Desktop(service.Orchard):
     def request_engine(self, request):
         messages = request['messages'].copy()
         rules = messages[0]['content'].replace('no Mac', 'neste computador').replace('zsh', 'terminal local')
+        rules = rules.replace('on this Mac', 'on this computer').replace('on the Mac', 'on this computer')
         rules = rules.replace('O serviço testa e compila o Orchard.', 'O serviço valida a cópia e executa os testes disponíveis.')
         messages[0] = dict(messages[0], content=rules)
         request['messages'] = messages

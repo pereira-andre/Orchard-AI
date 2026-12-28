@@ -1,4 +1,6 @@
-# Orchard AI 3.4.0 para Windows e Linux
+# Orchard AI 3.4.1 para Windows e Linux
+
+O Orchard usa português quando o sistema está em português e inglês nos restantes casos. Para escolheres o idioma, abre **Definições → Geral → Idioma / Language** ou **Settings → General → Language / Idioma**. Escolhe **Português (Portugal)**, **English** ou **Idioma do sistema** e guarda. Termina a tarefa em curso e guarda os rascunhos antes de mudar de idioma. A janela volta a abrir com os mesmos projetos e conversas.
 
 ## Mesa de agentes
 
@@ -26,8 +28,8 @@ O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, d
 
 Em [versões publicadas no GitHub](https://github.com/pereira-andre/Orchard-AI/releases), confirma o número da versão, descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executável precisa dos recursos e bibliotecas que o acompanham. O pacote inclui a janela Electron e o serviço Python. Para usar a aplicação distribuída, não precisas de instalar Python ou Node.js.
 
-- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.0/Orchard-AI-3.4.0-Windows-x64.zip) e abre `OrchardAI.exe`.
-- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.0/Orchard-AI-3.4.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
+- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.1/Orchard-AI-3.4.1-Windows-x64.zip) e abre `OrchardAI.exe`.
+- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.1/Orchard-AI-3.4.1-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
 
 Antes de atualizar, sai do Orchard com **Ctrl+Q** e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
 
@@ -98,7 +100,7 @@ Abre **Ferramentas** na barra lateral ou em **+** junto à mensagem. Escolhe pri
 - Cada documento pode ter até 20 MiB e 600 000 caracteres. O Orchard lê texto, código, CSV, RTF, DOCX, XLSX, PPTX, OpenDocument, EPUB, EML, IPYNB e PDF sem encriptação e com cópia permitida. Um PDF pode ter até 600 páginas, com OCR até 32 páginas digitalizadas.
 - As fotografias podem ter até 80 megapíxeis e 16 384 píxeis por lado. Os formatos incluem PNG, JPEG, WebP, HEIC, HEIF, AVIF, GIF, TIFF, BMP, ICO e ICNS. Para imagens animadas, só é usado o primeiro fotograma. Uma fotografia anexada pode ser analisada por um modelo com visão. A biblioteca guarda apenas o texto reconhecido na imagem.
 - Para reconhecer texto em imagens e digitalizações, instala o [Tesseract OCR](https://tesseract-ocr.github.io/tessdoc/Installation.html) e os dados de português (`por`) ou inglês (`eng`). Em Debian ou Ubuntu, os pacotes são `tesseract-ocr`, `tesseract-ocr-por` e `tesseract-ocr-eng`. No Windows usa a pasta habitual `Tesseract-OCR` em `Program Files`. Também podes colocar a instalação completa na subpasta `OCR` dos dados do Orchard, com `tesseract.exe` ou `tesseract` e a pasta `tessdata`. Confere as transcrições com o original, sobretudo números e nomes.
-- O ditado em português usa o Vosk incluído. Autoriza o microfone e dita em excertos de até 25 segundos. Para ouvir as respostas, o Windows usa a síntese de voz local e dá preferência a uma voz portuguesa instalada. No Linux instala `espeak-ng`.
+- O ditado funciona offline com os modelos de português e inglês do Vosk incluídos no pacote. O modelo inglês ocupa cerca de 40 MB adicionais. A aplicação escolhe o idioma do ditado conforme a interface. Autoriza o microfone e dita em excertos de até 25 segundos. Para ouvir as respostas, o Windows usa a síntese de voz local e dá preferência a uma voz instalada no idioma da interface. No Linux instala `espeak-ng`.
 
 ## Criar imagens offline
 
@@ -117,7 +119,7 @@ Experimenta `/terminal help` ou `/terminal ls`. Estes comandos locais funcionam 
 - **Linux** — instala [bubblewrap](https://github.com/containers/bubblewrap) com suporte para `--unshare-user` e `--disable-userns`, Bash e as ferramentas necessárias aos testes. Se a política do sistema bloquear o bubblewrap, podes usar `ORCHARD_SANDBOX=docker ./OrchardAI` com Docker preparado.
 - **Windows e Linux** — para usar [Docker](https://docs.docker.com/get-started/get-docker/) inicia o serviço local com contentores Linux. Prepara as imagens para Bash e Python com `docker pull python:3.12-slim` e para Node com `docker pull node:24-slim`. O Orchard usa apenas imagens já disponíveis localmente.
 
-Para usar `/testar` **no código do próprio Orchard**, cria também a imagem de desenvolvimento na raiz do repositório, com Python e Docker instalados. Este passo inicial usa a rede.
+Para usar `/testar` ou `/test` **no código do próprio Orchard**, cria também a imagem de desenvolvimento na raiz do repositório, com Python e Docker instalados. Este passo inicial usa a rede.
 
 ```sh
 python -c "print('FROM python:3.12-slim\nCOPY requirements-build.txt /tmp/\nRUN python -m pip install --only-binary=:all: -r /tmp/requirements-build.txt')" | docker build -f - -t orchard-dev-local:3.12 desktop
@@ -146,7 +148,7 @@ Retirar um livro da biblioteca mantém os excertos já guardados nas conversas. 
 
 ## Compilar a partir do código
 
-Usa o sistema de destino x64, Python 3.12 num ambiente virtual limpo e Node.js 24. A janela usa Electron 45.8.2. A preparação e a compilação precisam de Internet para obter dependências e o modelo de ditado. Executa os comandos na raiz do projeto.
+Usa o sistema de destino x64, Python 3.12 num ambiente virtual limpo e Node.js 24. A janela usa Electron 45.8.2. A preparação e a compilação precisam de Internet para obter dependências e os dois modelos de ditado. Executa os comandos na raiz do projeto.
 
 ```sh
 python -m pip install --only-binary=:all: -r desktop/requirements-build.txt

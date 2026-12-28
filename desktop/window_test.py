@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from pc_recommend import MODELS
 
 
@@ -129,7 +130,7 @@ if __name__=='__main__':
         folder=Path(tmp).resolve()
         server.loading=folder / 'test-loading'
         env=dict(os.environ,XDG_DATA_HOME=str(folder),XDG_CONFIG_HOME=str(folder),LOCALAPPDATA=str(folder),
-                 APPDATA=str(folder),ORCHARD_PYTHON=sys.executable)
+                 APPDATA=str(folder),ORCHARD_PYTHON=sys.executable,ORCHARD_LANGUAGE='pt')
         try:
             subprocess.run(['node',str(Path(__file__).with_name('uitest.cjs')),str(folder),*sys.argv[1:]],
                            check=True,env=env,timeout=125)

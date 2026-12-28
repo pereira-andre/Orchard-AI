@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import re
 import unicodedata
 
+from orchard_language import tr
 import files
 
 
@@ -30,7 +31,7 @@ class Observation:
 
 
 def euros(cents):
-    return f'{cents // 100},{cents % 100:02d} €'
+    return tr(f'{cents // 100},{cents % 100:02d} €', f'€{cents // 100}.{cents % 100:02d}')
 
 
 def price(text, term):
@@ -70,7 +71,7 @@ def compare(db, rid, reading):
     previous = db.execute('SELECT value,cropped FROM routine_samples WHERE rid=?', (rid,)).fetchone()
     if reading.sample is None:
         db.execute('DELETE FROM routine_samples WHERE rid=?', (rid,))
-        return None, 'Excertos omitidos por precaução.'
+        return None, tr('Excertos omitidos por precaução.', 'Excerpts omitted for privacy.')
     db.execute('INSERT OR REPLACE INTO routine_samples VALUES(?,?,?)',
                (rid,reading.sample,int(reading.truncated)))
     if not previous or previous[0] == reading.sample:

@@ -3,6 +3,8 @@ const {app, BrowserWindow, Menu, dialog, ipcMain, shell, clipboard, session} = r
 const {spawn} = require('node:child_process')
 const fs = require('node:fs/promises')
 const path = require('node:path')
+const language = require('./language.cjs')
+const {tr} = language
 const {pathToFileURL} = require('node:url')
 const readline = require('node:readline')
 const home = path.join(__dirname, 'ui', 'index.html')
@@ -32,16 +34,16 @@ function speak(text) {
   const exe = windows ? path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe') : '/usr/bin/espeak-ng'
   const args = windows ? ['-NoProfile','-NonInteractive','-Command',
     'Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; '+
-    '$p=$s.GetInstalledVoices() | Where-Object {$_.Enabled -and $_.VoiceInfo.Culture.Name -like "pt-*"} | Select-Object -First 1; '+
+    '$p=$s.GetInstalledVoices() | Where-Object {$_.Enabled -and $_.VoiceInfo.Culture.Name -like "'+tr('pt','en')+'-*"} | Select-Object -First 1; '+
     'if($p){$s.SelectVoice($p.VoiceInfo.Name)}; [Console]::InputEncoding=[Text.Encoding]::UTF8; $s.Speak([Console]::In.ReadToEnd()); $s.Dispose()']
-    : ['-v','pt-pt','--stdin']
+    : ['-v',tr('pt-pt','en-us'),'--stdin']
   return new Promise((resolve,reject) => {
     const proc = spawn(exe,args,{stdio:['pipe','ignore','ignore'],windowsHide:true})
     voice = proc
     proc.stdin.on('error',()=>{})
     proc.stdin.end(text.slice(0,60000),'utf8')
     proc.on('spawn',()=>resolve(true))
-    proc.on('error',()=>reject(Error(windows?'Ativa a voz do Windows.':'Instala o pacote espeak-ng para ouvir as respostas.')))
+    proc.on('error',()=>reject(Error(windows?tr('Ativa a voz do Windows.','Enable speech on Windows.'):tr('Instala o pacote espeak-ng para ouvir as respostas.','Install espeak-ng to listen to responses.'))))
     proc.on('close',code=>{
       if (voice !== proc) return
       voice = null
@@ -65,18 +67,18 @@ let vaultSession = 0
 async function pickCircuit() {
   const sessionId = vaultSession
   const {canceled,filePaths} = await dialog.showOpenDialog(win,{properties:['openFile'],
-    filters:[{name:'Circuito da Mesa',extensions:['json']}]})
+    filters:[{name:tr('Circuito da Mesa','Agent Canvas circuit'),extensions:['json']}]})
   if(canceled || sessionId!==vaultSession) return false
   const file = filePaths[0], info = await fs.lstat(file)
   const limit = 2*1024*1024
   if(path.extname(file).toLowerCase()!=='.json' || !info.isFile() || info.nlink!==1 || info.size>limit)
-    throw Error('Escolhe um ficheiro JSON sem ligações, até 2 MiB.')
+    throw Error(tr('Escolhe um ficheiro JSON sem ligações, até 2 MiB.','Choose a JSON file with no links, up to 2 MiB.'))
   const flags=fs.constants
   const handle=await fs.open(file,flags.O_RDONLY|flags.O_NOFOLLOW|flags.O_NONBLOCK)
   try {
     const stat=await handle.stat()
     if(!stat.isFile() || stat.nlink!==1 || info.dev!==stat.dev || info.ino!==stat.ino || info.size!==stat.size)
-      throw Error('Volta a escolher o ficheiro.')
+      throw Error(tr('Volta a escolher o ficheiro.','Choose the file again.'))
     const buffer=Buffer.alloc(stat.size+1)
     let size=0
     while(size<buffer.length){
@@ -84,7 +86,7 @@ async function pickCircuit() {
       if(!bytesRead)break
       size+=bytesRead
     }
-    if(size!==stat.size || (await handle.stat()).mtimeMs!==stat.mtimeMs)throw Error('O ficheiro mudou durante a leitura.')
+    if(size!==stat.size || (await handle.stat()).mtimeMs!==stat.mtimeMs)throw Error(tr('O ficheiro mudou durante a leitura.','The file changed while being read.'))
     if(sessionId!==vaultSession)return false
     return {text:new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,size))}
   }finally{await handle.close()}
@@ -93,15 +95,15 @@ async function pickCircuit() {
 async function save(d) {
   const sessionId = vaultSession
   const ext = d.action==='saveCircuit'?'json':d.action==='saveImage'?'png':d.format
-  if (d.action!=='saveCircuit' && !['md','pdf','png'].includes(ext)) throw Error('Formato inválido.')
+  if (d.action!=='saveCircuit' && !['md','pdf','png'].includes(ext)) throw Error(tr('Formato inválido.','Invalid format.'))
   const title = String(d.title||'Orchard').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').slice(0,90)
   const {canceled,filePath} = await dialog.showSaveDialog(win,{defaultPath:title+'.'+ext,
     filters:[{name:ext.toUpperCase(),extensions:[ext]}],properties:['showOverwriteConfirmation']})
   if (canceled || sessionId!==vaultSession) return false
-  if (path.extname(filePath).toLowerCase()!=='.'+ext) throw Error('Mantém a extensão .'+ext+' ao guardar.')
+  if (path.extname(filePath).toLowerCase()!=='.'+ext) throw Error(tr('Mantém a extensão .','Keep the .')+ext+tr(' ao guardar.',' extension when saving.'))
   const content = ext==='png'?Buffer.from(d.image,'base64'):ext==='pdf'?await pdf(d.text):Buffer.from(d.text)
   const info = await fs.lstat(filePath).catch(e=>{if(e.code!=='ENOENT')throw e})
-  if (info && (!info.isFile() || info.nlink!==1)) throw Error('Escolhe um ficheiro normal.')
+  if (info && (!info.isFile() || info.nlink!==1)) throw Error(tr('Escolhe um ficheiro normal.','Choose a regular file.'))
   await fs.writeFile(filePath,content,{mode:0o600,flag:info?'w':'wx'})
   return true
 }
@@ -110,14 +112,15 @@ function backend() {
   const dev = !app.isPackaged
   const exe = dev ? process.env.ORCHARD_PYTHON||'python3' : path.join(process.resourcesPath,'backend',windows?'OrchardService.exe':'OrchardService')
   const args = dev ? ['-I','-B',path.resolve(__dirname,'../../../desktop/orchard.py')] : []
-  child = spawn(exe,args,{stdio:['pipe','pipe','pipe'],windowsHide:true,cwd:__dirname})
+  child = spawn(exe,args,{stdio:['pipe','pipe','pipe'],windowsHide:true,cwd:__dirname,
+    env:{...process.env,ORCHARD_LANGUAGE:language.effective()}})
   child.stdin.on('error',()=>{})
   child.stderr.resume()
   let failed = false
   function fail() {
     if (quitting || failed) return
     failed = true
-    dialog.showErrorBox('Orchard AI','O serviço local parou. Fecha outras sessões, verifica o acesso aos dados e volta a abrir a aplicação.')
+    dialog.showErrorBox('Orchard AI',tr('O serviço local parou. Fecha outras sessões, verifica o acesso aos dados e volta a abrir a aplicação.','The local service stopped. Close any other sessions, check access to your data and reopen the app.'))
     app.quit()
   }
   child.on('error',fail)
@@ -143,7 +146,13 @@ async function dispatch(d) {
   if(d.action.startsWith('access')||d.action==='saveDocumentAs')return access.request(d)
   if (['init','setupPlan','setupCancel','setupSkip','setupInfo'].includes(d.action)) review=null
   switch(d.action) {
-    case 'routineWindow': throw Error('Apenas a janela pode indicar a sua visibilidade.')
+    case 'setLanguage': {
+      const effective=await language.change(d.language)
+      review=null
+      d={action:'setLanguage',language:effective,id:d.id}
+      break
+    }
+    case 'routineWindow': throw Error(tr('Apenas a janela pode indicar a sua visibilidade.','Only the window can report its visibility.'))
     case 'notificationPermission': {
       notificationGrant=false
       const reply=await agents.permission()
@@ -152,17 +161,17 @@ async function dispatch(d) {
     }
     case 'prefs':
       if(d.prefs?.routineNotifications===true && !notificationGrant)
-        throw Error('Confirma a ativação dos avisos na janela das automatizações.')
+        throw Error(tr('Confirma a ativação dos avisos na janela das automatizações.','Confirm notifications in the Automations window.'))
       if(Object.hasOwn(d.prefs||{},'routineNotifications'))notificationGrant=false
       break
     case 'healthy': agents.healthy(); break
     case 'setupApply': {
       const plan = review
       review = null
-      if (!plan || d.token!==plan.token) throw Error('Revê a configuração antes de continuar.')
+      if (!plan || d.token!==plan.token) throw Error(tr('Revê a configuração antes de continuar.','Review setup before continuing.'))
       const answer = await dialog.showMessageBox(win,{
-        type:'question',title:'Orchard AI',message:'Autorizar esta configuração?',
-        detail:plan.detail,buttons:['Cancelar',plan.install?'Autorizar e instalar':'Autorizar'],
+        type:'question',title:'Orchard AI',message:tr('Autorizar esta configuração?','Allow this setup?'),
+        detail:plan.detail,buttons:[tr('Cancelar','Cancel'),plan.install?tr('Autorizar e instalar','Allow and install'):tr('Autorizar','Allow')],
         defaultId:0,cancelId:0,noLink:true
       })
       if (answer.response!==1) return {declined:true}
@@ -176,12 +185,12 @@ async function dispatch(d) {
     }
     case 'project':
       if (d.folder && d.folder!==selected && d.folder!==folders.get(d.pid))
-        throw Error('Seleciona a pasta na janela do Orchard.')
+        throw Error(tr('Seleciona a pasta na janela do Orchard.','Choose the folder in the Orchard window.'))
       selected = ''
       break
     case 'openSource': {
       const target = new URL(d.url)
-      if (!['https:','http:'].includes(target.protocol)||target.username||target.password) throw Error('Endereço inválido.')
+      if (!['https:','http:'].includes(target.protocol)||target.username||target.password) throw Error(tr('Endereço inválido.','Invalid URL.'))
       await shell.openExternal(target.href)
       return true
     }
@@ -192,7 +201,7 @@ async function dispatch(d) {
     case 'saveCircuit': case 'saveImage': case 'exportChat': return save(d)
   }
   const line = JSON.stringify(d)
-  if (line.length>28*1024**2 || !child.stdin.writable) throw Error('Pedido demasiado grande ou serviço indisponível.')
+  if (line.length>28*1024**2 || !child.stdin.writable) throw Error(tr('Pedido demasiado grande ou serviço indisponível.','Request too large or service unavailable.'))
   child.stdin.write(line+'\n')
 }
 
@@ -206,6 +215,10 @@ ipcMain.on('orchard:request', async (event,d) => {
 })
 
 async function start() {
+  const preferred=app.getPreferredSystemLanguages()[0]||app.getLocale()
+  const override=process.env.ORCHARD_LANGUAGE
+  await language.initialize(app.getPath('userData'),['pt','en'].includes(override)?override:preferred)
+  ipcMain.on('orchard:locale',event=>{event.returnValue=language.snapshot()})
   const local = session.fromPartition(partition)
   local.setPermissionCheckHandler((wc,p)=>wc===win?.webContents && win.isVisible() && p==='media' && wc.getURL()===url)
   local.setPermissionRequestHandler((wc,p,reply,details)=>{
@@ -219,7 +232,7 @@ async function start() {
     webPreferences:{partition,preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,
       nodeIntegration:false,webSecurity:true,webviewTag:false,spellcheck:false,devTools:!app.isPackaged}})
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
-  win.webContents.on('will-navigate',e=>e.preventDefault())
+  win.webContents.on('will-navigate',(e,destination)=>{if(destination!==url)e.preventDefault()})
   win.webContents.on('will-attach-webview',e=>e.preventDefault())
   win.webContents.on('render-process-gone',()=>app.quit())
   win.webContents.on('before-input-event',(event,key)=>{
@@ -260,5 +273,5 @@ else {
       setTimeout(()=>{if(child.exitCode===null)child.kill()},4000).unref()
     }
   })
-  app.whenReady().then(start).catch(()=>{dialog.showErrorBox('Orchard AI','Não foi possível abrir a janela.');app.quit()})
+  app.whenReady().then(start).catch(()=>{dialog.showErrorBox('Orchard AI',tr('Não foi possível abrir a janela.','Could not open the window.'));app.quit()})
 }

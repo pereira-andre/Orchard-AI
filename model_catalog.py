@@ -1,16 +1,23 @@
 """Modelos locais do Orchard. O cliente só pode escolher um identificador conhecido."""
+from orchard_language import tr
 from pathlib import Path
 import mlx_catalog
 
 SUPPORT = Path.home() / "Library/Application Support"
 BASE = SUPPORT / "Orchard Works/Pilotagem/v4"
 EXTRA = SUPPORT / "Orchard AI/Models"
-CATALOG = {
-    "4": dict(label="Qwen3.5 4B", detail="Original · Respostas rápidas"),
-    "9": dict(label="Qwen3.5 9B", detail="Original · Mais detalhe"),
-    "4-heretic": dict(label="Qwen3.5 4B Heretic", detail="McG-221 · Menos restrições"),
-    "9-abliterated": dict(label="Qwen3.5 9B Abliterated", detail="lukey03 · Menos restrições"),
-}
+
+
+def originals():
+    return {
+        "4": dict(label="Qwen3.5 4B", detail=tr("Original · Respostas rápidas", 'Original · Quick replies')),
+        "9": dict(label="Qwen3.5 9B", detail=tr("Original · Mais detalhe", 'Original · More detail')),
+        "4-heretic": dict(label="Qwen3.5 4B Heretic", detail=tr("McG-221 · Menos restrições", 'McG-221 · Fewer restrictions')),
+        "9-abliterated": dict(label="Qwen3.5 9B Abliterated", detail=tr("lukey03 · Menos restrições", 'lukey03 · Fewer restrictions')),
+    }
+
+
+CATALOG = originals()
 PATHS = {
     "4": BASE / "qwen4",
     "9": BASE / "qwen9",

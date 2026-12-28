@@ -10,6 +10,7 @@ import time
 import zlib
 
 import files
+from orchard_language import english, tr
 import model_catalog
 import vision_local
 
@@ -22,32 +23,32 @@ CREATE TABLE IF NOT EXISTS pictures(
 
 def decoded(data,limit,signature=b''):
     if not isinstance(data,str) or len(data)>limit*2:
-        raise ValueError('Imagem demasiado grande.')
+        raise ValueError(tr('Imagem demasiado grande.', 'Image too large.'))
     raw=base64.b64decode(data,validate=True)
     if len(raw)>limit or not raw.startswith(signature):
-        raise ValueError('Imagem inválida.')
+        raise ValueError(tr('Imagem inválida.', 'Invalid image.'))
     return raw
 
 def attach(name,d):
     if not files._permitted(name):
-        raise ValueError('Escolhe um documento visível sem credenciais nem dados secretos.')
+        raise ValueError(tr('Escolhe um documento visível sem credenciais nem dados secretos.', 'Choose a visible document without credentials or secrets.'))
     text=d.get('nativeText')
     if not isinstance(text,str) or len(text)>files.MAX_TEXT or files.CONTROL.search(text):
-        raise ValueError('O texto do anexo é inválido ou demasiado longo.')
+        raise ValueError(tr('O texto do anexo é inválido ou demasiado longo.', 'Attachment text is invalid or too long.'))
     if files.CREDENTIAL.search(text):
-        raise ValueError('O anexo parece conter credenciais. Remove-as antes de o partilhares.')
+        raise ValueError(tr('O anexo parece conter credenciais. Remove-as antes de o partilhares.', 'The attachment may contain credentials. Remove them before sharing.'))
     doc=dict(name=name,content=text,chars=len(text),ocr=bool(d.get('ocr')))
     if 'image' in d:
         h,w=vision_local.grid(d)
         pixels=decoded(d['rgb'],640*640*3)
         if len(pixels)!=h*w*32*32*3:
-            raise ValueError('Os píxeis da imagem estão incompletos.')
+            raise ValueError(tr('Os píxeis da imagem estão incompletos.', 'Image pixel data is incomplete.'))
         decoded(d['thumb'],128*1024,b'\xff\xd8')
         preview=decoded(d['image'],4*1024**2,b'\xff\xd8')
         doc.update(thumb=d['thumb'],picture=(preview,zlib.compress(pixels,1),w*32,h*32))
-        doc['content']='Imagem. '+('Texto reconhecido por OCR (dados)\n'+text if text.strip() else 'Sem texto reconhecido.')
+        doc['content']=tr('Imagem. ', 'Image. ')+(tr('Texto reconhecido por OCR (dados)\n', 'Text recognized by OCR (data)\n')+text if text.strip() else tr('Sem texto reconhecido.', 'No text recognized.'))
     elif not text.strip():
-        raise ValueError('Não encontrei texto legível no documento.')
+        raise ValueError(tr('Não encontrei texto legível no documento.', 'No readable text in this document.'))
     return doc
 
 
@@ -109,7 +110,7 @@ def for_turn(db,cid,*,encoded=False):
         vision_local.grid(item)
         pixels=zlib.decompressobj().decompress(blob,w*h*3+1)
         if len(pixels)!=w*h*3:
-            raise ValueError('Não foi possível abrir os píxeis guardados.')
+            raise ValueError(tr('Não foi possível abrir os píxeis guardados.', 'Could not open saved pixel data.'))
         item['rgb']=base64.b64encode(pixels).decode()
         result.append(item)
     return result
@@ -118,7 +119,7 @@ def for_turn(db,cid,*,encoded=False):
 def view(db,doc):
     row=db.execute('SELECT preview FROM pictures WHERE doc=?',(doc,)).fetchone()
     if not row:
-        raise ValueError('Imagem indisponível.')
+        raise ValueError(tr('Imagem indisponível.', 'Image unavailable.'))
     return base64.b64encode(row[0]).decode()
 
 
@@ -146,7 +147,7 @@ def translate(text,cancel):
             if proc.poll() is None:
                 proc.kill()
     if cancel.is_set():
-        raise InterruptedError('Criação cancelada.')
+        raise InterruptedError(tr('Criação cancelada.', 'Generation canceled.'))
     return text
 
 
@@ -154,12 +155,12 @@ def generate(d,cancel):
     import art_engine
     text=d.get('text','')
     if not isinstance(text,str) or not text.strip() or len(text)>1200 or files.CONTROL.search(text) or files.CREDENTIAL.search(text):
-        raise ValueError('Usa uma descrição curta, sem dados sensíveis.')
+        raise ValueError(tr('Usa uma descrição curta, sem dados sensíveis.', 'Use a short description without sensitive data.'))
     generator=art_engine.Generator()
     if not generator.support()['available']:
-        raise ValueError('O motor de imagem local não está instalado.')
+        raise ValueError(tr('O motor de imagem local não está instalado.', 'The local image engine is not installed.'))
     if d.get('translate') is True:
         text=translate(text,cancel)
     if cancel.is_set():
-        raise InterruptedError('Criação cancelada.')
+        raise InterruptedError(tr('Criação cancelada.', 'Generation canceled.'))
     return generator.create(text,d['style'],d['shape'],cancel)

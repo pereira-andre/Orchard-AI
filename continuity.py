@@ -19,6 +19,8 @@ import time
 import continuity_update as updates
 import vault
 
+from orchard_language import tr
+
 
 ACTIONS = frozenset('''continuityInfo continuityFolder continuityBackup continuitySchedule
     continuityPreview continuityRestore continuityRemove continuityCheck continuityDownload
@@ -29,9 +31,11 @@ _ID = re.compile(r'[a-zA-Z0-9._-]{1,128}')
 _AUTO = re.compile(r'Auto-\d{8}-\d{6}-[a-f0-9]{12}\.orchardbak')
 _HOURS = (0, 1, 6, 24, 168)
 _KEEP = 7
-_BAD = 'Esta cópia é incompatível ou está danificada. Mantive o histórico.'
-_BUSY = 'Aguarda o fim da tarefa atual.'
-_STALE = 'A revisão expirou ou o ficheiro mudou. Revê a cópia novamente.'
+_BAD = ('Esta cópia é incompatível ou está danificada. Mantive o histórico.',
+          'This backup is incompatible or damaged. Your history was preserved.')
+_BUSY = ('Aguarda o fim da tarefa atual.', 'Wait for the current task to finish.')
+_STALE = ('A revisão expirou ou o ficheiro mudou. Revê a cópia novamente.',
+            'The review expired or the file changed. Review the backup again.')
 _TABLES = ('projects','chats','turns','docs','chat_flags','memories','generated_art','pictures',
            'routines','routine_history','routine_samples','routine_observations','shelf_books',
            'shelf_parts','smart_prompts','smart_stars','orchard_circuits')
@@ -40,15 +44,15 @@ _INTERVAL = 'backupHours'
 _UPDATE = 'releaseCheckDaily'
 
 
-def _check(test, reason=_BAD):
+def _check(test, reason=None):
     if not test:
-        raise ValueError(reason)
+        raise ValueError(reason if reason is not None else tr(*_BAD))
 
 
 def _child(base, name, create=False):
     base = Path(base)
     _check(base.is_dir() and not base.is_symlink() and base.resolve(strict=True)==base,
-           'Pasta de dados indisponível.')
+           tr('Pasta de dados indisponível.', 'Data folder unavailable.'))
     path = base / name
     if create:
         path.mkdir(mode=0o700,exist_ok=True)
@@ -56,7 +60,7 @@ def _child(base, name, create=False):
         st = path.lstat()
         _check(stat.S_ISDIR(st.st_mode) and not getattr(st,'st_file_attributes',0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
                and (os.name=='nt' or st.st_uid==os.getuid()) and path.resolve(strict=True)==path,
-               'A pasta local foi substituída.')
+               tr('A pasta local foi substituída.', 'The local folder was replaced.'))
     return path
 
 
@@ -83,7 +87,7 @@ def _list(base):
 
 
 def _path(base,filename):
-    _check(isinstance(filename,str) and _NAME.fullmatch(filename),'Escolhe uma cópia local.')
+    _check(isinstance(filename,str) and _NAME.fullmatch(filename),tr('Escolhe uma cópia local.', 'Choose a local backup.'))
     return _folder(base)/filename
 
 
@@ -111,13 +115,14 @@ def _snapshot(app,password=None):
     if vault.is_encrypted(app.db):
         vault._ready(app.db,app.base,encrypted=True)
         blob,stamp=vault._read(app.db._lease.path)
-        _check(stamp==app.db._stamp,vault._CHANGED)
+        _check(stamp==app.db._stamp,vault.message(vault._CHANGED))
         return blob
-    _check(vault.size(app.db)<=vault.LIMIT,'As cópias encriptadas admitem até 160 MiB.')
+    _check(vault.size(app.db)<=vault.LIMIT,tr('As cópias encriptadas admitem até 160 MiB.',
+                                     'Encrypted backups can hold up to 160 MiB.'))
     if password is not None:
         return _seal(app.db.serialize(),password)
     key=getattr(app,'_copy_key',None)
-    _check(key is not None,'Escolhe uma palavra-passe para proteger a cópia.')
+    _check(key is not None,tr('Escolhe uma palavra-passe para proteger a cópia.', 'Choose a password to protect the backup.'))
     return vault._encrypt(app.db.serialize(),key,app._copy_salt)
 
 
@@ -134,7 +139,7 @@ def _save(base,blob,prefix):
             out.flush()
             os.fsync(out.fileno())
             out.seek(0)
-            _check(out.read()==blob,'Não foi possível confirmar os bytes da cópia.')
+            _check(out.read()==blob,tr('Não foi possível confirmar os bytes da cópia.', 'Could not verify the backup contents.'))
             out.close()
             _check(not os.path.lexists(target) and _folder(base)==folder)
             os.replace(tmp,target)
@@ -179,7 +184,8 @@ def _auto_save(app,blob):
             tmp.unlink(missing_ok=True)
         app._copy_problem=''
     except Exception:
-        app._copy_problem='Verifica a pasta das cópias e o espaço livre. A cópia automática não ficou confirmada.'
+        app._copy_problem=tr('Verifica a pasta das cópias e o espaço livre. A cópia automática não ficou confirmada.',
+                             'Check the backup folder and free space. Orchard could not verify the automatic backup.')
 
 
 def _auto_hours(app):
@@ -195,7 +201,8 @@ def _worker(app,fn):
             result=dict(done=fn())
         except Exception as exc:
             result=dict(error=str(exc) if type(exc) is ValueError else
-                        'Não foi possível concluir. Confirma o acesso, a ligação e o espaço no disco.')
+                        tr('Não foi possível concluir. Confirma o acesso, a ligação e o espaço no disco.',
+                           'Could not complete the operation. Check access, connectivity and free disk space.'))
         if generation==getattr(app,'_care_epoch',0):
             app._continuity_result=result
         else:
@@ -217,8 +224,8 @@ def _check_release(app,credential):
     if plan:
         plan.update(token=secrets.token_hex(24),expires=time.monotonic()+900)
         app._release=plan
-        return 'Há uma versão nova disponível.'
-    return 'Esta versão está atualizada.'
+        return tr('Há uma versão nova disponível.', 'A new version is available.')
+    return tr('Esta versão está atualizada.', 'This version is up to date.')
 
 
 def tick(app):
@@ -252,7 +259,8 @@ def tick(app):
                         _check(current==stamp)
                         _auto_save(app,blob)
                     except (OSError,ValueError):
-                        app._copy_problem='O cofre mudou durante a cópia. Nova tentativa dentro de um minuto.'
+                        app._copy_problem=tr('O cofre mudou durante a cópia. Nova tentativa dentro de um minuto.',
+                                     'The vault changed during backup. Trying again in one minute.')
                         app._copy_after=time.time()+60
                 _worker(app,take)
             else:
@@ -264,7 +272,8 @@ def tick(app):
             app._release_after=now+86400
             _worker(app,lambda:_check_release(app,''))
     except Exception:
-        app._copy_problem='A criação da cópia automática falhou. Confirma o cofre e o espaço livre.'
+        app._copy_problem=tr('A criação da cópia automática falhou. Confirma o cofre e o espaço livre.',
+                             'Automatic backup failed. Check the vault and free disk space.')
 
 
 def close(app):
@@ -319,7 +328,7 @@ def _portable(source,app):
                         if c.get('kind')=='file':
                             c['_scope']={'folder':''}
                     record.update(config=json.dumps(config),enabled=0,status='paused',
-                                  message='Revê o destino antes de retomar.',revision=secrets.token_hex(16))
+                                  message=tr('Revê o destino antes de retomar.', 'Review the destination before resuming.'),revision=secrets.token_hex(16))
                 clean.execute('INSERT INTO '+table+' VALUES('+','.join('?'*len(fields))+')',tuple(record.values()))
         for key,value in old.execute('SELECT key,value FROM prefs'):
             if key not in _PREFS:
@@ -351,7 +360,7 @@ def _inspect_copy(app,d):
         try:
             clean,counts=_portable(content,app)
         except Exception:
-            raise ValueError(_BAD) from None
+            raise ValueError(tr(*_BAD)) from None
         digest=hashlib.sha256(blob).digest()
         token=secrets.token_hex(24)
         app._migration=(token,time.monotonic()+180,name,stamp,digest)
@@ -363,10 +372,10 @@ def _inspect_copy(app,d):
 def _restore(app,d):
     plan=getattr(app,'_migration',None)
     app._migration=None
-    _check(plan and d.get('token')==plan[0] and time.monotonic()<plan[1],_STALE)
+    _check(plan and d.get('token')==plan[0] and time.monotonic()<plan[1],tr(*_STALE))
     _,_,name,stamp,digest=plan
     blob,current=vault._read(_path(app.base,name))
-    _check(current==stamp and hashlib.sha256(blob).digest()==digest,_STALE)
+    _check(current==stamp and hashlib.sha256(blob).digest()==digest,tr(*_STALE))
     password=d.pop('password',None)
     salt=blob[len(vault._MAGIC):len(vault._MAGIC)+vault._SALT]
     key=vault._derive(password,salt)
@@ -392,7 +401,8 @@ def _restore(app,d):
             try:
                 app.db=vault.disable(db,app.base,password)
             except Exception:
-                raise ValueError('Falhou a reposição. O histórico anterior continua protegido pela palavra-passe de importação. Reabre o Orchard.') from None
+                raise ValueError(tr('Falhou a reposição. O histórico anterior continua protegido pela palavra-passe de importação. Reabre o Orchard.',
+                                    'Restore failed. The previous history remains protected by the import password. Reopen Orchard.')) from None
         raise
     return app._private_action(dict(action='vaultLock'))
 
@@ -448,7 +458,8 @@ def _repair(commands):
     for command in commands:
         subprocess.run(command,check=True,env=env,cwd=Path.home(),timeout=300,
                        stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    return 'Instalação concluída. Reabre o Orchard e volta a verificar o diagnóstico.'
+    return tr('Instalação concluída. Reabre o Orchard e volta a verificar o diagnóstico.',
+              'Installation complete. Reopen Orchard and run diagnostics again.')
 
 
 def _info(app):
@@ -462,21 +473,29 @@ def _info(app):
     storage=_usage(app)
     storage['copies']=sum(row['size'] for row in rows)
     checks=[
-        ['Histórico',app.db.execute('PRAGMA quick_check(1)').fetchone()[0]=='ok','Confirma a integridade antes de migrar.'],
-        ['Cofre e cópias',vault.available(),'Dependem de libsodium e da serialização de SQLite.'],
-        ['Modelos locais',bool(service.catalog.available()),'Abre Modelos e componentes para configurar o motor.' if hasattr(app,'setup') else 'Confirma os pesos MLX e o motor nas definições.'],
-        ['Espaço livre',storage['free']>3*vault.size(app.db)+104857600,'Reserva espaço para duas cópias e para a manutenção.'],
+        [tr('Histórico', 'History'),app.db.execute('PRAGMA quick_check(1)').fetchone()[0]=='ok',tr('Confirma a integridade antes de migrar.',
+                                     'Check integrity before migrating.')],
+        [tr('Cofre e cópias', 'Vault and backups'),vault.available(),tr('Dependem de libsodium e da serialização de SQLite.',
+                                     'Require libsodium and SQLite serialization.')],
+        [tr('Modelos locais', 'Local models'),bool(service.catalog.available()),tr('Abre Modelos e componentes para configurar o motor.',
+                                     'Open Models and components to configure the engine.') if hasattr(app,'setup') else tr('Confirma os pesos MLX e o motor nas definições.',
+                                     'Check MLX weights and engine settings.')],
+        [tr('Espaço livre', 'Free space'),storage['free']>3*vault.size(app.db)+104857600,tr('Reserva espaço para duas cópias e para a manutenção.',
+                                     'Allow enough space for two backups and maintenance.')],
     ]
     if hasattr(app,'setup'):
         import pc_media
         image=pc_media.support()
-        checks.append(['OCR local',bool(image.get('ocr')),'Instala o OCR em Modelos e componentes.'])
+        checks.append([tr('OCR local', 'Local OCR'),bool(image.get('ocr')),tr('Instala o OCR em Modelos e componentes.',
+                                     'Install OCR in Models and components.')])
     else:
         import art_engine
         image=art_engine.Generator().support()
-        checks.append(['Motor de texto MLX',all(importlib.util.find_spec(m) is not None for m in ('mlx','mlx_lm')),
-                       'Instala os pacotes em falta no ambiente Python do Orchard.'])
-    checks.append(['Imagens locais',bool(image.get('available')),'Motor opcional. Consulta o guia para o ativar.'])
+        checks.append([tr('Motor de texto MLX', 'MLX text engine'),all(importlib.util.find_spec(m) is not None for m in ('mlx','mlx_lm')),
+                       tr('Instala os pacotes em falta no ambiente Python do Orchard.',
+                          'Install missing packages in the Orchard Python environment.')])
+    checks.append([tr('Imagens locais', 'Local images'),bool(image.get('available')),tr('Motor opcional. Consulta o guia para o ativar.',
+                                     'Optional engine. See the guide to enable it.')])
     return dict(usage=storage,copies=rows[:150],count=len(rows),hours=_auto_hours(app),
                 dependencies=[' '.join(cmd) for cmd in _dependencies()],
                 encrypted=vault.is_encrypted(app.db),available=vault.available(),checks=checks,
@@ -495,22 +514,23 @@ def _open(path):
 
 def action(app,d):
     op=d['action']
-    _check(op in ACTIONS and app.db is not None and app.window_visible,'Abre e desbloqueia a janela do Orchard.')
+    _check(op in ACTIONS and app.db is not None and app.window_visible,tr('Abre e desbloqueia a janela do Orchard.',
+                                     'Open and unlock the Orchard window.'))
     if op=='continuityInfo':
         return _info(app)
-    _check(not _running(app),_BUSY)
+    _check(not _running(app),tr(*_BUSY))
     if op=='continuityFolder':
         _open(_folder(app.base,True))
         return True
-    _check(d.get('confirmed') is True,'Confirma a operação na janela.')
+    _check(d.get('confirmed') is True,tr('Confirma a operação na janela.', 'Confirm the operation in the window.'))
     _check(not app.active and not app.workers and not app.comparison and not app.art_job and
            not getattr(app,'flow_job',None) and not getattr(app,'mesa_job',None) and
            not getattr(app,'mesa_running',None) and
-           app.scheduler and not app.scheduler.summary()['running'],_BUSY)
-    _check(not app.db.in_transaction,_BUSY)
+           app.scheduler and not app.scheduler.summary()['running'],tr(*_BUSY))
+    _check(not app.db.in_transaction,tr(*_BUSY))
     if op=='continuitySchedule':
         hours=d.get('hours')
-        _check(type(hours) is int and hours in _HOURS,'Escolhe o intervalo.')
+        _check(type(hours) is int and hours in _HOURS,tr('Escolhe o intervalo.', 'Choose the interval.'))
         if vault.is_encrypted(app.db):
             _session_key(app)
             app.preferences(**{_INTERVAL:hours})
@@ -538,12 +558,13 @@ def action(app,d):
         path=_path(app.base,d.get('name'))
         stamp=vault._stamp(path.lstat())
         _check(d.get('date')==stamp[3]//1000000 and d.get('size')==stamp[2] and
-               d.get('revision')==hashlib.sha256(repr(stamp).encode()).hexdigest(),_STALE)
+               d.get('revision')==hashlib.sha256(repr(stamp).encode()).hexdigest(),tr(*_STALE))
         path.unlink()
         return True
     if op=='continuityUpdates':
         allow=d.get('enable')
-        _check(type(allow) is bool and (not allow or updates.client()),'Instala e autentica a GitHub CLI para pesquisas diárias.')
+        _check(type(allow) is bool and (not allow or updates.client()),tr('Instala e autentica a GitHub CLI para pesquisas diárias.',
+                                     'Install and authenticate the GitHub CLI to check daily.'))
         app.preferences(**{_UPDATE:allow})
         app._release_after=0
         return True
@@ -553,8 +574,8 @@ def action(app,d):
         return True
     if op in ('continuityDownload','continuityInstall'):
         plan=getattr(app,'_release',None)
-        _check(plan and d.get('token')==plan['token'] and time.monotonic()<plan['expires'],_STALE)
-        _check((op=='continuityInstall')==bool(plan.get('path')),_STALE)
+        _check(plan and d.get('token')==plan['token'] and time.monotonic()<plan['expires'],tr(*_STALE))
+        _check((op=='continuityInstall')==bool(plan.get('path')),tr(*_STALE))
         if op=='continuityDownload':
             token=d.pop('credential','')
             def receive():
@@ -580,7 +601,7 @@ def action(app,d):
         return True
     if op=='continuityDependencies':
         commands=_dependencies()
-        _check(commands and d.get('commands')==[' '.join(c) for c in commands],_STALE)
+        _check(commands and d.get('commands')==[' '.join(c) for c in commands],tr(*_STALE))
         _worker(app,lambda:_repair(commands))
         return True
     if op=='continuityPrune':
@@ -588,4 +609,4 @@ def action(app,d):
             if vault._stamp(path.lstat())==stamp:
                 path.unlink()
         return True
-    raise ValueError('Operação inválida.')
+    raise ValueError(tr('Operação inválida.', 'Invalid operation.'))

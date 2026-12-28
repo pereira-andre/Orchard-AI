@@ -38,7 +38,7 @@ async function run(){
       const app=await _electron.launch({
         executablePath:path.resolve(process.argv[2]),
         args:['--user-data-dir='+path.join(tmp,'profile')],
-        env:{...process.env,HOME:tmp,USERPROFILE:tmp,APPDATA:tmp,LOCALAPPDATA:tmp,
+        env:{...process.env,ORCHARD_LANGUAGE:'pt',HOME:tmp,USERPROFILE:tmp,APPDATA:tmp,LOCALAPPDATA:tmp,
           XDG_DATA_HOME:tmp,XDG_CONFIG_HOME:tmp},
         timeout:40000,chromiumSandbox:true
       })
