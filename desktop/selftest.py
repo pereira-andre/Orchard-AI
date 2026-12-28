@@ -30,6 +30,37 @@ def simulate(model, request, emit, stop):
     emit(dict(type='done', tokens=7, tps=4))
 
 
+def exercise_mesa(rpc, wait, project, pid):
+    source = project / 'Dados da Mesa' / 'Notas.txt'
+    source.parent.mkdir()
+    source.write_text('Laranja e limão', encoding='utf-8')
+    graph = dict(nodes=[
+        dict(id='a', type='file', config=dict(path=str(source.relative_to(project)))),
+        dict(id='b', type='fn', config=dict(op='upper')),
+        dict(id='c', type='output'),
+    ], edges=[{'from':'a', 'to':'b', 'port':'out'}, {'from':'b', 'to':'c', 'port':'out'}])
+    item = rpc('mesaSave', pid=pid, graph=graph, name='Leitura local')['item']
+    check(rpc('mesaList', pid=pid)['items'] == [item], 'Guardar circuito no projeto')
+    check(not rpc('mesaList', pid='personal')['items'], 'Isolamento entre projetos da Mesa')
+    exported = rpc('mesaExport', pid=pid, graph=item['graph'], name=item['name'])['text']
+    draft = rpc('mesaImport', pid='personal', text=exported)
+    check(draft['graph']['nodes'][0]['config']['path'] == 'Dados da Mesa/Notas.txt',
+          'Caminho relativo portátil no JSON')
+    check(not rpc('mesaList', pid='personal')['items'], 'Importar não grava o rascunho')
+    args = dict(pid=pid, graph=item['graph'])
+    rpc('mesaRun', **args, rejected=True)
+    review = rpc('mesaReview', **args)
+    check(str(source) in review['detail'], 'Caminho completo na autorização da Mesa')
+    job = rpc('mesaRun', **args, token=review['token'])['job']
+    while True:
+        event = wait(event='mesa', job=job)
+        if event['state'] != 'node':
+            break
+    check(event['state'] == 'done' and event['text'] == 'LARANJA E LIMÃO',
+          f"Execução sem modelo na Mesa. {event.get('error', '')}")
+    rpc('mesaRun', **args, token=review['token'], rejected=True)
+
+
 def exercise(app, events, project):
     pending = []
     serial = 0
@@ -60,6 +91,8 @@ def exercise(app, events, project):
     try:
         state = rpc('init', newWindow=True)
         check(state['platform'] == 'desktop' and state['models'] == [MODEL], 'Modelo do PC')
+        rpc('managerLmxReview', rejected=True)
+        rpc('managerLmxDisable', rejected=True)
         rpc('project', name='Inválido', folder=str(project / 'inexistente'), notes='', rejected=True)
         rpc('send', pid='personal', agent=True, model=MODEL, text='Teste', rejected=True)
         rpc('restoreApp', rejected=True)
@@ -99,6 +132,7 @@ def exercise(app, events, project):
         (project / 'exemplo.py').write_text('raise RuntimeError("Nao executar")', encoding='utf-8')
         ollama_local.discover = lambda: {}
         check(not rpc('refreshModels')['models'], 'Simular PC sem modelos')
+        exercise_mesa(rpc, wait, project, pid)
         cid = rpc('send', pid=pid, model='', text='/testar', programmer=True)['cid']
         view = wait(event='proposal', cid=cid)['proposal']
         check(view['kind'] == 'program_start' and view['commands'], 'Plano do Programador')
@@ -135,10 +169,12 @@ def run(shell):
             try:
                 check(db.execute('pragma integrity_check').fetchone()[0] == 'ok', 'Integridade da base')
                 check(db.execute('select count(*) from turns').fetchone()[0] == 8, 'Mensagens guardadas')
+                spec, scope = db.execute('select spec, scope from orchard_circuits').fetchone()
+                check(json.loads(spec)['version'] == 1 and not scope, 'Circuito JSON sem permissão permanente')
             finally:
                 db.close()
             if getattr(sys, 'frozen', False):
                 check(pc_speech.decode(bytes(32000)) == '', 'O silêncio gerou uma transcrição.')
     finally:
         ollama_local.discover, ollama_local.stream = discover, stream
-    print('PASS | Orchard AI | session, library, chat, sources, terminal and programmer')
+    print('PASS | Orchard AI | session, library, chat, sources, terminal, Mesa and programmer')

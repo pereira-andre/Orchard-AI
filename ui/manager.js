@@ -65,13 +65,14 @@ const modelManager=(()=>{
         <div class="mgrTabs">
           <button data-mgr="local">Instalados <span id="mgrCount"></span></button>
           <button data-mgr="catalog">Catálogo</button>
+          ${pc?'':'<button data-mgr="lmx">LocalMaxxer</button>'}
         </div>
         <div class="mgrToolbar">
           <div>${icon('search',17)}<input type="search" id="mgrSearch" aria-label="Pesquisar modelos" autocomplete="off" spellcheck="false" maxlength="180"></div>
           <select id="mgrFilter" aria-label="Filtrar instalados">
             <option value="all">Todos</option><option value="favorite">Favoritos</option>
             <option value="hidden">Ocultos</option>
-            ${pc?'':'<option>MLX</option><option>Ollama</option>'}
+            ${pc?'':'<option>MLX</option><option>Ollama</option><option>LocalMaxxer</option>'}
           </select>
         </div>
         <div id="mgrList" aria-label="Modelos"></div>
@@ -84,7 +85,7 @@ const modelManager=(()=>{
     const control=action=>panel.querySelector('[data-mgr="'+action+'"]')
     const active=()=>panel===sheet&&visible()&&!!state
     const list=get('List'),search=get('Search'),filter=get('Filter')
-    let data,working=false,proposal=null,catalog=!state.models.length
+    let data,working=false,proposal=null,lmx=false,catalog=!state.models.length
     const chosen=id=>id===state.prefs.model&&!state.prefs.autoModel
     const engine=id=>state.catalog[id].engine||(pc||id.startsWith('ollama:')?'Ollama':'MLX')
     const tag=id=>state.catalog[id].name||id.replace(/^ollama:/,'')
@@ -138,7 +139,7 @@ const modelManager=(()=>{
         const ids=state.models.filter(id=>{
           if(filter.value==='favorite'&&!data.favorites.includes(id))return false
           if(filter.value==='hidden'&&!data.hidden.includes(id))return false
-          if(['MLX','Ollama'].includes(filter.value)&&filter.value!==engine(id))return false
+          if(['MLX','Ollama','LocalMaxxer'].includes(filter.value)&&filter.value!==engine(id))return false
           return match(modelLabel(id),tag(id),modelDetail(id),engine(id),state.catalog[id].family,...features(id))
         }).sort((a,b)=>Number(data.favorites.includes(b))-Number(data.favorites.includes(a)))
         list.innerHTML=ids.map(installed).join('')||
@@ -153,17 +154,55 @@ const modelManager=(()=>{
         if(!list.children.length)list.innerHTML='<div class="mgrEmpty">Pesquisa por família, utilização ou nome exato no Ollama.</div>'
       }
     }
+    function drawLmx(){
+      const info=data.lmx
+      const ram=info.ramMiB?Math.round(info.ramMiB/1024):0
+      const bytes=info.freeMiB*1048576
+      const disk=bytes>0?size(bytes)+' livres em disco':'Espaço livre desconhecido'
+      const status=info.enabled?'Ativo':info.approved?'Rever acesso':info.version?'Disponível':'Opcional'
+      const details=info.notice||'Escolhe estes modelos para Conversa e para os agentes de texto da Mesa.'
+      const cards=info.options.map(item=>{
+        const memory=ram&&item.ram>ram
+        const short=!item.installed&&info.freeMiB!=null&&item.size>bytes
+        const summary=item.installed?'Instalado':short?'Falta espaço':memory?'Exige mais memória':'Cabe no disco'
+        return `<div class="mgrRow"><div class="mgrInfo"><strong>${esc(item.label)}</strong>
+          <small>${size(item.size)} · ${item.ram} GB de memória recomendada</small></div>
+          <span class="mgrFit ${item.installed?'ok':''}">${esc(!item.installed&&info.freeMiB==null&&!memory?'Espaço desconhecido':summary)}</span></div>`
+      }).join('')
+      list.innerHTML=`<section class="mgrLmx">
+        <div class="mgrLmxHead">${icon('cpu',20)}<strong>LocalMaxxer ${esc(info.version)}</strong><span>${status}</span></div>
+        <p>${esc(details)}</p>
+        <small>${ram?ram+' GB de memória · ':''}${esc(disk)}</small></section>
+        ${cards}
+        <details class="mgrHow"><summary>Como usar no Mac</summary>
+          <p>Coloca a aplicação LocalMaxxer 0.3.0 em Aplicações. Usa o próprio LocalMaxxer para obter um modelo compatível. Fecha-o para libertar memória e atualiza esta lista.</p>
+          <p>Aqui podes autorizar o motor e selecionar um modelo em Instalados. A escolha automática do Orchard mantém os modelos originais. A ligação não instala nem apaga ficheiros.</p>
+          ${info.root?'<p>Pasta dos modelos · '+esc(info.root)+'</p>':''}</details>`
+      const actions=[]
+      if(info.approved)actions.push(btn('disconnect','','Desativar','Desativar a ligação ao LocalMaxxer','secondary'))
+      if(info.enabled&&info.ready)actions.push(btn('viewLmx','','Ver instalados','Ver modelos LocalMaxxer instalados','primary'))
+      if(!info.enabled&&info.ready)actions.push(btn('connect','','Rever acesso','Rever acesso ao LocalMaxxer','primary'))
+      if(!info.version)actions.push(btn('getLmx','','Ver no GitHub '+icon('external',15),'Abrir versão 0.3.0 no GitHub','secondary'))
+      get('Foot').innerHTML='<small>Só texto · Sem comandos nem acesso ao ecrã.</small>'+actions.join('')
+    }
     function draw(){
       if(!data)return
       get('Count').textContent=state.models.length
-      control('local').setAttribute('aria-pressed',String(!catalog))
-      control('catalog').setAttribute('aria-pressed',String(catalog))
+      lmx=lmx&&!!data.lmx
+      if(!pc){
+        control('lmx').hidden=!data.lmx
+        control('lmx').setAttribute('aria-pressed',String(lmx))
+      }
+      panel.querySelector('.mgrToolbar').hidden=lmx
+      control('local').setAttribute('aria-pressed',String(!catalog&&!lmx))
+      control('catalog').setAttribute('aria-pressed',String(catalog&&!lmx))
       filter.hidden=catalog
       search.placeholder=catalog?'Nome no Ollama, p. ex. llama3.2:3b':'Pesquisar modelos'
       get('Main').hidden=false
       get('Confirm').hidden=true
       get('Confirm').replaceChildren()
       control('refresh').hidden=false
+      if(lmx)return drawLmx()
       let foot=''
       if(catalog){
         foot=data.online?'<small>Escreve o nome exato de outro modelo para o obter pelo Ollama. Confirma a origem e o tamanho antes de autorizar.</small>':
@@ -205,9 +244,15 @@ const modelManager=(()=>{
       if(active())reset()
     }
     async function review(op,name){
-      const plan=await rpc('managerReview',{op,name})
+      const plan=op==='lmx'?await rpc('managerLmxReview'):await rpc('managerReview',{op,name})
       if(!active())return
       proposal={op,token:plan.token}
+      if(op==='lmx'){
+        subpage('<h3>'+esc(plan.title)+'</h3><div class="mgrPlan">'+esc(plan.detail)+'</div>'+
+          '<div class="bar"><button class="secondary" data-mgr="back">Cancelar</button>'+
+          '<button data-mgr="approve" data-manager-confirm class="primary">Autorizar motor local</button></div>')
+        return
+      }
       subpage('<h3>'+esc(plan.title)+'</h3><div class="mgrPlan">'+esc(plan.detail)+'</div>'+
         '<div class="bar"><button class="secondary" data-mgr="back">Cancelar</button>'+
         '<button data-mgr="approve" data-manager-confirm class="'+(op==='delete'?'danger">Remover do Ollama':'primary">Autorizar e transferir')+'</button></div>')
@@ -216,7 +261,7 @@ const modelManager=(()=>{
       if(!proposal)return
       const {token,op}=proposal
       proposal=null
-      subpage('<h3>'+(op==='delete'?'A remover do Ollama…':'A transferir o modelo…')+'</h3>'+
+      subpage('<h3>'+(op==='lmx'?'A verificar o motor…':op==='delete'?'A remover do Ollama…':'A transferir o modelo…')+'</h3>'+
         '<progress max="100" aria-label="Progresso"></progress><small id="mgrStep" role="status"></small>'+
         (op==='pull'?'<div class="bar"><button class="secondary" data-mgr="cancel">Cancelar transferência</button></div>':''))
       controls()
@@ -224,8 +269,9 @@ const modelManager=(()=>{
       try{
         const result=await rpc('managerApply',{token,confirmed:true})
         if(!active())return
+        lmx=false
         catalog=false
-        filter.value='all'
+        filter.value=op==='lmx'?'LocalMaxxer':'all'
         search.value=''
         apply(result)
       }catch(err){
@@ -260,11 +306,17 @@ const modelManager=(()=>{
         switch(action){
           case 'close':return await close()
           case 'refresh':return await reload()
+          case 'getLmx':return await rpc('managerLocalMaxxer')
+          case 'connect':return await review('lmx','')
+          case 'disconnect':return apply(await rpc('managerLmxDisable'))
+          case 'lmx':
+          case 'viewLmx':
           case 'catalog':
           case 'local':
+            lmx=action==='lmx'
             catalog=action==='catalog'
             search.value=''
-            filter.value='all'
+            filter.value=action==='viewLmx'?'LocalMaxxer':'all'
             draw()
             list.scrollTop=0
             break
@@ -292,7 +344,10 @@ const modelManager=(()=>{
           case 'approve':return await approve()
         }
       }catch(err){
-        if(active())note(err.message,true)
+        if(active()){
+          if(!proposal&&!get('Confirm').hidden&&action==='approve')draw()
+          note(err.message,true)
+        }
       }finally{
         if(active()){
           working=false

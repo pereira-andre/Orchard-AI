@@ -80,7 +80,7 @@ def _ram():
 
 
 def _size(catalog, model):
-    if hasattr(catalog, 'PATHS') and not model.startswith('ollama:'):
+    if hasattr(catalog, 'PATHS') and not model.startswith(('ollama:', 'lmx:')):
         # Os modelos MLX têm todos os pesos e metadados na raiz da pasta.
         with os.scandir(catalog.PATHS[model]) as entries:
             size = sum(item.stat().st_size for item in entries if item.is_file())

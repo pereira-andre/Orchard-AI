@@ -1,12 +1,14 @@
 """Gestão de modelos locais. Só a fila principal altera a seleção e o catálogo."""
 import json
+from pathlib import Path
 import secrets
 import threading
 import time
 
 import orchard_ollama
+import lmx_catalog
 
-ACTIONS = frozenset(('managerList', 'managerReview', 'managerApply', 'managerCancel', 'managerFlag'))
+ACTIONS = frozenset(('managerList', 'managerReview', 'managerApply', 'managerCancel', 'managerFlag', 'managerLmxReview', 'managerLmxDisable'))
 PREFIX = 'ollama:'
 _REVIEW = 'Revê a operação no gestor de modelos antes de continuar.'
 _BUSY = 'Aguarda o fim da tarefa em curso.'
@@ -29,16 +31,30 @@ class MacCatalog:
         self.mlx = mlx
         self.PATHS = mlx.PATHS
         self.CATALOG = dict(mlx.CATALOG)
+        self.lmx_enabled = ''
 
-    def update(self, items):
+    def update(self, items, lmx=None, permission=''):
         self.mlx.refresh_mlx()
         self.PATHS = self.mlx.PATHS
         self.CATALOG = {key:dict(item, engine='MLX', name=key) for key,item in self.mlx.CATALOG.items()}
         self.CATALOG.update(ollama_entries(items, PREFIX))
+        self.set_lmx(lmx, permission)
+
+    def set_lmx(self, scan, permission):
+        self.lmx_enabled = ''
+        self.CATALOG = {k:v for k,v in self.CATALOG.items() if not k.startswith('lmx:')}
+        if not scan or not permission or scan['fingerprint'] != permission:
+            return
+        self.lmx_enabled = permission
+        for key, entry in scan['items'].items():
+            self.CATALOG[key] = dict(entry, engine='LocalMaxxer', textOnly=True, name=entry['model'],
+                                     capabilities=['completion'], removable=False)
 
     def installed(self, model):
         if not isinstance(model, str) or model not in self.CATALOG:
             return False
+        if model.startswith('lmx:'):
+            return bool(self.lmx_enabled)
         return model.startswith(PREFIX) or self.mlx.installed(model)
 
     def available(self):
@@ -134,6 +150,7 @@ class Manager:
         self.mac = isinstance(catalog, MacCatalog)
         self.pending = self.job = None
         self.online = False
+        self.lmx = None
 
     def startup(self):
         # Sem consultas ao Ollama no Mac até o utilizador abrir o gestor.
@@ -145,7 +162,9 @@ class Manager:
                     items = orchard_ollama.inventory()
                 except ValueError:
                     pass
-            self.catalog.update(items)
+            permission = prefs.get('localMaxxerApproval','')
+            self.lmx = lmx_catalog.scan() if permission else None
+            self.catalog.update(items, self.lmx, permission)
 
     def close(self):
         self.pending = None
@@ -164,9 +183,40 @@ class Manager:
                         snapshot['catalog'][k]['size'] = (model_choice._size(self.catalog,k) or 0) * 1024**2
                     except (OSError, KeyError):
                         pass
-        return dict(state=snapshot, online=self.online, suggestions=orchard_ollama.SUGGESTIONS,
+        info = None
+        if self.mac and self.lmx is not None:
+            volume = self.lmx['root']
+            default = Path.home() / 'Library/Application Support/LocalMaxxer/models'
+            if volume == str(default) and not default.exists():
+                volume = default.parent if default.parent.exists() else Path.home()
+            elif not volume:
+                volume = self.app.base
+            stats = model_choice.resources(self.catalog, volume)
+            info = {k:self.lmx[k] for k in ('options','notice','version','root')}
+            info.update(enabled=bool(self.catalog.lmx_enabled), ready=bool(self.lmx['items']),
+                        approved=bool(self.app.prefs.get('localMaxxerApproval')),
+                        ramMiB=stats['ramMiB'], freeMiB=stats['freeMiB'])
+        return dict(state=snapshot, lmx=info, online=self.online, suggestions=orchard_ollama.SUGGESTIONS,
                     mlxFolder=str(self.catalog.mlx.EXTRA) if self.mac else '', notice=notice,
                     **flags(self.app))
+
+    def _local_maxxer(self, fingerprint):
+        app = self.app
+        if (app.model or '').startswith('lmx:'):
+            app.release()
+        previous = (self.catalog.CATALOG, self.catalog.lmx_enabled, app.prefs.copy())
+        try:
+            self.catalog.set_lmx(self.lmx, fingerprint)
+            with app.db:
+                changes = {'localMaxxerApproval':fingerprint}
+                if not self.catalog.installed(app.prefs['model']):
+                    changes['model'] = next(iter(self.catalog.available()), '')
+                app.preferences(**changes)
+        except Exception:
+            self.catalog.CATALOG, self.catalog.lmx_enabled, app.prefs = previous
+            raise
+        return self._view('LocalMaxxer ativo. Escolhe um modelo para o usar.' if fingerprint
+                          else 'Ligação desativada. Os modelos continuam na pasta do LocalMaxxer.')
 
     def _flag(self, d):
         model, flag, value = d.get('model'), d.get('flag'), d.get('value')
@@ -196,6 +246,21 @@ class Manager:
         check(not self.job and not app.active and not app.comparison and not app.art_job
               and not getattr(app,'setup_job',None), _BUSY)
         pending,self.pending = self.pending,None
+        if action == 'managerLmxDisable':
+            check(self.mac and app.prefs.get('localMaxxerApproval'), _REVIEW)
+            return emit(id=req, result=self._local_maxxer(''))
+        if action == 'managerLmxReview':
+            scan = self.lmx
+            check(self.mac and scan and scan['fingerprint'] and scan['items'], _REVIEW)
+            token = secrets.token_urlsafe(24)
+            self.pending = (token, time.monotonic()+180, dict(op='lmx',fingerprint=scan['fingerprint']))
+            detail = ('Permitir ao Orchard iniciar este motor externo quando escolheres um modelo '
+                      'LocalMaxxer, incluindo preparação, testes e agendamentos autorizados?\n\n'
+                      'Motor · ' + scan['exe'] + '\nModelos · ' + scan['root'] +
+                      '\n\nO motor recebe o texto e contexto de cada pedido. Pode gravar estatísticas de uso '
+                      'na pasta do modelo. Não recebe as ferramentas do Orchard. '
+                      'Podes desativar a ligação em Gerir modelos.')
+            return emit(id=req, result=dict(title='Ativar o LocalMaxxer?', token=token, detail=detail))
         if action == 'managerFlag':
             return emit(id=req,result=self._flag(d))
         if action == 'managerReview':
@@ -205,6 +270,12 @@ class Manager:
             check(pending and pending[0]==d.get('token') and pending[1]>time.monotonic()
                   and d.get('confirmed') is True, _REVIEW)
             plan = pending[2]
+            if plan['op'] == 'lmx':
+                check(self.mac, _REVIEW)
+                self.lmx = lmx_catalog.scan()
+                check(self.lmx['items'] and self.lmx['fingerprint'] == plan['fingerprint'],
+                      'O motor ou a pasta mudou. Atualiza a lista e revê a autorização.')
+                return emit(id=req, result=self._local_maxxer(plan['fingerprint']))
             if plan['op'] == 'delete' and app.model:
                 item = self.catalog.CATALOG.get(app.model,{})
                 if item.get('engine')=='Ollama' or not self.mac:
@@ -232,7 +303,7 @@ class Manager:
                         items = orchard_ollama.inventory()
                     except ValueError:
                         items = None
-                    result = (items,notice)
+                    result = (items,notice,lmx_catalog.scan() if self.mac else None)
             except ValueError as exc:
                 error = str(exc)
             except Exception:
@@ -263,14 +334,14 @@ class Manager:
             self.pending = (token, time.monotonic()+180, result)
             title = 'Transferir modelo?' if result['op']=='pull' else 'Remover modelo do Ollama?'
             return emit(id=req,result=dict(token=token,title=title,detail=result['detail']))
-        items,notice = result
+        items,notice,self.lmx = result
         self.online = items is not None
         if self.mac:
-            self.catalog.update(items or {})
+            self.catalog.update(items or {}, self.lmx, app.prefs.get('localMaxxerApproval',''))
         else:
             self.catalog.CATALOG = ollama_entries(items or {})
         if app.model and (not self.catalog.installed(app.model) or
-                          self.mac and app.model.startswith('mlx:')):
+                          self.mac and app.model.startswith(('mlx:', 'lmx:'))):
             app.release()
         with app.db:
             if self.mac and self.online and not app.prefs.get('useLocalOllama'):

@@ -15,7 +15,8 @@ import service
 from service import require
 
 
-# As ações nativas da janela e o instalador do macOS não fazem parte deste protocolo.
+# As ações nativas da janela, o LocalMaxxer e o instalador do macOS ficam fora deste protocolo.
+MODEL_ACTIONS = service.model_manager.ACTIONS - {'managerLmxReview', 'managerLmxDisable'}
 ALLOWED = frozenset("""
     vaultStatus vaultEnable vaultDisable vaultChange vaultLock vaultUnlock
     setupInfo setupPlan setupApply setupCancel setupSkip setupAuto
@@ -29,7 +30,7 @@ ALLOWED = frozenset("""
     routineRead routineReadAll routineRun routineDelete routineResume
     routineDraft routineWindow smartList smartSavePrompt smartRemovePrompt smartStar smartBranch
     smartSaveSession smartResume smartForget smartPrivate
-""".split()) | service.continuity.ACTIONS | service.guardian.ACTIONS | service.orchard_hub.ACTIONS | service.orchard_remote.ACTIONS | service.orchard_flows.ACTIONS | service.model_manager.ACTIONS
+""".split()) | service.continuity.ACTIONS | service.guardian.ACTIONS | service.orchard_hub.ACTIONS | service.orchard_remote.ACTIONS | service.orchard_flows.ACTIONS | MODEL_ACTIONS | service.mesa_run.ACTIONS
 
 
 class Models:
@@ -205,6 +206,9 @@ class Desktop(service.Orchard):
                     self.setup.info = self.setup.plan = None
                     self.setup.stop()
                 return
+            # Entre dois agentes a Mesa pode estar a ler um ficheiro ou um site sem modelo ativo.
+            if op in ('refreshModels', 'setupInfo', 'setupPlan', 'setupApply'):
+                require(not getattr(self, 'mesa_job', None), 'Aguarda a conclusão do circuito na Mesa de agentes.')
             if op.startswith('setup'):
                 require(not self.manager.job,'Aguarda a atualização dos modelos.')
                 return self._config(d)

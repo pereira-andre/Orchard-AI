@@ -733,6 +733,13 @@ private final class Recording: @unchecked Sendable {
                 }
                 ok(id)
             } catch { fail(id,"Não consegui criar a pasta local de modelos.") }
+        case "managerLocalMaxxer":
+            guard window.isKeyWindow,
+                  let url = URL(string:"https://github.com/LocalMaxxer/LocalMaxxer/releases/tag/v0.3.0"),
+                  NSWorkspace.shared.open(url) else {
+                fail(id,"Não consegui abrir a página do LocalMaxxer."); return
+            }
+            ok(id)
         case "managerOllama":
             guard window.isKeyWindow, let url = URL(string:"https://ollama.com/download/mac"),
                   NSWorkspace.shared.open(url) else {
@@ -792,7 +799,8 @@ private final class Recording: @unchecked Sendable {
         case "stopSpeak": stopVoice(); ok(id)
         case "record": startRecording(id)
         case "stopRecord": stopRecording(id)
-        case "exportChat", "saveImage": export(obj, id: id)
+        case "exportChat", "saveImage", "saveCircuit": export(obj, id: id)
+        case "pickCircuit": chooseCircuit(id: id)
         case "saveDocumentAs": saveDocumentAs(obj, id: id)
         case "attach":
             attach(obj["path"] as? String ?? "", id: id)
@@ -989,7 +997,7 @@ enum Media {
         var errorDescription: String? { message }
     }
 
-    static func read(_ path: String, library: Bool = false) throws -> Data {
+    static func read(_ path: String, library: Bool = false, limit: Int = maxBytes) throws -> Data {
         guard path.hasPrefix("/"), !path.utf8.contains(0) else { throw Failure("Caminho inválido.") }
         let fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW)
         guard fd >= 0 else { throw Failure("Não foi possível abrir o anexo.") }
@@ -1005,8 +1013,8 @@ enum Media {
                 throw Failure("Escolhe um ficheiro visível sem ligações.")
             }
         }
-        guard before.st_size <= maxBytes else { throw Failure("O anexo ultrapassa 20 MiB.") }
-        guard let data = try input.read(upToCount: maxBytes + 1), data.count == before.st_size,
+        guard before.st_size <= limit else { throw Failure("O ficheiro ultrapassa \(limit / 1048576) MiB.") }
+        guard let data = try input.read(upToCount: limit + 1), data.count == before.st_size,
               fstat(fd, &after) == 0, before.st_size == after.st_size,
               before.st_mtimespec.tv_sec == after.st_mtimespec.tv_sec,
               before.st_mtimespec.tv_nsec == after.st_mtimespec.tv_nsec else {
@@ -1287,13 +1295,48 @@ private extension OrchardApp {
         }
     }
 
+    private func chooseCircuit(id: Any) {
+        guard window.attachedSheet == nil else { fail(id, "Fecha o painel atual."); return }
+        let session = mediaSession
+        let panel = NSOpenPanel()
+        panel.prompt = "Importar JSON"
+        panel.allowedContentTypes = [.json]
+        panel.resolvesAliases = false
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.beginSheetModal(for: window) { [weak self] result in
+            guard let self else { return }
+            guard result == .OK, let url = panel.url, !session.isCancelled,
+                  !self.vaultLocked, !self.windowClosed else { self.ok(id, false); return }
+            self.imaging.async { [weak self] in
+                do {
+                    let data = try Media.read(url.path, library: true, limit: 2 * 1024 * 1024)
+                    guard let text = String(data: data, encoding: .utf8) else {
+                        throw Media.Failure("Escolhe um circuito JSON em UTF-8.")
+                    }
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        guard !session.isCancelled, !self.vaultLocked, !self.windowClosed else {
+                            self.ok(id, false); return
+                        }
+                        self.ok(id, ["text": text])
+                    }
+                } catch {
+                    DispatchQueue.main.async { [weak self] in self?.fail(id, error.localizedDescription) }
+                }
+            }
+        }
+    }
+
     func export(_ obj: Message, id: Any) {
         guard window.attachedSheet == nil else {
             fail(id, "Fecha o painel atual antes de guardar.")
             return
         }
-        let format = obj["action"] as? String == "saveImage" ? "png" : obj["format"] as? String
-        guard let format, ["png", "pdf", "md"].contains(format) else {
+        let session = mediaSession
+        let circuit = obj["action"] as? String == "saveCircuit"
+        let format = circuit ? "json" : (obj["action"] as? String == "saveImage" ? "png" : obj["format"] as? String)
+        guard let format, circuit || ["png", "pdf", "md"].contains(format) else {
             fail(id, "Formato de exportação inválido.")
             return
         }
@@ -1307,10 +1350,12 @@ private extension OrchardApp {
         panel.canCreateDirectories = true
         panel.beginSheetModal(for: window) { [weak self] result in
             guard let self else { return }
-            guard result == .OK, let url = panel.url else { ok(id, false); return }
+            guard result == .OK, let url = panel.url, !session.isCancelled,
+                  !self.vaultLocked, !self.windowClosed else { ok(id, false); return }
             imaging.async { [weak self] in
                 do {
                     let bytes = try DocumentExport.data(obj, format: format)
+                    guard !session.isCancelled else { throw CancellationError() }
                     try bytes.write(to: url, options: .atomic)
                     DispatchQueue.main.async { [weak self] in self?.ok(id) }
                 } catch {

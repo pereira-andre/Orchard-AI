@@ -416,6 +416,8 @@ async function send(retry=false,operation=''){
   }
   if(programmer&&operation)throw Error('Sai do Programador para atuar na pasta original.')
   const programming=!operation&&programmer
+  if(!state.prefs.autoModel&&state.catalog?.[state.prefs.model]?.engine==='LocalMaxxer'&&(agent||programming||operation||d.entry))
+    throw Error('O LocalMaxxer é para texto em Conversa e na Mesa. Escolhe outro modelo para usar ferramentas.')
   if(programming&&!project().folder)return projectDialog(pid,'programmer')
   if(!project().folder&&!operation&&!retry&&(d.entry===RUN||(!d.entry&&/^\/(terminal|cmd|lixo|pasta|mover|copiar)\s/i.test(d.text.trim()))))return projectDialog(pid,'folder')
   const model=state.prefs.model, old=cid||'new'+pid
@@ -447,6 +449,9 @@ async function stop(){
   await rpc('stop',{cid:busy.cid})
 }
 function receiveEvent(e){
+  if(e.event==='mesa')return mesa.event(e)
+  if(mesa.active()&&['drop','new','settings'].includes(e.event))return
+  if(e.event==='backendError')mesa.close()
   if(smartEvent(e))return
   if(e.event==='guardianNotice'&&state)return guardianNotice(e)
   if(typeof accessEvent==='function')accessEvent(e)
@@ -498,6 +503,7 @@ function receiveEvent(e){
       if(current()&&$('#live .progress'))$('#live .progress').textContent=e.text
       return
     case 'step':busy.meta.steps.push(e.text);busy.text='';break
+    case 'replace':busy.text=e.text;break
     case 'delta':return appendDelta(busy,e.text)
     case 'working':
     case 'evidence':
@@ -710,6 +716,7 @@ async function action(a,id,el){
     try{await fn()}finally{el.disabled=false}
   }
   switch(a){
+    case 'mesa':return mesa.open()
     case 'sidebar':return prefs({sidebar:!state.prefs.sidebar})
     case 'close':modal.close();box.focus();break
     case 'submit':return button(submitDialog)
@@ -867,6 +874,7 @@ box.onkeydown=e=>{
   }
 }
 document.onkeydown=e=>{
+  if(mesa.active())return
   if(!state){
     if(e.key==='Enter'&&e.target.id==='vaultPass'&&(e.isTrusted||window.webkit.messageHandlers.test))
       perform(()=>vaultAction('vaultUnlock'))

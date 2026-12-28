@@ -18,6 +18,12 @@ def _revision(item):
 
 def _version(catalog, model):
     # Uma nova transferência pode manter o identificador da versão anterior.
+    if model.startswith('lmx:') and hasattr(catalog, 'PATHS'):
+        fingerprint = getattr(catalog, 'lmx_enabled', '')
+        item = catalog.CATALOG[model]
+        if not fingerprint or item.get('engine') != 'LocalMaxxer' or not item.get('digest'):
+            return None
+        return json.dumps([fingerprint, item['digest']])
     if hasattr(catalog, 'PATHS') and model.startswith('ollama:'):
         return _revision(catalog.CATALOG[model])
     if hasattr(catalog, 'PATHS'):
@@ -49,6 +55,10 @@ class Comparison:
         self.versions = {m: _version(catalog, m) for m in models}
         self.desktop = getattr(catalog, 'direct_offline', False)
         self.mac_ollama = {m for m in models if not self.desktop and m.startswith('ollama:')}
+        self.mac_lmx = {m for m in models if not self.desktop and m.startswith('lmx:')}
+        self.lmx_fingerprint = getattr(catalog, 'lmx_enabled', '')
+        if self.mac_lmx and (not hasattr(catalog, 'PATHS') or not all(self.versions[m] for m in self.mac_lmx)):
+            raise ValueError('Confirma o LocalMaxxer no gestor de modelos antes de testar.')
         self.inventory = getattr(catalog, 'inventory', None)
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self._run, args=(inbox,), daemon=True)
@@ -61,7 +71,9 @@ class Comparison:
                     break
                 inbox.put(('testProgress', self, dict(model=name, index=index, total=len(self.models))))
                 try:
-                    if name in self.mac_ollama:
+                    if name in self.mac_lmx:
+                        row = benchmark_local.measure(name, self.stop, lmx_fingerprint=self.lmx_fingerprint)
+                    elif name in self.mac_ollama:
                         row = benchmark_local.measure(name.removeprefix('ollama:'), self.stop, desktop=True)
                     else:
                         row = benchmark_local.measure(name, self.stop, desktop=self.desktop)

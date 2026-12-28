@@ -11,6 +11,7 @@ let approved = false, setup = false, notifications = false, background = false
 let accessGesture = ''
 let careGesture = ''
 let managerGesture = false
+let mesaGesture = false
 const careKeys={
   folder:'Folder',backup:'Backup',saveSchedule:'Schedule',delete:'Remove',
   inspect:'Preview',restore:'Restore',saveUpdates:'Updates',check:'Check',
@@ -19,6 +20,10 @@ const careKeys={
 }
 window.addEventListener('click', event => {
   if (!event.isTrusted) return
+  if (event.target.closest('#mesa[open] #ms-sheet[open] button[data-m=accept]')) {
+    mesaGesture = true
+    setTimeout(() => { mesaGesture = false }, 0)
+  }
   if (event.target.closest('button[data-manager-confirm]')) {
     managerGesture = true
     setTimeout(() => { managerGesture = false }, 0)
@@ -51,6 +56,10 @@ window.addEventListener('click', event => {
 }, true)
 contextBridge.exposeInMainWorld('orchard', {
   post(data) {
+    if(data.token && (data.action==='mesaRun'||data.action==='mesaSchedule')){
+      if(!mesaGesture)throw Error('Confirma os acessos na Mesa de agentes.')
+      mesaGesture=false
+    }
     if(data.action==='managerApply'){
       if(!managerGesture)throw Error('Confirma a operação no gestor de modelos.')
       managerGesture=false

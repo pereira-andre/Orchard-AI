@@ -105,6 +105,12 @@ class Ollama(BaseHTTPRequestHandler):
                 return
             self.server.measuring=True
             return self.reply(message=dict(content='1, 2, 3'),done=True,eval_duration=250_000_000,eval_count=6)
+        if 'Resume os prazos da Mesa' in request['messages'][0]['content']:
+            assert [row['role'] for row in request['messages']]==['system','user']
+            assert 'A Marta envia o orçamento' in request['messages'][-1]['content']
+            assert request['keep_alive']==0 and 'tools' not in request
+            self.server.mesa_requests+=1
+            return self.reply(message=dict(content='Orçamento até sexta-feira.'),done=True)
         assert 'setembro de 2029' in request['messages'][-1]['content']
         self.reply(message=dict(content='A garantia da chaleira termina em setembro de 2029 [D1].'),done=True)
 
@@ -113,6 +119,7 @@ if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',11434),Ollama) as server:
         server.pulled=[]
         server.manager_actions=[]
+        server.mesa_requests=0
         server.benchmarks=0
         server.measuring=False
         server.preload_actions=[]
@@ -127,6 +134,7 @@ if __name__=='__main__':
             subprocess.run(['node',str(Path(__file__).with_name('uitest.cjs')),str(folder),*sys.argv[1:]],
                            check=True,env=env,timeout=125)
             assert server.preload_actions==['load','unload'],server.preload_actions
+            assert server.mesa_requests==1,server.mesa_requests
             assert len(server.pulled)==1
             assert server.pulled[0] in MODELS and server.manager_actions==['pull','chat','delete']
         finally:

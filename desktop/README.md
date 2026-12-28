@@ -1,4 +1,12 @@
-# Orchard AI 3.3.0 para Windows e Linux
+# Orchard AI 3.4.0 para Windows e Linux
+
+## Mesa de agentes
+
+Escolhe um projeto e abre **Mesa de agentes → Exemplos → Triagem de pedidos → Executar**. Este circuito funciona offline, mesmo sem modelo. Para experimentar **Revisão por dois agentes**, usa o Ollama local. Cada agente pode usar o modelo atual ou outro modelo instalado. A integração opcional com o LocalMaxxer é exclusiva do Mac.
+
+Escolhe **Guardar** para manter o desenho em JSON na [base de dados local](#dados-cofre-e-agendamentos). No canto superior esquerdo, abre **Mesa de agentes** para reabrir, duplicar, apagar, [exportar ou importar circuitos](../Guia-Mesa.md#partilhar-um-circuito-em-json). Um ficheiro exportado fica em texto simples, mesmo com o cofre ativo. A importação abre uma cópia por guardar, sem agendamento.
+
+Usa o relógio para agendar um circuito guardado. Revê os ficheiros, os sites e a frequência antes de autorizar. O [guia da Mesa](../Guia-Mesa.md) explica como testar blocos e consultar o último resultado.
 
 ## Preparar o modelo mais cedo
 
@@ -10,7 +18,7 @@ Se a memória disponível for insuficiente, o carregamento fica para o pedido. P
 
 Usa as setas no menu **Conversa**, **Agente** e **Programador**. Enter seleciona e Esc fecha. As sugestões de modo são opcionais. A pasta só é usada depois de escolheres o modo. Ao retomar uma conversa, confirma a mudança de modo se quiseres repetir o pedido com as ferramentas originais. Cancelar mantém a resposta anterior.
 
-O Programador mostra as diferenças e as verificações antes da análise detalhada. Em conversas longas o Orchard reutiliza as mensagens já apresentadas. A barra lateral reúne os agendamentos em **Automatizações**. Os fluxos de ficheiros e pesquisas ficam em **Ferramentas → Regras do projeto**.
+O Programador mostra as diferenças e as verificações antes da análise detalhada. Em conversas longas o Orchard reutiliza as mensagens já apresentadas. Na barra lateral, **Automatizações** reúne as tarefas agendadas. Os circuitos têm um relógio próprio na **Mesa de agentes**. Os fluxos de ficheiros e pesquisas ficam em **Ferramentas → Regras do projeto**.
 
 O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, ditar e trabalhar com ficheiros sem abrir um navegador. Quando escolhes uma ligação externa, o Orchard pede ao sistema que a abra no navegador habitual.
 
@@ -18,8 +26,8 @@ O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, d
 
 Em [versões publicadas no GitHub](https://github.com/pereira-andre/Orchard-AI/releases), confirma o número da versão, descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executável precisa dos recursos e bibliotecas que o acompanham. O pacote inclui a janela Electron e o serviço Python. Para usar a aplicação distribuída, não precisas de instalar Python ou Node.js.
 
-- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.3.0/Orchard-AI-3.3.0-Windows-x64.zip) e abre `OrchardAI.exe`.
-- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.3.0/Orchard-AI-3.3.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
+- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.0/Orchard-AI-3.4.0-Windows-x64.zip) e abre `OrchardAI.exe`.
+- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.0/Orchard-AI-3.4.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
 
 Antes de atualizar, sai do Orchard com **Ctrl+Q** e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
 
@@ -29,7 +37,7 @@ A partir da 3.0.0, também podes procurar versões em [Ferramentas → Manutenç
 
 Em **[Gerir modelos](../Guia-Modelos.md)**, escolhe um modelo instalado ou abre **Catálogo**. Escreve uma etiqueta do Ollama, revê a proposta e confirma a transferência. A pesquisa, os favoritos e os filtros permitem reduzir a lista no menu. Escolhe **Usar** para mudar de modelo. As funções de visão, ferramentas e raciocínio dependem do modelo instalado.
 
-## Conversas e programação na edição 3.3.0
+## Conversas e programação
 
 Nas conversas normais, o Ollama pode manter o modelo na memória até 90 segundos entre pedidos. Se escolheres um minuto de inatividade, o intervalo desce para 60 segundos. As conversas temporárias e os testes de desempenho continuam a pedir a libertação imediata do modelo.
 
@@ -119,7 +127,7 @@ python -c "print('FROM python:3.12-slim\nCOPY requirements-build.txt /tmp/\nRUN 
 
 A pasta de dados é `%LOCALAPPDATA%\Orchard AI` no Windows e `$XDG_DATA_HOME/orchard-ai` ou `~/.local/share/orchard-ai` no Linux. Não há sincronização automática entre computadores.
 
-**Antes de ativar o cofre ou migrar o histórico**, fecha a aplicação e guarda uma cópia privada da pasta de dados. Por predefinição a base `Orchard.sqlite` fica sem encriptação adicional. Em **Definições → Privacidade → Cofre local**, podes protegê-la com uma palavra-passe de pelo menos 12 caracteres. A ativação admite bases até 128 MiB. Guarda a palavra-passe num local seguro. O Orchard não a recupera. Os ficheiros exportados, as pastas dos projetos, os modelos e as cópias manuais da pasta de dados ficam fora do cofre. Os ficheiros de cópia criados em **Manutenção → Cópias** têm encriptação própria. Ao migrar, transfere também os documentos originais em separado. O restauro substitui o histórico do destino e deixa os agentes em pausa. Volta a associar as pastas dos projetos e revê os acessos.
+**Antes de ativar o cofre ou migrar o histórico**, fecha a aplicação e guarda uma cópia privada da pasta de dados. Por predefinição a base `Orchard.sqlite` fica sem encriptação adicional. Em **Definições → Privacidade → Cofre local**, podes protegê-la com uma palavra-passe de pelo menos 12 caracteres. A ativação admite bases até 128 MiB. Guarda a palavra-passe num local seguro. O Orchard não a recupera. Os ficheiros exportados, as pastas dos projetos, os modelos e as cópias manuais da pasta de dados ficam fora do cofre. Os ficheiros de cópia criados em **Manutenção → Cópias** têm encriptação própria. Ao migrar, transfere também os documentos originais em separado. O restauro substitui o histórico do destino e deixa os agentes e circuitos em pausa. Volta a associar as pastas dos projetos e revê os acessos.
 
 Em **Automatizações**, escolhe **Descrever tarefa** ou um formulário. Se já tiveres automatizações, começa por **Nova automatização**. Revê o projeto, os destinos e os horários antes de autorizar. Podes criar lembretes, vigiar sites HTTPS públicos e ficheiros de texto ou resumir a atividade das automatizações de um projeto. Consulta o [guia de tarefas](../Começar.md#automatizações-e-agendamentos) para configurar preços em euros, excertos opcionais e lembretes adicionais. Se voltares à 2.5.0, pausa primeiro os agentes. Essa versão trata estas regras avançadas e os resumos como lembretes locais.
 

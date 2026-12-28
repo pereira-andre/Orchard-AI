@@ -34,7 +34,7 @@ _BUSY = 'Aguarda o fim da tarefa atual.'
 _STALE = 'A revisão expirou ou o ficheiro mudou. Revê a cópia novamente.'
 _TABLES = ('projects','chats','turns','docs','chat_flags','memories','generated_art','pictures',
            'routines','routine_history','routine_samples','routine_observations','shelf_books',
-           'shelf_parts','smart_prompts','smart_stars')
+           'shelf_parts','smart_prompts','smart_stars','orchard_circuits')
 _PREFS = {'theme','fontSize','sidebar','thinking','instructions','project'}
 _INTERVAL = 'backupHours'
 _UPDATE = 'releaseCheckDaily'
@@ -308,6 +308,9 @@ def _portable(source,app):
                         _check(isinstance(value,str) and _ID.fullmatch(value))
                 if table=='projects':
                     record['folder']=''
+                elif table=='orchard_circuits':
+                    import mesa_store
+                    mesa_store.restore_record(record)
                 elif table=='turns':
                     _check(record['role'] in ('user','assistant') and isinstance(json.loads(record['meta']),dict))
                 elif table=='routines':
@@ -501,7 +504,8 @@ def action(app,d):
         return True
     _check(d.get('confirmed') is True,'Confirma a operação na janela.')
     _check(not app.active and not app.workers and not app.comparison and not app.art_job and
-           not getattr(app,'flow_job',None) and
+           not getattr(app,'flow_job',None) and not getattr(app,'mesa_job',None) and
+           not getattr(app,'mesa_running',None) and
            app.scheduler and not app.scheduler.summary()['running'],_BUSY)
     _check(not app.db.in_transaction,_BUSY)
     if op=='continuitySchedule':

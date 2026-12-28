@@ -1,4 +1,13 @@
 const symbols={
+circuit:'<rect x="2" y="3" width="7" height="6" rx="1.6"/><rect x="15" y="15" width="7" height="6" rx="1.6"/><path d="M5.5 9v6a3 3 0 0 0 3 3H15M9 6h6"/><circle cx="18" cy="6" r="3"/>',
+play:'<path d="M6 4a1 1 0 0 1 1.6-.8l13 8a1 1 0 0 1 0 1.6l-13 8A1 1 0 0 1 6 20z" fill="currentColor" stroke="none"/>',
+branch:'<path d="M2 12h6m0 0c5 0 3-7 9-7h4m-3-3 3 3-3 3M8 12c5 0 3 7 9 7h4m-3-3 3 3-3 3"/>',
+frame:'<path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/><rect x="8" y="9" width="8" height="6" rx="1"/>',
+back:'<path d="M20 12H4m7-7-7 7 7 7"/>',
+undo:'<path d="M4 10h10a6 6 0 0 1 0 12h-2M10 4l-6 6 6 6"/>',
+save:'<path d="M3 5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM7 3v6h9V3M7 21v-8h10v8"/>',
+text:'<path d="M4 8V5h16v3m-8-3v14m-4 0h8"/>',
+function:'<path d="M4 20c2 2 5 0 6-5l2-8c1-5 4-6 6-4M7 10h8m0 4 6 6m0-6-6 6"/>',
 book:'<path d="M12 6C9 4 5 4 2.5 5v14c3-1 6-1 9.5.8 3.5-1.8 6.5-1.8 9.5-.8V5C19 4 15 4 12 6Zm0 0v13.8"/>',
 clock:'<circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l4 2.5"/>',
 lock:'<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/>',

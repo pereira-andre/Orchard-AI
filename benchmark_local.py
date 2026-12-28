@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import threading
 import time
 
 
@@ -87,7 +88,60 @@ def _mlx(model, deadline):
         raise ValueError(_INCOMPLETE) from None
 
 
-def measure(model, stop, *, desktop=False):
+def _lmx(model, fingerprint, deadline):
+    """Usar uma sessão nova. O tempo até ao primeiro texto inclui o carregamento."""
+    if not isinstance(fingerprint, str) or not fingerprint:
+        raise ValueError('Confirma o LocalMaxxer no gestor de modelos antes de testar.')
+    import lmx_runtime
+    session = lmx_runtime.session(fingerprint, model)
+    sample = {}
+    failure = None
+
+    def emit(event):
+        deadline.check()
+        if not isinstance(event, dict) or 'tokens' in sample:
+            raise ValueError(_INCOMPLETE)
+        kind = event.get('type')
+        if kind in ('delta', 'replace'):
+            text = event.get('text')
+            if not isinstance(text, str):
+                raise ValueError(_INCOMPLETE)
+            if text.strip() and 'first' not in sample:
+                sample['first'] = time.monotonic()
+        elif kind == 'done':
+            sample.update(tokens=event.get('tokens'), tps=event.get('tps'))
+        else:
+            raise ValueError(_INCOMPLETE)
+
+    def run():
+        nonlocal failure
+        try:
+            deadline.check()
+            session.load()
+            deadline.check()
+            session.stream([dict(role='user', content=_PROMPT)], emit,
+                           max_tokens=_TOKENS, thinking=False)
+        except Exception as exc:
+            failure = exc
+
+    # O motor pode ficar à espera do disco sem enviar eventos. Vigiar também
+    # esse intervalo para que Parar interrompa a carga e a geração.
+    worker = threading.Thread(target=run, daemon=True)
+    try:
+        worker.start()
+        while worker.is_alive():
+            worker.join(timeout=0.1)
+            deadline.check()
+    finally:
+        session.close()
+        if worker.is_alive():
+            worker.join(timeout=1)
+    if failure is not None:
+        raise failure
+    return sample
+
+
+def measure(model, stop, *, desktop=False, lmx_fingerprint=None):
     """Testar um único modelo, sem guardar a pergunta ou a resposta."""
     deadline = _Deadline(stop)
     deadline.check()
@@ -95,6 +149,8 @@ def measure(model, stop, *, desktop=False):
         if desktop:
             from orchard_ollama import client as ollama_local
             sample = ollama_local.benchmark(model, [dict(role='user', content=_PROMPT)], _TOKENS, deadline)
+        elif isinstance(model, str) and model.startswith('lmx:'):
+            sample = _lmx(model, lmx_fingerprint, deadline)
         else:
             sample = _mlx(model, deadline)
     except OSError:

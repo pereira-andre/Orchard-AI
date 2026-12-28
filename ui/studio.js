@@ -74,7 +74,7 @@ function settings(){
       <label>Orchard AI · Orchard Works</label>
       <small>© 2026 André Pereira. Todos os direitos reservados. Os componentes de terceiros mantêm as respetivas licenças.</small>
     </div>
-    ${bar('submit','Guardar',false,'<small>Orchard AI 3.3.0</small><div class="fill"></div>')}`,
+    ${bar('submit','Guardar',false,'<small>Orchard AI 3.4.0</small><div class="fill"></div>')}`,
     async()=>{
       const fields={theme:$('#theme').value,fontSize:$('#fontSize').value,webhook:$('#hook').value,instructions:$('#instructions').value}
       const auto=$('#autoModel').checked

@@ -1,0 +1,12 @@
+{
+  "format": "orchard-mesa",
+  "version": 1,
+  "name": "Demo",
+  "graph": {
+    "nodes": [
+      {"id": "a", "type": "text", "name": "Input", "x": 0, "y": 0, "config": {"text": "Hello, Orchard!"}},
+      {"id": "b", "type": "output", "name": "Result", "x": 282, "y": 0, "config": {}}
+    ],
+    "edges": [{"from": "a", "to": "b", "port": "out"}]
+  }
+}

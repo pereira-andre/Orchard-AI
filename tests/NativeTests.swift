@@ -54,6 +54,10 @@ import UniformTypeIdentifiers
         let url = dir.appendingPathComponent("imagem.png")
         try bytes.write(to: url)
         let read = try Media.read(url.path)
+        precondition((try? Media.read(url.path, limit: 1)) == nil)
+        let circuit = "{\"format\":\"orchard-mesa\",\"name\":\"Reunião\"}"
+        let exported = try DocumentExport.data(["text": circuit], format: "json")
+        precondition(exported == Data(circuit.utf8))
         precondition(read == bytes)
         let link = dir.appendingPathComponent("atalho.png")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: url)

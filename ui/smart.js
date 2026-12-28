@@ -253,7 +253,11 @@ function smartEvent(e){
   const job=smartVolatile
   if(!job||job.cid!==e.cid||modal.dataset.kind!=='smartPrivate'||!modal.open)return true
   const panel=$('#smartThread'), live=$('#smartLive')
-  if(e.event==='delta'){
+  if(e.event==='replace'){
+    job.live=e.text
+    live.textContent=e.text
+    panel.scrollTop=panel.scrollHeight
+  }else if(e.event==='delta'){
     if(!job.live)live.textContent=''
     job.live+=e.text
     live.append(document.createTextNode(e.text))

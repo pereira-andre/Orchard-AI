@@ -52,3 +52,13 @@
   #mgrFoot small{flex-basis:100%}
   #mgrFilter{max-width:104px}
 }
+.mgrLmx{padding:14px 15px;border-radius:12px;background:var(--side);margin:14px 0 4px}
+.mgrLmxHead{display:flex;align-items:center;gap:8px}
+.mgrLmxHead svg,.mgrLmxHead span,.mgrFit.ok{color:var(--focus)}
+.mgrLmxHead span{margin-left:auto;padding:3px 9px;border-radius:12px;background:var(--tint);font-size:12px}
+.mgrLmx p,.mgrHow p{font-size:13px;margin:8px 0;overflow-wrap:anywhere}
+.mgrLmx small,.mgrFit,.mgrHow p{color:var(--sub);font-size:12px}
+.mgrFit{margin-left:auto;text-align:right}
+.mgrHow{padding:12px 4px;color:var(--sub);font-size:13px}
+.mgrHow p{user-select:text;-webkit-user-select:text}
+.mgrHow summary{cursor:pointer}

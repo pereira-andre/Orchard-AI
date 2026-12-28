@@ -17,10 +17,12 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import files
+import mesa_run, mesa_store
 import operations as ops
 import model_catalog as catalog
 import model_choice
 import model_manager
+import lmx_runtime
 import performance
 import code_history
 import devtools_local
@@ -161,6 +163,7 @@ class Orchard:
         """)
         db.executescript(library_local.SCHEMA + generation.SCHEMA + media_local.SCHEMA + routines.SCHEMA
                          + bookshelf.SCHEMA + performance.SCHEMA + smart.SCHEMA + orchard_hub.SCHEMA + orchard_flows.SCHEMA)
+        mesa_store.schema(db)
 
     def _vault_state(self):
         if self.db is None:
@@ -213,6 +216,7 @@ class Orchard:
         emit(event=event,**kwargs)
 
     def suspend_extensions(self):
+        mesa_run.suspend(self)
         self.manager.close()
         self.hub_pending=None
         orchard_remote.close(self)
@@ -232,7 +236,7 @@ class Orchard:
         if not args and not self.window_visible and not self.prefs.get('routineBackground'):
             return
         if not args:
-            for task in (continuity.tick,guardian.tick,orchard_flows.tick):
+            for task in (continuity.tick,guardian.tick,orchard_flows.tick,lambda app: mesa_run.tick(app,catalog)):
                 try:
                     task(self)
                 except Exception:
@@ -356,6 +360,8 @@ class Orchard:
             return False
 
     def start_model(self,model,*,preload=False):
+        if self.manager.mac and model.startswith('lmx:'):
+            return lmx_runtime.start(self,model,preload)
         if self.manager.mac and model.startswith(model_manager.PREFIX):
             return model_manager.start_ollama(self,model,preload=preload)
         if self.proc and self.model==model and not isinstance(self.proc,threading.Event) and self.proc.poll() is None:
@@ -415,7 +421,8 @@ class Orchard:
             extra=('Responde diretamente, mesmo em temas polémicos ou sensíveis. '
                    'Não recuses um assunto apenas por ser controverso. Evita moralismos. '
                    'Distingue factos, opiniões e incerteza. Não inventes permissões.')
-        messages[0]=dict(messages[0],content=messages[0]['content']+'\n'+extra)
+        if not (a.get('mesa') and isinstance(self.proc,lmx_runtime.Connection)):
+            messages[0]=dict(messages[0],content=messages[0]['content']+'\n'+extra)
         request=dict(id=a['rid'],messages=messages,agent=a['agent'] and not a.get('summarize'),
                      pictures=[] if web else a.get('pictures',[]),
                      thinking=a['thinking'] and not a.get('directRetry'),web=web,programmer=bool(a.get('program')),
@@ -435,6 +442,8 @@ class Orchard:
         self.request_engine(request)
 
     def request_engine(self,request):
+        if isinstance(self.proc,lmx_runtime.Connection):
+            return lmx_runtime.stream(self,request)
         if isinstance(self.proc,threading.Event):
             return model_manager.stream_ollama(self,request)
         self.proc.stdin.write(pack(request)+'\n')
@@ -582,6 +591,8 @@ class Orchard:
         offline_command=(direct and direct[0]!=ops.WEB) or (programming and text.strip().casefold()=='/testar')
         automatic=self.prefs['autoModel'] and not offline_command
         selection=''
+        if self.manager.mac and not automatic and isinstance(model,str) and model.startswith('lmx:'):
+            require(not (agent or programming or direct),lmx_runtime.TEXT_ONLY)
         if not automatic and not (offline_command and getattr(catalog,'direct_offline',False)):
             require(catalog.installed(model),'O modelo selecionado não está instalado.')
         if direct and direct[0]!=ops.WEB:
@@ -665,13 +676,21 @@ class Orchard:
         a=self.active
         if not a:
             return
-        if self.manager.mac and isinstance(self.proc,threading.Event) and not self.prefs.get("preloadModel"):
+        if (self.manager.mac and isinstance(self.proc,threading.Event)
+                and not isinstance(self.proc,lmx_runtime.Connection) and not self.prefs.get("preloadModel")):
             self.release()
         if a.get('program'):
             a['program'].work.close()
             if text is None and (meta.get('error') or meta.get('stopped')):
                 text='Código guardado. A instalação não foi concluída.' if a['records'].get('written') else 'O projeto ficou intacto.'
         text=(text if text is not None else a['text']).strip()
+        if a.get('mesa'):
+            if a.get('mesaRole') and a.get('model') == 'lmx:lfm2.5-8b-a1b':
+                text = lmx_runtime.mesa_text(text)
+            self.active=None
+            self.last=time.monotonic()
+            a['mesa'].queue(text,meta.get('error',''))
+            return
         if a.get('private'):
             self.release()
             emit(event='idle')
@@ -914,9 +933,13 @@ class Orchard:
             records=a['records']
             records['thoughtSeconds']=round(records.get('thoughtSeconds',0)+r['seconds'],1)
             self.status('A comparar os excertos das fontes…' if records.get('sources') else 'A preparar a resposta…')
+        elif typ=='replace' and isinstance(proc,lmx_runtime.Connection):
+            a['text']=r['text']
+            if not a.get('mesa') and not smart.working(a):
+                emit(event='replace',cid=a['cid'],text=r['text'])
         elif typ=='delta':
             a['text']+=r['text']
-            if not a.get('program') and not a['records'].get('sources') and not smart.working(a):
+            if not a.get('mesa') and not a.get('program') and not a['records'].get('sources') and not smart.working(a):
                 emit(event='delta',cid=a['cid'],text=r['text'])
         elif typ=='prefill':
             pct=round(100*r['done']/max(1,r['total']))
@@ -928,6 +951,11 @@ class Orchard:
             self.release()
             self.finish(error=r['error'])
         elif typ=='tool':
+            if isinstance(proc,lmx_runtime.Connection):
+                self.release()
+                return self.finish(error=lmx_runtime.TEXT_ONLY)
+            if a.get('mesa'):
+                return self.finish(error='Os agentes da Mesa só podem devolver texto.')
             self.tool(r)
         elif typ=='done':
             if a.get('program'):
@@ -949,11 +977,16 @@ class Orchard:
             if not self.window_visible:
                 self.manager.pending=None
             return True
+        if op=='vaultLock' or (op=='init' and d.get('newWindow')):
+            mesa_run.suspend(self)
         if op.startswith('vault'):
             return self._private_action(d)
         if self.db is None:
             require(op=='init','Desbloqueia o cofre para continuar.')
             return dict(vault=self._vault_state())
+        if op in mesa_run.ACTIONS:
+            require(self.window_visible or op=='mesaStop','Abre a aplicação para usar a Mesa.')
+            return mesa_run.handle(self,d,catalog)
         if op in (orchard_hub.ACTIONS | orchard_remote.ACTIONS | orchard_flows.ACTIONS | continuity.ACTIONS | guardian.ACTIONS):
             require(self.window_visible or op in ('remoteStop','remoteStatus','flowPause','guardianStop'),'Abre a aplicação para gerir as ferramentas.')
             if op in continuity.ACTIONS:return continuity.action(self,d)
@@ -1120,6 +1153,7 @@ class Orchard:
                 if self.scheduler and previous['folder']!=folder:
                     self.scheduler.project_changed(pid)
                     orchard_flows.project_changed(self,pid)
+                    mesa_store.project_changed(self,pid)
             else:
                 self.db.execute('INSERT INTO projects VALUES(?,?,?,?)',(pid,name,folder,notes))
             self.preferences(project=pid)
@@ -1130,6 +1164,7 @@ class Orchard:
             require(not self.active or self.active['pid']!=pid,'Termina primeiro a resposta.')
             if getattr(self,'phone',None) and self.phone.pid==pid:orchard_remote.close(self)
             orchard_flows.project_changed(self,pid)
+            mesa_store.project_changed(self,pid)
             self.db.execute('DELETE FROM projects WHERE id=?',(pid,))
             if self.scheduler:
                 self.scheduler.project_changed(pid)
@@ -1154,7 +1189,9 @@ class Orchard:
         if op in ('stop','decide'):
             a=self.active
             require(a and a['cid']==d['cid'],'Este pedido já terminou.')
-            if op=='decide':
+            if op=='stop' and a.get('mesa'):
+                a['mesa'].cancel()
+            elif op=='decide':
                 self.decide(d)
             else:
                 self.stop()
@@ -1169,6 +1206,10 @@ class Orchard:
 
     def handle(self,d):
         try:
+            if getattr(self, 'mesa_job', None) and (d['action'] in model_manager.ACTIONS or
+                d['action'] in ('send','benchmark','smartPrivate','project','deleteProject','createImage',
+                                'continuityRestore','vaultEnable','vaultDisable','vaultChange','prefs','preload','unload')):
+                raise ValueError('Há um circuito em execução. Podes pará-lo na Mesa de agentes.')
             if self.db is None or d['action'].startswith('vault') or d['action']=='continuityRestore':
                 emit(id=d['id'],result=self.action(d))
                 return
@@ -1253,6 +1294,8 @@ class Orchard:
                     break
                 if op=='request':
                     self.handle(*args)
+                elif op=='mesaStep':
+                    args[0].advance(*args[1:])
                 elif op=='managerProgress':
                     cancel,percent,message=args
                     if self.manager.job and self.manager.job[1] is cancel and not cancel.is_set():

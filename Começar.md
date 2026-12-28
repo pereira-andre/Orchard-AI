@@ -1,4 +1,14 @@
-# Orchard AI 3.3.0 para Mac
+# Orchard AI 3.4.0 para Mac
+
+Se já usas o Orchard AI 3.3.0, podes [atualizar o Mac diretamente para a 3.4.0](README.md#atualizar-o-mac-para-a-versão-340). Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.md).
+
+## Mesa de agentes
+
+Escolhe um projeto e abre **Mesa de agentes → Exemplos → Triagem de pedidos**. Clica em **Executar** para experimentar uma condição mesmo sem modelo ou Internet. Em **Revisão por dois agentes**, podes escolher um modelo para cada agente e testar cada ramo separadamente.
+
+Dá um nome ao circuito e escolhe **Guardar**. O desenho fica em JSON na base local do Orchard. Clica em **Mesa de agentes** no canto superior esquerdo para reabrir, duplicar, apagar, [exportar ou importar um circuito](Guia-Mesa.md#partilhar-um-circuito-em-json). As exportações ficam em texto simples, mesmo com o cofre ativo. Revê os dados antes de as partilhar.
+
+Para agendar uma execução, guarda o circuito e usa o relógio. Revê as origens antes de autorizar. O [guia da Mesa](Guia-Mesa.md) explica os blocos, as permissões e os resultados.
 
 ## Preparar o modelo mais cedo
 
@@ -10,11 +20,9 @@ Se a memória disponível for insuficiente, o carregamento fica para o pedido. P
 
 Usa as setas no menu **Conversa**, **Agente** e **Programador**. Enter seleciona e Esc fecha. As sugestões de modo são opcionais. A pasta só é usada depois de escolheres o modo. Ao retomar uma conversa, confirma a mudança de modo se quiseres repetir o pedido com as ferramentas originais. Cancelar mantém a resposta anterior.
 
-O Programador mostra as diferenças e as verificações antes da análise detalhada. Em conversas longas o Orchard reutiliza as mensagens já apresentadas. A barra lateral reúne os agendamentos em **Automatizações**. Os fluxos de ficheiros e pesquisas ficam em **Ferramentas → Regras do projeto**.
+O Programador mostra as diferenças e as verificações antes da análise detalhada. Em conversas longas o Orchard reutiliza as mensagens já apresentadas. Na barra lateral, **Automatizações** reúne as tarefas agendadas. Os circuitos têm um relógio próprio na **Mesa de agentes**. Os fluxos de ficheiros e pesquisas ficam em **Ferramentas → Regras do projeto**.
 
-Se já usas uma versão compatível, incluindo a 2.6.0, segue os passos para [atualizar o Mac](README.md#atualizar-o-mac-para-a-versão-300). Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.md).
-
-Abre **Orchard AI** no Spotlight ou em `~/Applications/Orchard AI.app`. O primeiro pedido carrega o Qwen. Podes começar por escrever «Ajuda-me a preparar um jantar para seis pessoas. Faz primeiro duas perguntas sobre as preferências do grupo.»
+Abre **Orchard AI** no Spotlight ou em `~/Applications/Orchard AI.app`. O primeiro pedido carrega o modelo escolhido se ainda estiver fora da memória. Podes começar por escrever «Ajuda-me a preparar um jantar para seis pessoas. Faz primeiro duas perguntas sobre as preferências do grupo.»
 
 ## Ferramentas
 
@@ -93,18 +101,18 @@ Nos sites e ficheiros, abre **Comparar texto e voltar a avisar**. As duas opçõ
 - **Guardar excertos para ver alterações** permite guardar localmente até 4096 caracteres de referência e até 320 de cada versão por alteração nas últimas 20 entradas. Os excertos podem incluir dados pessoais ou omitir uma mudança fora da amostra. Sem esta opção, o Orchard guarda apenas a configuração, o estado de comparação e registos breves, incluindo o preço quando aplicável.
 - **Voltar a avisar após** permite receber um lembrete adicional 15 a 10 080 minutos depois de um aviso de alteração ou de uma condição atingida. Só está disponível em verificações recorrentes. Cada agente admite um lembrete pendente. Colocá-lo em pausa cancela esse lembrete.
 
-Nenhum destes agendamentos usa o Qwen, executa comandos, grava nos ficheiros do projeto ou envia dados ao n8n. O modo **Agente** da conversa continua a pedir aprovação para cada operação.
+A vigilância de sites e ficheiros em **Automatizações** funciona sem modelo e não executa comandos, grava nos ficheiros do projeto ou envia dados ao n8n. Na **Mesa de agentes**, um circuito agendado pode usar um modelo local nos blocos **Agente**. O modo **Agente** da conversa continua a pedir aprovação para cada operação.
 
 ## Cofre local
 
 A encriptação é opcional. A atualização não escolhe uma palavra-passe nem altera a proteção por iniciativa própria.
 
-1. Confirma que o Orchard 3.3.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
+1. Confirma que o Orchard 3.4.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
 2. Em **Definições → Privacidade → Ativar encriptação**, escolhe uma palavra-passe única de pelo menos 12 caracteres. Guarda-a num local seguro. **Não existe recuperação da palavra-passe.**
 3. Usa **⇧⌘L** ou o cadeado para bloquear. Guarda primeiro o trabalho pendente. O bloqueio descarta os anexos por enviar e o texto ainda por guardar. A opção [Retomar sessão](Guia-Conversas.md#retomar-a-sessão-ou-conversar-temporariamente) permite guardar rascunhos de texto e a posição de leitura. Vem desligada. Os agentes só retomam ao desbloquear. Minimizar ou fechar a janela não equivale a bloquear o cofre.
 4. Para mudar a palavra-passe ou desativar a encriptação, confirma a palavra-passe atual em **Definições → Privacidade**. Desativa o cofre antes de voltares a uma versão anterior sem suporte para o formato.
 
-O cofre protege o conteúdo da base de dados local, incluindo conversas, biblioteca, referências, texto dos anexos, imagens guardadas, preferências, memórias, agentes e respetivos registos. Não cobre ficheiros originais, cópias de segurança anteriores, exportações, conteúdo do terminal fora da base ou dados em memória enquanto está aberto. A ativação não garante a eliminação de cópias antigas do disco. Se tiveres feito uma cópia sem encriptação, guarda-a de forma adequada.
+O cofre protege o conteúdo da base de dados local, incluindo conversas, biblioteca, referências, texto dos anexos, imagens guardadas, preferências, memórias, circuitos da Mesa, agentes e respetivos registos. Não cobre ficheiros originais, cópias de segurança anteriores, exportações, conteúdo do terminal fora da base ou dados em memória enquanto está aberto. A ativação não garante a eliminação de cópias antigas do disco. Se tiveres feito uma cópia sem encriptação, guarda-a de forma adequada.
 
 O formato usa [Argon2id](https://doc.libsodium.org/password_hashing/default_phf) e [XChaCha20-Poly1305](https://doc.libsodium.org/secret-key_cryptography/aead/chacha20-poly1305/xchacha20-poly1305_construction) da libsodium. A instalação precisa de Python com serialização SQLite e de `/opt/homebrew/opt/libsodium/lib/libsodium.dylib`. Mantém esta biblioteca instalada enquanto usares o cofre. O Orchard verifica a integridade antes da troca. O cofre abre a base em memória e volta a encriptá-la quando grava alterações. Por esse motivo, a ativação admite bases até 128 MiB, com crescimento até 160 MiB. Ao aproximar-te do limite, desativa a encriptação antes de guardar mais dados. A utilização normal sem cofre mantém a base SQLite em disco.
 
@@ -160,6 +168,8 @@ O exemplo seguinte instala o motor numa pasta nova. Requer a ferramenta `gh` e e
 
 No seletor do topo, abre **[Gerir modelos](Guia-Modelos.md)**. Pesquisa os instalados, fixa favoritos e usa a opção **Usar** para trocar de modelo. Podes adicionar modelos MLX de texto em pastas locais compatíveis ou, com o Ollama aberto, explorar outras famílias no catálogo. O Orchard mantém as escolhas e os modelos originais.
 
+Também podes ligar o [LocalMaxxer 0.3.0](Guia-Modelos.md#localmaxxer-opcional-no-mac) para conversar e usar os agentes de texto da Mesa. O motor e os modelos são opcionais e instalam-se em separado. Em **Gerir modelos → LocalMaxxer**, compara os requisitos e revê o acesso antes de ativar a ligação.
+
 Clica no nome do modelo no canto superior direito ou abre **Definições → Modelos → Modelo local**. O Orchard guarda a tua escolha e muda de modelo quando envias a próxima mensagem. Podes manter a mesma conversa. O nome junto de cada resposta indica o modelo que a escreveu.
 
 | Modelo | Edição | Quando escolher |
@@ -200,7 +210,7 @@ O modelo dispõe de até 1024 tokens adicionais para raciocinar antes de respond
 
 ## Respostas longas
 
-A resposta continua na mesma mensagem até o Qwen indicar que terminou. Para parar antes disso, usa o quadrado ou **Esc**. O texto já apresentado fica guardado. Se o modelo entrar num ciclo prolongado de repetições idênticas, o Orchard interrompe a geração e mostra um aviso.
+A resposta continua na mesma mensagem até o modelo indicar que terminou. Para parar antes disso, usa o quadrado ou **Esc**. O texto já apresentado fica guardado. Se o modelo entrar num ciclo prolongado de repetições idênticas, o Orchard interrompe a geração e mostra um aviso.
 
 Durante uma geração longa, o Orchard mantém o pedido e uma janela dos 16 384 tokens mais recentes na memória de atenção. O modelo pode perder pormenores das primeiras partes em respostas muito extensas. O texto completo continua disponível no histórico.
 
@@ -257,9 +267,9 @@ O relatório da tarefa e a saída limitada dos testes ficam guardados no histór
 
 Escolhe **+ → Pesquisar na Internet**, escreve uma pergunta ou termos de pesquisa e envia. Também podes usar `/web Torre de Belém`. Na janela **Autorizar pesquisa na Internet?** confere os termos e os motores que os podem receber. Só **Pesquisar uma vez** inicia a consulta. O botão **Recusar** cancela. Para escolher outros termos, recusa e envia uma nova pergunta.
 
-A aplicação consulta o Bing e, se faltarem resultados relevantes, pode consultar também o Naver. Envia os termos mostrados na confirmação, sem juntar o histórico nem os anexos. Se o Qwen propuser uma pesquisa, verifica se os termos incluem informação que preferes manter privada. Como em qualquer consulta HTTPS, o motor recebe informação de ligação, incluindo o endereço IP.
+A aplicação consulta o Bing e, se faltarem resultados relevantes, pode consultar também o Naver. Envia os termos mostrados na confirmação, sem juntar o histórico nem os anexos. Se o modelo propuser uma pesquisa, verifica se os termos incluem informação que preferes manter privada. Como em qualquer consulta HTTPS, o motor recebe informação de ligação, incluindo o endereço IP.
 
-A aplicação recolhe títulos, ligações e excertos de até seis resultados. O Qwen prepara uma síntese local. Clica na seta ao lado de uma fonte para ler o excerto ou no título para abrir a página no navegador habitual. Os resultados podem estar incompletos ou desatualizados e a síntese pode conter erros. A aplicação não abre automaticamente os sites dos resultados.
+A aplicação recolhe títulos, ligações e excertos de até seis resultados. O modelo prepara uma síntese local. Clica na seta ao lado de uma fonte para ler o excerto ou no título para abrir a página no navegador habitual. Os resultados podem estar incompletos ou desatualizados e a síntese pode conter erros. A aplicação não abre automaticamente os sites dos resultados.
 
 ## Terminal
 
@@ -293,7 +303,7 @@ A interface comunica com o serviço Python por canais locais. A conversa local n
 
 ## n8n opcional
 
-A integração começa desligada. O [exemplo de contagem de palavras](n8n-exemplo.json) pode ser importado no editor local do n8n. Para ensaiar sem publicar, põe o nó **Receber texto** à escuta de um evento de teste e guarda `/webhook-test/orchard` em **Definições → Avançado → Automatização local com n8n**. Na resposta a experimentar, clica no ícone do fluxo, revê o texto e confirma. O resultado aparece no nó **Contar palavras** do editor.
+A Mesa funciona sem n8n e usa um formato JSON próprio. A integração com o n8n começa desligada. O [exemplo de contagem de palavras](n8n-exemplo.json) pode ser importado no editor local do n8n. Para ensaiar sem publicar, põe o nó **Receber texto** à escuta de um evento de teste e guarda `/webhook-test/orchard` em **Definições → Avançado → Automatização local com n8n**. Na resposta a experimentar, clica no ícone do fluxo, revê o texto e confirma. O resultado aparece no nó **Contar palavras** do editor.
 
 Para outros fluxos locais usa o caminho de um webhook POST em `127.0.0.1:5678`. A app envia só o texto da resposta selecionada no campo JSON `text`. Um fluxo pode contactar serviços externos, por isso confirma as ações configuradas no n8n. Apaga o caminho e guarda para desligar a integração.
 

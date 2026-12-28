@@ -20,6 +20,7 @@ function vaultSettings(){
 }
 
 function showLock(v){
+  mesa.close()
   smartReset()
   if(typeof hubReset==='function')hubReset()
   modelTests.reset()

@@ -61,13 +61,43 @@ async function pdf(text) {
   } finally { view.destroy() }
 }
 
+let vaultSession = 0
+async function pickCircuit() {
+  const sessionId = vaultSession
+  const {canceled,filePaths} = await dialog.showOpenDialog(win,{properties:['openFile'],
+    filters:[{name:'Circuito da Mesa',extensions:['json']}]})
+  if(canceled || sessionId!==vaultSession) return false
+  const file = filePaths[0], info = await fs.lstat(file)
+  const limit = 2*1024*1024
+  if(path.extname(file).toLowerCase()!=='.json' || !info.isFile() || info.nlink!==1 || info.size>limit)
+    throw Error('Escolhe um ficheiro JSON sem ligações, até 2 MiB.')
+  const flags=fs.constants
+  const handle=await fs.open(file,flags.O_RDONLY|flags.O_NOFOLLOW|flags.O_NONBLOCK)
+  try {
+    const stat=await handle.stat()
+    if(!stat.isFile() || stat.nlink!==1 || info.dev!==stat.dev || info.ino!==stat.ino || info.size!==stat.size)
+      throw Error('Volta a escolher o ficheiro.')
+    const buffer=Buffer.alloc(stat.size+1)
+    let size=0
+    while(size<buffer.length){
+      const {bytesRead}=await handle.read(buffer,size,buffer.length-size,null)
+      if(!bytesRead)break
+      size+=bytesRead
+    }
+    if(size!==stat.size || (await handle.stat()).mtimeMs!==stat.mtimeMs)throw Error('O ficheiro mudou durante a leitura.')
+    if(sessionId!==vaultSession)return false
+    return {text:new TextDecoder('utf-8',{fatal:true}).decode(buffer.subarray(0,size))}
+  }finally{await handle.close()}
+}
+
 async function save(d) {
-  const ext = d.action==='saveImage'?'png':d.format
-  if (!['md','pdf','png'].includes(ext)) throw Error('Formato inválido.')
+  const sessionId = vaultSession
+  const ext = d.action==='saveCircuit'?'json':d.action==='saveImage'?'png':d.format
+  if (d.action!=='saveCircuit' && !['md','pdf','png'].includes(ext)) throw Error('Formato inválido.')
   const title = String(d.title||'Orchard').replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').slice(0,90)
   const {canceled,filePath} = await dialog.showSaveDialog(win,{defaultPath:title+'.'+ext,
     filters:[{name:ext.toUpperCase(),extensions:[ext]}],properties:['showOverwriteConfirmation']})
-  if (canceled) return false
+  if (canceled || sessionId!==vaultSession) return false
   if (path.extname(filePath).toLowerCase()!=='.'+ext) throw Error('Mantém a extensão .'+ext+' ao guardar.')
   const content = ext==='png'?Buffer.from(d.image,'base64'):ext==='pdf'?await pdf(d.text):Buffer.from(d.text)
   const info = await fs.lstat(filePath).catch(e=>{if(e.code!=='ENOENT')throw e})
@@ -99,7 +129,7 @@ function backend() {
       const state = row.result?.state || row.result
       agents.receive(row)
       access.receive(state)
-      if (state?.vault?.locked) { folders.clear(); selected=''; review=null; notificationGrant=false; silence() }
+      if (state?.vault?.locked) { vaultSession++; folders.clear(); selected=''; review=null; notificationGrant=false; silence() }
       if (Array.isArray(state?.projects)) {
         folders.clear()
         for (const p of state.projects) folders.set(p.id,p.folder)
@@ -158,7 +188,8 @@ async function dispatch(d) {
     case 'copy': clipboard.writeText(d.text); return true
     case 'speak': return speak(d.text)
     case 'stopSpeak': silence(); return true
-    case 'saveImage': case 'exportChat': return save(d)
+    case 'pickCircuit': return pickCircuit()
+    case 'saveCircuit': case 'saveImage': case 'exportChat': return save(d)
   }
   const line = JSON.stringify(d)
   if (line.length>28*1024**2 || !child.stdin.writable) throw Error('Pedido demasiado grande ou serviço indisponível.')

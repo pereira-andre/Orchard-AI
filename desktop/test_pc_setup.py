@@ -256,6 +256,19 @@ class Configure(unittest.TestCase):
         self.assertIn('error',self.emit.call_args.kwargs)
         self.no_effects()
 
+    def test_mesa_keeps_catalogue_stable_between_agents(self):
+        app = self.desktop()
+        self.setup.inspect()
+        token = self.setup.preview(MODEL,[])['token']
+        app.mesa_job = object()
+        for action in ('refreshModels','setupInfo','setupPlan','setupApply'):
+            app.handle(dict(id='1',action=action,token=token,confirmed=True,model=MODEL,extras=[]))
+            self.assertIn('Mesa',self.emit.call_args.kwargs['error'])
+        app.handle(dict(id='2',action='setupCancel'))
+        self.assertTrue(self.setup.cancel.is_set())
+        self.assertIsNone(app.setup_job)
+        self.no_effects()
+
     def test_backend_cancel_and_pending_review(self):
         app = self.desktop()
         self.setup.inspect()
