@@ -232,7 +232,7 @@ class Configure(unittest.TestCase):
         self.addCleanup(app.db.close)
         app.db.execute('CREATE TABLE prefs(key TEXT PRIMARY KEY, value TEXT)')
         app.setup = self.setup
-        app.setup_job = app.active = app.art_job = app.proc = app.comparison = None
+        app.setup_job = app.active = app.art_job = app.proc = app.preloading = app.comparison = None
         app.inbox = queue.Queue()
         app.workers,app.prefs = set(),{}
         app.snapshot = lambda:dict(prefs=app.prefs)

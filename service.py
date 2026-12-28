@@ -262,7 +262,8 @@ class Orchard:
         self.prefs.update(kw)
 
     def model_state(self, models):
-        return dict(performance=performance.results(self.db,catalog,models),
+        return dict(preparation=dict(state='loading',model=self.model) if self.preloading is not None else None,
+                    performance=performance.results(self.db,catalog,models),
                     modelManager=model_manager.flags(self),
                     autoCandidates=model_choice.candidates(catalog))
 
@@ -330,7 +331,7 @@ class Orchard:
     def preload(self):
         # O arranque da janela não envia texto nem cria uma conversa.
         if (self.prefs.get('preloadModel') is not True or not self.window_visible or
-                self.active or self.comparison or self.art_job or self.manager.job):
+                self.active or self.comparison or self.art_job or self.manager.job or getattr(self,"setup_job",None)):
             return False
         model=self.prefs.get('model')
         if not model or not catalog.installed(model):
@@ -673,6 +674,7 @@ class Orchard:
         text=(text if text is not None else a['text']).strip()
         if a.get('private'):
             self.release()
+            emit(event='idle')
             self.active=None
             self.last=time.monotonic()
             meta.update(private=True,model=a['model'],notes=a['notes'])
@@ -862,7 +864,7 @@ class Orchard:
         typ=r['type']
         a=self.active
         self.last=time.monotonic()
-        if proc is self.preloading:
+        if self.preloading is not None and proc is self.preloading:
             # Um pedido pode chegar durante a preparação. Só o pedido que já
             # chamou start_model pode prosseguir. Uma autorização ainda pendente
             # (Programador, pesquisa, terminal) nunca submete o pedido.

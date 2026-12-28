@@ -195,6 +195,9 @@ class ModelService(unittest.TestCase):
             self.app.window_visible=False
             self.assertIs(self.action('preload'),False)
             self.app.window_visible=True
+            self.app.setup_job=object()
+            self.assertIs(self.action('preload'),False)
+            self.app.setup_job=None
             with patch.object(service.model_choice,'resources',return_value=dict(
                     sizes={self.small:2000},ramMiB=8192,availableMiB=800)):
                 self.assertIs(self.action('preload'),False)
@@ -214,6 +217,7 @@ class ModelService(unittest.TestCase):
             self.assertTrue(self.action('preload'))
             start.assert_called_once()
         self.assertIs(proc,self.app.proc)
+        self.assertEqual(self.app.snapshot()['preparation'],dict(state='loading',model=self.small))
         self.assertFalse(self.app.ready)
         return proc
 

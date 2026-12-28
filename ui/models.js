@@ -129,7 +129,8 @@ const modelTests=(()=>{
         const result=await rpc('benchmark',{models})
         if(!active())return
         state.performance=result.performance
-        state.loaded=null
+        state.loaded=null;state.preparation=null
+        displayPreparation()
         rows(models,result.errors)
         status.textContent=result.cancelled?'Teste cancelado.':Object.keys(result.errors).length?
           'Alguns testes falharam. Consulta os detalhes junto de cada modelo.':'Teste concluído.'
