@@ -27,6 +27,11 @@ jobs:
           xcrun swiftc --version
           python -m unittest discover -s tests -p test_engine.py -v
           python -m unittest discover -s tests -p test_continuous.py -v
+          # A sandbox autoriza as Command Line Tools de sistema, não o
+          # diretório Applications do anfitrião. Repor Xcode para compilar.
+          previous="$(xcode-select -p)"
+          trap 'sudo xcode-select --switch "$previous"' EXIT
+          sudo xcode-select --switch /Library/Developer/CommandLineTools
           python -m unittest discover -s tests -p test_programmer.py -v
       - name: Compilar, assinar localmente e verificar a distribuição
         run: |
