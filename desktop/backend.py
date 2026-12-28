@@ -261,9 +261,25 @@ class Desktop(service.Orchard):
 
     def request_engine(self, request):
         request['desktopMode'] = True
+        # Aquecer apenas conversas normais. Uma conversa temporária continua a
+        # pedir a libertação imediata do modelo quando a resposta termina.
+        if self.active and not self.active.get('private'):
+            request['warmSeconds'] = min(90, 60 * self.prefs.get('idleMinutes', 1))
+        if self.active and self.active.get('directRetry'):
+            request['thinking'] = False
         messages = request['messages'].copy()
         rules = messages[0]['content'].replace('no Mac', 'neste computador').replace('zsh', 'terminal local')
         rules = rules.replace('O serviço testa e compila o Orchard.', 'O serviço valida a cópia e executa os testes disponíveis.')
+        if request.get('programmer'):
+            rules += ('\nFaz uma só chamada de ferramenta por resposta. Aguarda sempre o resultado. '
+                      'Usa apenas pastas existentes. Se o projeto estiver vazio, cria os ficheiros na raiz. '
+                      'Se o pedido limitar a edição a uma expressão, linha ou bloco, substitui apenas '
+                      'esse trecho e preserva os comentários e o restante texto. '
+                      'Indica o caminho efetivo no relatório. Distingue a verificação de sintaxe da execução de testes.')
+        else:
+            rules += ('\nResponde diretamente, mesmo em temas polémicos ou sensíveis. '
+                      'Não recuses um assunto apenas por ser controverso. Evita moralismos. '
+                      'Distingue factos, opiniões e incerteza. Não inventes permissões.')
         messages[0] = dict(messages[0], content=rules)
         request['messages'] = messages
         model, stop = self.model, self.proc

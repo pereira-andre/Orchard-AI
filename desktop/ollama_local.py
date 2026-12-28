@@ -275,8 +275,14 @@ def _tool(item, tools):
     return dict(type='tool', name=name, arguments=args)
 
 
-def _consume(res, emit, stop, tools=()):
+class _ThinkingLimit(ValueError):
+    """Sem texto visível ou ação emitida. Pode repetir uma vez em modo direto."""
+
+
+def _consume(res, emit, stop, tools=(), *, programmer=False, thinking_seconds=0):
     call = None
+    proposals = 0
+    visible = False
     output = engine.Output()
     guard = engine.RepetitionGuard()
     start = None
@@ -292,10 +298,18 @@ def _consume(res, emit, stop, tools=()):
         if _remote(event) or not isinstance(msg, dict):
             raise ValueError('A resposta não corresponde a uma conversa de texto local.')
         calls = msg.get('tool_calls')
+        if calls is not None and not isinstance(calls, list):
+            raise ValueError(_INVALID)
         if calls:
-            if call or not isinstance(calls, list) or len(calls)!=1:
+            proposals += len(calls)
+            if proposals > (8 if programmer else 1):
                 raise ValueError('Só é possível propor uma ação de cada vez.')
-            call = _tool(calls[0], tools)
+            # Validar todo o lote. No Programador só avançamos um passo na
+            # cópia. O modelo deve rever os restantes com o resultado real.
+            for item in calls:
+                checked = _tool(item, tools)
+                if call is None:
+                    call = checked
         text = msg.get('content', '')
         if not isinstance(text, str):
             raise ValueError(_INVALID)
@@ -307,6 +321,11 @@ def _consume(res, emit, stop, tools=()):
                 emit(dict(type='thinking', seconds=elapsed))
                 last_tick = elapsed
         done = event.get('done') is True
+        if (thinking_seconds and start is not None and not visible and not text and not call
+                and (time.monotonic() - start >= thinking_seconds or
+                     (done and event.get('done_reason') == 'length'))):
+            emit(dict(type='thought', seconds=round(time.monotonic() - start, 1)))
+            raise _ThinkingLimit()
         if start is not None and (text or done):
             emit(dict(type='thought', seconds=round(time.monotonic() - start, 1)))
             start = None
@@ -317,6 +336,7 @@ def _consume(res, emit, stop, tools=()):
             delta += output.finish()
         if delta:
             delta.encode('utf-8')
+            visible = True
             emit(dict(type='delta', text=delta))
         if stop.is_set():
             return
@@ -328,6 +348,12 @@ def _consume(res, emit, stop, tools=()):
             if call:
                 if event.get('done_reason') == 'length':
                     raise ValueError('A proposta ficou incompleta. Não foi executada.')
+                if proposals > 1:
+                    if call['name'] == 'finish_changes':
+                        raise ValueError('O modelo tentou concluir antes de terminar as alterações.')
+                    emit(dict(type='notice',text='Separei as operações para validar um passo de cada vez.'))
+                    if stop.is_set():
+                        return
                 emit(call)
                 return
             if event.get('done_reason') == 'length':
@@ -417,8 +443,10 @@ def stream(model, request, emit, stop):
         predict = -1 if engine.continuous_output(request['messages']) else (450 if request.get('web') else 2048)
         options = dict(num_ctx=limit, num_predict=predict,
                        temperature=0 if tools or count or request.get('web') else 0.55)
+        warm = request.get('warmSeconds')
+        keep = f'{warm}s' if request.get('desktopMode') and type(warm) is int and 0 < warm <= 90 else 0
         payload = dict(model=local, messages=rows, stream=True, options=options,
-                       truncate=False, shift=False, keep_alive=0)
+                       truncate=False, shift=False, keep_alive=keep)
         if tools:
             payload['tools'] = json.loads(json.dumps(tools, ensure_ascii=False)
                 .replace('comando zsh', 'comando local')
@@ -428,10 +456,22 @@ def stream(model, request, emit, stop):
             payload['think'] = thinking
         elif thinking:
             emit(dict(type='notice', text='Este modelo não anuncia suporte para raciocínio.'))
-        with _response('/api/chat', payload, stop) as res:
-            if count and not stop.is_set():
-                emit(dict(type='library', count=count))
-            _consume(res, emit, stop, tools)
+        programmer = bool(request.get('programmer') and tools)
+        # O limite incide só no raciocínio inicial sem resposta. Nunca
+        # repetir ferramentas, uma resposta parcialmente enviada ou um erro de rede.
+        seconds = (40 if programmer else 120) if payload.get('think') else 0
+        try:
+            with _response('/api/chat', payload, stop) as res:
+                if count and not stop.is_set():
+                    emit(dict(type='library', count=count))
+                _consume(res, emit, stop, tools, programmer=programmer, thinking_seconds=seconds)
+        except _ThinkingLimit:
+            if stop.is_set():
+                return
+            emit(dict(type='directRetry'))
+            if not stop.is_set():
+                with _response('/api/chat', dict(payload, think=False), stop) as res:
+                    _consume(res, emit, stop, tools, programmer=programmer)
     except ValueError:
         if not stop.is_set():
             raise

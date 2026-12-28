@@ -1,17 +1,25 @@
-# Orchard AI 3.0.0 para Windows e Linux
+# Orchard AI 3.0.1 para Windows e Linux
 
 O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, ditar e trabalhar com ficheiros sem abrir um navegador. Quando escolhes uma ligação externa, o Orchard pede ao sistema que a abra no navegador habitual.
 
 ## Abrir e atualizar
 
-Na [versão 3.0.0 do GitHub privado](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.0.0), descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executável precisa dos recursos e bibliotecas que o acompanham. O pacote inclui a janela Electron e o serviço Python. Para usar a aplicação distribuída, não precisas de instalar Python ou Node.js.
+Em [versões publicadas no GitHub](https://github.com/pereira-andre/Orchard-AI/releases), confirma o número da versão, descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executável precisa dos recursos e bibliotecas que o acompanham. O pacote inclui a janela Electron e o serviço Python. Para usar a aplicação distribuída, não precisas de instalar Python ou Node.js.
 
 - **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.0/Orchard-AI-3.0.0-Windows-x64.zip) e abre `OrchardAI.exe`.
 - **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.0/Orchard-AI-3.0.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
 
 Antes de atualizar, sai do Orchard com **Ctrl+Q** e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
 
-A partir da 3.0.0, também podes procurar versões em [Ferramentas → Manutenção → Atualizações](../Guia-Manutencao.md#atualizar-pelo-github). É necessário acesso ao repositório privado. A app verifica a transferência antes de preparar a nova pasta portátil. Sai da aplicação anterior antes de abrir o novo executável.
+A partir da 3.0.0, também podes procurar versões em [Ferramentas → Manutenção → Atualizações](../Guia-Manutencao.md#atualizar-pelo-github). O atualizador integrado usa a GitHub CLI ou um token de leitura. A app verifica a transferência antes de preparar a nova pasta portátil. Sai da aplicação anterior antes de abrir o novo executável.
+
+## Conversas e programação na edição 3.0.1
+
+Nas conversas normais, o Ollama pode manter o modelo na memória até 90 segundos entre pedidos. Se escolheres um minuto de inatividade, o intervalo desce para 60 segundos. As conversas temporárias e os testes de desempenho continuam a pedir a libertação imediata do modelo.
+
+Se o raciocínio inicial esgotar o contexto ou demorar 40 segundos no Programador ou 120 segundos na conversa sem produzir texto ou uma operação, o Orchard tenta uma vez em modo direto. A preferência de raciocínio mantém-se para o pedido seguinte. Uma resposta já iniciada não é repetida.
+
+Quando o Programador recebe várias operações juntas, valida o formato de todas, avança apenas com a primeira na cópia e pede ao modelo que reavalie a tarefa com o resultado real. Continua a ser necessário rever as diferenças e autorizar a gravação no projeto. Uma verificação de sintaxe não substitui testes funcionais.
 
 ## Configuração inicial
 
@@ -40,7 +48,7 @@ Abre o menu do modelo e escolhe **Automático**. Esta opção está disponível 
 
 Em **Desempenho e recursos**, consulta a RAM estimada e o espaço livre no volume de dados. Seleciona até oito modelos e clica em **Testar seleção**. O Orchard envia ao Ollama local uma pergunta fixa por modelo, em sequência, com até 48 tokens de resposta. O teste dispensa o histórico, os anexos e as ferramentas. Se cancelares, os resultados completos mantêm-se.
 
-O tempo até ao primeiro texto inclui o carregamento. A velocidade de geração é medida em tokens por segundo. A memória indica a alocação comunicada pelo Ollama quando disponível. O Orchard pede a libertação do modelo após cada resposta. Os resultados ficam na base local e permitem estimar a rapidez de respostas curtas. **Limpar resultados** remove as medições e mantém os modelos. Se alterares os modelos fora do Orchard, usa **Atualizar lista** antes de testar.
+O tempo até ao primeiro texto inclui o carregamento. A velocidade de geração é medida em tokens por segundo. A memória indica a alocação comunicada pelo Ollama quando disponível. Durante o teste, o Orchard pede a libertação do modelo após cada resposta. Os resultados ficam na base local e permitem estimar a rapidez de respostas curtas. **Limpar resultados** remove as medições e mantém os modelos. Se alterares os modelos fora do Orchard, usa **Atualizar lista** antes de testar.
 
 ## Conversar e consultar fontes
 

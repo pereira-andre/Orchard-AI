@@ -50,6 +50,65 @@ class LocalChat(unittest.TestCase):
     def submit(self, model=MODEL, **kw):
         local.stream(model, dict(messages=self.messages, **kw), self.events.append, self.stop)
 
+    def test_warm_local_model_only_with_bounded_desktop_interval(self):
+        for desktop, seconds, expected in ((True,90,'90s'),(True,60,'60s'),(True,0,0),
+                                            (True,91,0),(False,90,0),(True,True,0)):
+            self.replies += [response(META),response(dict(DONE,message=dict(content='Ok')))]
+            self.submit(desktopMode=desktop,warmSeconds=seconds)
+            self.assertEqual(self.requests[-1][2]['keep_alive'],expected)
+
+    def test_programmer_validates_entire_batch_before_one_step(self):
+        first = invocation('read_file',dict(path='a.py'))
+        second = invocation('read_file',dict(path='b.py'))
+        combined = dict(message=dict(tool_calls=first['message']['tool_calls']+second['message']['tool_calls']))
+        for pieces in ((first,second),(combined,)):
+            self.events.clear()
+            self.replies += [response(TOOL_META),response(*pieces,DONE)]
+            self.submit(desktopMode=True,programmer=True,agent=True)
+            self.assertEqual([e for e in self.events if e['type']=='tool'],
+                             [dict(type='tool',name='read_file',arguments=dict(path='a.py'))])
+            self.assertEqual(self.events[0]['type'],'notice')
+        for pieces in ((first,invocation('run_command',dict(command='pwd')),DONE),
+                       (combined,dict(DONE,done_reason='length')),
+                       (first,second),(invocation('finish_changes',dict(summary='ok',review='ok')),second,DONE)):
+            self.events.clear()
+            self.replies += [response(TOOL_META),response(*pieces)]
+            with self.assertRaises(ValueError):
+                self.submit(desktopMode=True,programmer=True,agent=True)
+            self.assertFalse(any(e['type']=='tool' for e in self.events))
+
+    def test_reasoning_retry_before_any_output_only(self):
+        hidden = dict(message=dict(thinking='interno'))
+        length = dict(DONE,done_reason='length')
+        self.replies += [response(META),response(hidden,length),
+                         response(dict(DONE,message=dict(content='Resposta')))]
+        self.submit(thinking=True)
+        requests = [r[2] for r in self.requests if r[1]=='/api/chat']
+        self.assertEqual([r['think'] for r in requests],[True,False])
+        self.assertEqual(requests[0]['messages'],requests[1]['messages'])
+        self.assertEqual([e['type'] for e in self.events].count('directRetry'),1)
+        self.assertNotIn('interno',str(self.events))
+        self.assertEqual([e['text'] for e in self.events if e['type']=='delta'],['Resposta'])
+        self.events.clear()
+        self.replies += [response(META),response(hidden,dict(message=dict(content='Já visível')),length)]
+        self.submit(thinking=True)
+        self.assertNotIn('directRetry',[e['type'] for e in self.events])
+
+    def test_time_limit_and_cancel_before_direct_retry(self):
+        hidden = dict(message=dict(thinking='interno'))
+        self.replies += [response(dict(META,capabilities=['thinking','tools','completion'])),
+                         response(hidden,hidden,DONE)]
+        def capture(event):
+            self.events.append(event)
+            if event['type']=='directRetry':
+                self.stop.set()
+        with patch.object(local.time,'monotonic',side_effect=[0,0,0,41,41,41]):
+            local.stream(MODEL,dict(messages=self.messages,desktopMode=True,thinking=True,
+                                    programmer=True,agent=True),capture,self.stop)
+        self.assertTrue(self.stop.is_set())
+        self.assertEqual(len(self.requests),2)
+        self.assertFalse(any(e['type'] in ('tool','delta','done') for e in self.events))
+
     def test_inventory(self):
         installed = dict(name=MODEL, size=2350000000)
         self.replies.append(response(dict(models=[installed, None, dict(name='ausente'),

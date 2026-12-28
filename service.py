@@ -792,6 +792,10 @@ class Orchard:
         elif typ=='thinking':
             seconds=r['seconds']
             self.status(f'A raciocinar… {seconds} s' if seconds else 'A raciocinar…')
+        elif typ=='directRetry':
+            a['directRetry']=True
+            a['notes'].append('O raciocínio demorou demasiado sem produzir uma resposta. Continuei esta tarefa em modo direto.')
+            self.status('A continuar em modo direto…')
         elif typ=='thought':
             records=a['records']
             records['thoughtSeconds']=round(records.get('thoughtSeconds',0)+r['seconds'],1)
