@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   mac:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 18
     env:
       PYTHONDONTWRITEBYTECODE: '1'
@@ -23,7 +23,7 @@ jobs:
           python-version: '3.12'
       - name: Validar o motor, as ações e o instalador
         run: |
-          test "$(uname -m)" = arm64
+          xcrun --show-sdk-version
           xcrun swiftc --version
           python -m unittest discover -s tests -p test_engine.py -v
           python -m unittest discover -s tests -p test_continuous.py -v
@@ -32,6 +32,7 @@ jobs:
         run: |
           umask 022
           ./build.sh
+          xcrun lipo -verify_arch arm64 "build/Orchard AI.app/Contents/MacOS/OrchardAI"
           python -B scripts/package_mac.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
