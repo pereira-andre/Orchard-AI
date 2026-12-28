@@ -1,154 +1,158 @@
-# Orchard AI 3.4.1 para Windows e Linux
+# Orchard AI 3.4.1 for Windows and Linux
 
-O Orchard usa português quando o sistema está em português e inglês nos restantes casos. Para escolheres o idioma, abre **Definições → Geral → Idioma / Language** ou **Settings → General → Language / Idioma**. Escolhe **Português (Portugal)**, **English** ou **Idioma do sistema** e guarda. Termina a tarefa em curso e guarda os rascunhos antes de mudar de idioma. A janela volta a abrir com os mesmos projetos e conversas.
+[Português](README.pt.md) · [Orchard AI overview](https://github.com/pereira-andre/Orchard-AI/blob/v3.4.1/README.md) · [Agent Canvas guide](https://github.com/pereira-andre/Orchard-AI/blob/v3.4.1/Guia-Mesa.en.md)
 
-## Mesa de agentes
+Orchard uses Portuguese on Portuguese-language systems and English elsewhere. To choose a language, open **Settings → General → Language / Idioma** or **Definições → Geral → Idioma / Language**. Select **English**, **Português (Portugal)** or **System language** and save. Finish your current task and save any drafts before switching. The window reloads with the same projects and chats.
 
-Escolhe um projeto e abre **Mesa de agentes → Exemplos → Triagem de pedidos → Executar**. Este circuito funciona offline, mesmo sem modelo. Para experimentar **Revisão por dois agentes**, usa o Ollama local. Cada agente pode usar o modelo atual ou outro modelo instalado. A integração opcional com o LocalMaxxer é exclusiva do Mac.
+## Agent Canvas
 
-Escolhe **Guardar** para manter o desenho em JSON na [base de dados local](#dados-cofre-e-agendamentos). No canto superior esquerdo, abre **Mesa de agentes** para reabrir, duplicar, apagar, [exportar ou importar circuitos](../Guia-Mesa.md#partilhar-um-circuito-em-json). Um ficheiro exportado fica em texto simples, mesmo com o cofre ativo. A importação abre uma cópia por guardar, sem agendamento.
+Select a project and open **Agent Canvas → Examples → Request routing → Run**. This circuit works offline, even without a model. Try **Two-agent review** with a local Ollama installation. Each agent can use the current model or another installed model. The optional LocalMaxxer integration is exclusive to Mac.
 
-Usa o relógio para agendar um circuito guardado. Revê os ficheiros, os sites e a frequência antes de autorizar. O [guia da Mesa](../Guia-Mesa.md) explica como testar blocos e consultar o último resultado.
+Choose **Save** to store the design as JSON in the [local database](#data-vault-and-schedules). Open **Agent Canvas** in the top left to reopen, duplicate, delete, [export or import circuits](https://github.com/pereira-andre/Orchard-AI/blob/v3.4.1/Guia-Mesa.en.md#share-a-circuit-as-json). Exported files contain plain text, even when the vault is enabled. Importing opens an unsaved copy without permissions, schedules or past results.
 
-## Preparar o modelo mais cedo
+Use the clock to schedule a saved circuit. Review the files, websites and frequency before granting permission. The [Agent Canvas guide](https://github.com/pereira-andre/Orchard-AI/blob/v3.4.1/Guia-Mesa.en.md) explains how to test blocks and view the latest result.
 
-Em **Definições → Modelos**, ativa **Preparar o modelo ao abrir** e guarda. É opcional e vem desligado. O Orchard tenta carregar em memória o modelo local escolhido agora, ao abrir a aplicação e depois de desbloquear o cofre. Em modo automático prepara o último modelo manual. Cada pedido mantém a escolha automática habitual. A preparação não transfere modelos, não cria conversas nem envia mensagens.
+## Preload a model
 
-Se a memória disponível for insuficiente, o carregamento fica para o pedido. Podes definir um intervalo de 1, 5, 10 ou 15 minutos de inatividade ou escolher **Libertar memória**. No Ollama, o tempo de retenção é um pedido ao serviço local. O estado e o consumo efetivo dependem também de outras aplicações que o utilizem.
+Open **Settings → Models**, enable **Preload model at launch** and save. This option is off by default. Orchard tries to load the selected local model into memory immediately, at startup and after you unlock the vault. In automatic mode it preloads your last manual choice. Automatic selection still applies to each request. Preloading does not download models, create chats or send messages.
 
-## Conversas e modos
+If there is too little free memory, Orchard waits until you send a request. You can set an idle timeout of 1, 5, 10 or 15 minutes or select **Free memory**. Orchard asks the local Ollama service to respect this timeout. Other apps using the service may affect model status and memory use.
 
-Usa as setas no menu **Conversa**, **Agente** e **Programador**. Enter seleciona e Esc fecha. As sugestões de modo são opcionais. A pasta só é usada depois de escolheres o modo. Ao retomar uma conversa, confirma a mudança de modo se quiseres repetir o pedido com as ferramentas originais. Cancelar mantém a resposta anterior.
+## Chats and modes
 
-O Programador mostra as diferenças e as verificações antes da análise detalhada. Em conversas longas o Orchard reutiliza as mensagens já apresentadas. Na barra lateral, **Automatizações** reúne as tarefas agendadas. Os circuitos têm um relógio próprio na **Mesa de agentes**. Os fluxos de ficheiros e pesquisas ficam em **Ferramentas → Regras do projeto**.
+Use the arrow keys to navigate **Chat**, **Agent** and **Developer** in the mode menu. Press Enter to select or Esc to close. Mode suggestions are optional. Orchard uses the folder only after you choose a mode. When resuming a chat, confirm the mode change to retry a request with the original tools. Cancel to keep the previous answer.
 
-O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, ditar e trabalhar com ficheiros sem abrir um navegador. Quando escolhes uma ligação externa, o Orchard pede ao sistema que a abra no navegador habitual.
+Developer mode shows changes and checks before the detailed review. In long chats, Orchard reuses messages it has already displayed. Find scheduled tasks under **Automations** in the sidebar. Circuits have their own clock in **Agent Canvas**. Find file and search workflows under **Tools → Project rules**.
 
-## Abrir e atualizar
+Orchard opens in its own window. You can chat, search the library, dictate and work with files without opening a browser. External links open in your default browser.
 
-Em [versões publicadas no GitHub](https://github.com/pereira-andre/Orchard-AI/releases), confirma o número da versão, descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executável precisa dos recursos e bibliotecas que o acompanham. O pacote inclui a janela Electron e o serviço Python. Para usar a aplicação distribuída, não precisas de instalar Python ou Node.js.
+## Open and update Orchard
 
-- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.1/Orchard-AI-3.4.1-Windows-x64.zip) e abre `OrchardAI.exe`.
-- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.1/Orchard-AI-3.4.1-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
+Check the version on [GitHub Releases](https://github.com/pereira-andre/Orchard-AI/releases), download the x64 package for your system and extract **the entire folder**. The executable needs its accompanying resources and libraries. The package includes an Electron window and a Python service. You can run it without installing Python or Node.js.
 
-Antes de atualizar, sai do Orchard com **Ctrl+Q** e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
+- **Windows x64** · Extract the [Windows ZIP](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.1/Orchard-AI-3.4.1-Windows-x64.zip) and open `OrchardAI.exe`.
+- **Linux x64** · Extract the [Linux TAR.GZ](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.1/Orchard-AI-3.4.1-Linux-x64.tar.gz) and run `./OrchardAI` from the extracted folder in a graphical session as a standard user. If it fails to start, check that your system allows Chromium process isolation and has the required graphics and audio libraries.
 
-A partir da 3.0.0, também podes procurar versões em [Ferramentas → Manutenção → Atualizações](../Guia-Manutencao.md#atualizar-pelo-github). O atualizador integrado usa a GitHub CLI ou um token de leitura. A app verifica a transferência antes de preparar a nova pasta portátil. Sai da aplicação anterior antes de abrir o novo executável.
+Before updating, quit Orchard with **Ctrl+Q** and make a private backup of your [data folder](#data-vault-and-schedules). Extract the new release to a separate folder. Keep the previous version intact until your chats and projects appear in the new window.
 
-## Outras famílias de modelos
+Since 3.0.0, you can also check for releases under [Tools → Maintenance → Updates](https://github.com/pereira-andre/Orchard-AI/blob/v3.4.1/Guia-Manutencao.md#atualizar-pelo-github). The built-in updater uses the GitHub CLI or a read-only token. Orchard verifies the download before preparing the new portable folder. Quit the old app before opening the new executable.
 
-Em **[Gerir modelos](../Guia-Modelos.md)**, escolhe um modelo instalado ou abre **Catálogo**. Escreve uma etiqueta do Ollama, revê a proposta e confirma a transferência. A pesquisa, os favoritos e os filtros permitem reduzir a lista no menu. Escolhe **Usar** para mudar de modelo. As funções de visão, ferramentas e raciocínio dependem do modelo instalado.
+## Other model families
 
-## Conversas e programação
+In [**Manage models**](https://github.com/pereira-andre/Orchard-AI/blob/v3.4.1/Guia-Modelos.md), select an installed model or open **Catalog**. Enter an Ollama tag, review the proposal and confirm the download. Search, favorites and filters help narrow down the menu. Select **Use** to switch models. Vision, tools and reasoning support depend on the installed model.
 
-Nas conversas normais, o Ollama pode manter o modelo na memória até 90 segundos entre pedidos. Se escolheres um minuto de inatividade, o intervalo desce para 60 segundos. As conversas temporárias e os testes de desempenho continuam a pedir a libertação imediata do modelo.
+## Chat and coding behavior
 
-Se o raciocínio inicial esgotar o contexto ou demorar 40 segundos no Programador ou 120 segundos na conversa sem produzir texto ou uma operação, o Orchard tenta uma vez em modo direto. A preferência de raciocínio mantém-se para o pedido seguinte. Uma resposta já iniciada não é repetida.
+In regular chats, Ollama can keep a model in memory for up to 90 seconds between requests. A one-minute idle timeout reduces this to 60 seconds. Temporary chats and performance tests still request immediate release of the model.
 
-Quando o Programador recebe várias operações juntas, valida o formato de todas, avança apenas com a primeira na cópia e pede ao modelo que reavalie a tarefa com o resultado real. Continua a ser necessário rever as diferenças e autorizar a gravação no projeto. Uma verificação de sintaxe não substitui testes funcionais.
+If initial reasoning exhausts the context or produces no text or action within 40 seconds in Developer mode or 120 seconds in Chat, Orchard retries once in direct mode. The next request keeps your reasoning preference. Once an answer has started, Orchard skips the retry.
 
-## Configuração inicial
+When Developer mode receives several operations together, it checks the format of each, applies only the first to the working copy and asks the model to reassess the task using the actual result. You still need to review the changes and authorize saving to the project. Run functional tests in addition to syntax checks.
 
-Quando ainda não existem modelos disponíveis, o Orchard abre o assistente **Preparar o Orchard**. Se já tens um Ollama a funcionar com modelos locais, podes continuar a usá-los. Abre o assistente no menu do modelo ou em **Definições → Modelos → Modelos e componentes**.
+## First-time setup
 
-1. Compara **Rapidez**, **Equilíbrio** e **Qualidade**. Vê a memória, os processadores lógicos, a placa gráfica quando identificada e o espaço livre. O perfil equilibrado vem selecionado numa instalação nova. Podes escolher só o motor e decidir o modelo mais tarde.
-2. Abre **Componentes opcionais** se quiseres OCR, leitura em voz alta ou isolamento de comandos. Os extras começam desmarcados. Só aparecem opções de instalação compatíveis com o sistema detetado.
-3. Escolhe **Rever e autorizar**. Confirma os componentes, a origem, o tamanho estimado, as permissões e o arranque local na janela de confirmação. **Agora não** permite usar a biblioteca e adiar a configuração. Podes cancelar uma transferência. Componentes já instalados mantêm-se e uma operação do gestor do sistema em curso pode ter de terminar.
-4. Com a configuração concluída, o modelo selecionado fica ativo. Podes mudar a escolha sem remover os outros modelos.
+If no models are available, Orchard opens **Set up Orchard**. You can keep using an existing Ollama service and its local models. Reopen the wizard from the model menu or **Settings → Models → Models and components**.
 
-O Orchard consulta o Ollama em `127.0.0.1:11434`. Se o serviço estiver parado, procura uma instalação habitual e pede autorização antes de o iniciar. Se faltar, transfere o pacote oficial do [Ollama 0.40.26](https://github.com/ollama/ollama/releases/tag/v0.40.26) para Windows ou Linux x64. Confirma o tamanho e o SHA-256 antes de extrair. A instalação privada fica na pasta de dados do Orchard, em `Ollama-v0.40.26`, e os seus modelos em `Models`. Não requer privilégios de administrador nem cria serviços de sistema. As instalações existentes usam a localização de modelos do Ollama. Nesse caso, se os modelos estiverem noutra unidade, verifica também o espaço nessa unidade.
+1. Compare **Speed**, **Balanced** and **Quality**. Check memory, logical processors, graphics hardware when identified, and free space. A fresh installation starts with Balanced selected. You can install just the engine and choose a model later.
+2. Open **Optional components** for OCR, text-to-speech or command isolation. All extras start unchecked. The wizard shows installation options compatible with your system.
+3. Choose **Review and authorize**. Check the components, source, estimated size, permissions and local startup in the confirmation window. Select **Not now** to use the library and finish setup later. You can cancel a download. Installed components remain in place, and the system package manager may need to finish an operation already underway.
+4. Setup activates your chosen model. You can switch models without removing any others.
 
-A deteção inicial é local. Para instalar, o Orchard precisa de Internet para os componentes em falta e o Ollama obtém o modelo escolhido do seu registo. O pacote do motor tem cerca de 1,8 GB, além do modelo. Durante a instalação é necessário espaço temporário para a descompressão. Os modelos, ficheiros do motor e componentes do sistema ficam fora do cofre. O serviço iniciado pelo Orchard acompanha a aplicação e termina quando sais da aplicação ou bloqueias o cofre. Podes desativar o arranque automático no assistente. Um serviço já ativo antes da abertura do Orchard fica sob o teu controlo.
+Orchard checks for Ollama at `127.0.0.1:11434`. If the service is stopped, Orchard looks in standard installation locations and asks before starting it. If Ollama is missing, Orchard can download the official [Ollama 0.40.26](https://github.com/ollama/ollama/releases/tag/v0.40.26) package for Windows or Linux x64. It checks the size and SHA-256 digest before extraction. A private installation goes into `Ollama-v0.40.26` in Orchard’s data folder, with its models in `Models`. It requires no administrator privileges and creates no system services. Existing installations use Ollama’s model location. Check free space on that drive too if it differs from Orchard’s data drive.
 
-### Como interpretar as recomendações
+Initial detection runs locally. Installing missing components requires internet access. Ollama downloads the selected model from its registry. Allow about 1.8 GB for the engine package, plus the model and temporary extraction space. Models, engine files and system components remain outside the vault. An Ollama service started by Orchard stops when you quit Orchard or lock the vault. You can disable automatic startup in the wizard. You retain control of any service already running when you open Orchard.
 
-As sugestões comparam os tamanhos da [família Qwen3.5](https://ollama.com/library/qwen3.5/tags) entre 0,8B e 27B. O Orchard estima a margem para o sistema e o contexto de conversa. Usa o paralelismo do processador e a memória gráfica dedicada disponível para ajustar os perfis. Se os recursos forem limitados, dois ou três perfis podem sugerir o mesmo modelo. O tamanho da transferência pode variar com a versão e os ficheiros já existentes. A velocidade e a qualidade reais dependem da tarefa e dos controladores.
+### Understanding recommendations
 
-### Componentes opcionais
+Orchard compares [Qwen3.5 models](https://ollama.com/library/qwen3.5/tags) from 0.8B to 27B and estimates how much memory to reserve for the system and chat context. It adjusts the profiles based on CPU parallelism and available dedicated graphics memory. On systems with limited resources, two or three profiles may recommend the same model. Download sizes vary with the version and existing files. Actual speed and quality depend on the task and drivers.
 
-No Windows, o assistente usa o WinGet para instalar o Tesseract quando o Instalador de Aplicações estiver disponível. No Linux, procura um gestor suportado (APT, DNF ou pacman) e autorização gráfica via polkit para o Tesseract, espeak-ng e bubblewrap. O sistema pode pedir privilégios de administrador. O Orchard não recebe a palavra-passe. Se o gestor não estiver disponível, segue as instruções manuais abaixo. Docker, imagens de contentor e o gerador de imagens com os respetivos pesos continuam a ser instalações à parte.
+### Optional components
 
-## Escolha automática e desempenho
+On Windows, the wizard uses WinGet to install Tesseract when App Installer is available. On Linux, it looks for a supported package manager (APT, DNF or pacman) and graphical authorization through polkit for Tesseract, espeak-ng and bubblewrap. Your system may ask for administrator privileges. Orchard never receives your password. If no package manager is available, follow the manual steps below. Install Docker, container images, the image generator and its weights separately.
 
-Abre o menu do modelo e escolhe **Automático**. Esta opção está disponível com os identificadores locais `qwen3.5:0.8b`, `qwen3.5:2b`, `qwen3.5:4b`, `qwen3.5:9b` ou `qwen3.5:27b`. Para cada pedido o Orchard verifica a memória e as capacidades indicadas pelo Ollama, incluindo visão, ferramentas e raciocínio quando necessários. Favorece rapidez em pedidos curtos e capacidade em código e análise. Podes abrir o motivo por baixo da resposta. Escolhe um nome no menu para retomar o controlo manual ou usar outras variantes.
+## Automatic selection and performance
 
-Em **Desempenho e recursos**, consulta a RAM estimada e o espaço livre no volume de dados. Seleciona até oito modelos e clica em **Testar seleção**. O Orchard envia ao Ollama local uma pergunta fixa por modelo, em sequência, com até 48 tokens de resposta. O teste dispensa o histórico, os anexos e as ferramentas. Se cancelares, os resultados completos mantêm-se.
+Open the model menu and choose **Automatic**. This option supports local model IDs `qwen3.5:0.8b`, `qwen3.5:2b`, `qwen3.5:4b`, `qwen3.5:9b` and `qwen3.5:27b`. For each request, Orchard checks memory and the capabilities Ollama reports, including vision, tools and reasoning as needed. It favors speed for short requests and capability for coding and analysis. Open the explanation below an answer to see why Orchard chose a model. Select a model name to resume manual control or use other variants.
 
-O tempo até ao primeiro texto inclui o carregamento. A velocidade de geração é medida em tokens por segundo. A memória indica a alocação comunicada pelo Ollama quando disponível. Durante o teste, o Orchard pede a libertação do modelo após cada resposta. Os resultados ficam na base local e permitem estimar a rapidez de respostas curtas. **Limpar resultados** remove as medições e mantém os modelos. Se alterares os modelos fora do Orchard, usa **Atualizar lista** antes de testar.
+Under **Performance and resources**, check estimated RAM and free space on the data volume. Select up to eight models and click **Test selection**. Orchard sends the same fixed question to each model in turn through local Ollama, with up to 48 response tokens. The test excludes chat history, attachments and tools. Canceling keeps completed results.
 
-## Conversar e consultar fontes
+Time to first text includes loading. Generation speed is measured in tokens per second. Memory reflects the allocation reported by Ollama when available. Orchard requests release of each model after its answer. Results stay in the local database and help estimate short-answer speed. **Clear results** removes the measurements and keeps the models. If you change models outside Orchard, select **Refresh list** before testing.
 
-1. Se preferires gerir o motor por tua conta, instala ou atualiza o [Ollama](https://ollama.com/download) e confirma que está a correr. Podes obter um modelo manualmente com `ollama pull qwen3.5:4b`.
-2. Em **Definições → Modelos**, clica em **Atualizar lista** e escolhe um modelo instalado. O Orchard acrescenta `:local` aos pedidos de execução. Se o serviço recusar o sufixo, atualiza o Ollama.
-3. Em **Biblioteca → Adicionar documentos**, escolhe uma nota ou um PDF. Experimenta «Quais são as datas importantes? Cita as fontes.» Abre a referência **D1** para verificar o excerto e a página. A pesquisa manual na biblioteca funciona mesmo sem modelo.
+## Chat and check sources
 
-O raciocínio, a visão e a utilização de ferramentas dependem das capacidades do modelo. Os modelos MLX do Mac não são incluídos nos pacotes para PC. Podes guardar uma conversa como Markdown ou PDF.
+1. To manage the engine yourself, install or update [Ollama](https://ollama.com/download) and check that it is running. You can download a model manually with `ollama pull qwen3.5:4b`.
+2. Open **Settings → Models**, click **Refresh list** and choose an installed model. Orchard appends `:local` to model requests. If the service rejects the suffix, update Ollama.
+3. Choose a note or PDF in **Library → Add documents**. Try “What are the important dates? Cite your sources.” Open reference **D1** to check the passage and page. Manual library search works even without a model.
 
-## Ferramentas
+Reasoning, vision and tool use depend on model capabilities. PC packages exclude Mac MLX models. You can save a chat as Markdown or PDF.
 
-Abre **Ferramentas** na barra lateral ou em **+** junto à mensagem. Escolhe primeiro o projeto com que queres trabalhar.
+## Tools
 
-- [Área de trabalho e automatizações](../Guia-Ferramentas.md) — numa conversa normal, abre uma resposta na área de trabalho, edita o texto e guarda um documento na pasta associada. Se ainda não associaste uma pasta, escolhe o destino na janela do sistema. Em **Automatizações → Nova regra**, podes agendar a procura de duplicados ou uma pesquisa na Internet. Revê o destino e a frequência dos pedidos antes de autorizar.
-- [Conversas e equipa](../Guia-Conversas.md) — cria ramos, marca respostas favoritas ou pede uma análise em quatro etapas ao modelo local. **Retomar sessão** permite guardar os rascunhos de texto e a posição de leitura se o ativares. Para conversar sem guardar o texto no histórico, escolhe **Conversa temporária**.
-- [Voz e atalhos](../Guia-Acessos.md) — ativa **Atalho global** para usar **Ctrl + Shift + Espaço** durante a sessão, se o ambiente gráfico o permitir. Também podes recortar uma captura de ecrã, transcrever uma gravação local ou autorizar a conversa por voz.
-- [Atividade e permissões](../Guia-Ferramentas.md) — consulta ações do projeto e desfaz operações de ficheiros compatíveis. O [Guardian](../Guia-Conversas.md#guardian) permite observar alterações no computador durante a sessão. A cobertura depende das permissões do sistema.
-- [Orchard Remote](../Guia-Ferramentas.md) — autoriza um telemóvel numa rede privada, escolhe as permissões e mantém o Orchard em execução. A sessão HTTPS dá acesso apenas ao projeto escolhido e termina ao bloquear o cofre, sair ou atingir oito horas.
-- [Manutenção](../Guia-Manutencao.md) — cria uma cópia encriptada da base, migra o histórico entre Mac, Windows e Linux, verifica o espaço ocupado e consulta o diagnóstico local.
+Open **Tools** from the sidebar or **+** beside the message box. Select the project you want to work on first. The detailed guides linked below are in Portuguese.
 
-## Documentos, fotografias e voz
+- [Workspace and automations](https://github.com/pereira-andre/Orchard-AI/blob/v3.4.1/Guia-Ferramentas.md) · Open an answer in the workspace from a regular chat, edit the text and save a document in the linked folder. If no folder is linked, choose a destination in the system dialog. Schedule duplicate detection or a web search under **Tools → Project rules → New rule**. Check the destination and request frequency before authorizing.
+- [Chats and teams](https://github.com/pereira-andre/Orchard-AI/blob/v3.4.1/Guia-Conversas.md) · Branch a chat, mark favorite answers or ask the local model for a four-stage analysis. Enable **Resume session** to save text drafts and your reading position. Select **Temporary chat** to keep the text out of your history.
+- [Voice and shortcuts](https://github.com/pereira-andre/Orchard-AI/blob/v3.4.1/Guia-Acessos.md) · Enable **Global shortcut** to use **Ctrl + Shift + Space** during the session if your desktop environment supports it. You can also crop a screenshot, transcribe a local recording or authorize voice chat.
+- [Activity and permissions](https://github.com/pereira-andre/Orchard-AI/blob/v3.4.1/Guia-Ferramentas.md) · Review project actions and undo supported file operations. [Guardian](https://github.com/pereira-andre/Orchard-AI/blob/v3.4.1/Guia-Conversas.md#guardian) can monitor changes on your computer during a session. Coverage depends on system permissions.
+- [Orchard Remote](https://github.com/pereira-andre/Orchard-AI/blob/v3.4.1/Guia-Ferramentas.md) · Authorize a phone on a private network, choose its permissions and keep Orchard running. The HTTPS session covers only the selected project and ends when you lock the vault, quit Orchard or reach eight hours.
+- [Maintenance](https://github.com/pereira-andre/Orchard-AI/blob/v3.4.1/Guia-Manutencao.md) · Create an encrypted database backup, migrate history between Mac, Windows and Linux, check disk usage and view local diagnostics.
 
-- Cada documento pode ter até 20 MiB e 600 000 caracteres. O Orchard lê texto, código, CSV, RTF, DOCX, XLSX, PPTX, OpenDocument, EPUB, EML, IPYNB e PDF sem encriptação e com cópia permitida. Um PDF pode ter até 600 páginas, com OCR até 32 páginas digitalizadas.
-- As fotografias podem ter até 80 megapíxeis e 16 384 píxeis por lado. Os formatos incluem PNG, JPEG, WebP, HEIC, HEIF, AVIF, GIF, TIFF, BMP, ICO e ICNS. Para imagens animadas, só é usado o primeiro fotograma. Uma fotografia anexada pode ser analisada por um modelo com visão. A biblioteca guarda apenas o texto reconhecido na imagem.
-- Para reconhecer texto em imagens e digitalizações, instala o [Tesseract OCR](https://tesseract-ocr.github.io/tessdoc/Installation.html) e os dados de português (`por`) ou inglês (`eng`). Em Debian ou Ubuntu, os pacotes são `tesseract-ocr`, `tesseract-ocr-por` e `tesseract-ocr-eng`. No Windows usa a pasta habitual `Tesseract-OCR` em `Program Files`. Também podes colocar a instalação completa na subpasta `OCR` dos dados do Orchard, com `tesseract.exe` ou `tesseract` e a pasta `tessdata`. Confere as transcrições com o original, sobretudo números e nomes.
-- O ditado funciona offline com os modelos de português e inglês do Vosk incluídos no pacote. O modelo inglês ocupa cerca de 40 MB adicionais. A aplicação escolhe o idioma do ditado conforme a interface. Autoriza o microfone e dita em excertos de até 25 segundos. Para ouvir as respostas, o Windows usa a síntese de voz local e dá preferência a uma voz instalada no idioma da interface. No Linux instala `espeak-ng`.
+## Documents, photos and voice
 
-## Criar imagens offline
+- Each document can contain up to 600,000 characters and occupy up to 20 MiB. Orchard reads text, code, CSV, RTF, DOCX, XLSX, PPTX, OpenDocument, EPUB, EML, IPYNB and unencrypted PDFs that allow copying. A PDF can have up to 600 pages, with OCR for up to 32 scanned pages.
+- Photos can have up to 80 megapixels and 16,384 pixels per side. Supported formats include PNG, JPEG, WebP, HEIC, HEIF, AVIF, GIF, TIFF, BMP, ICO and ICNS. Orchard uses the first frame of an animated image. A vision model can analyze an attached photo. The library stores only the recognized text.
+- For text recognition in images and scans, install [Tesseract OCR](https://tesseract-ocr.github.io/tessdoc/Installation.html) with English (`eng`) or Portuguese (`por`) data. Debian and Ubuntu packages are `tesseract-ocr`, `tesseract-ocr-eng` and `tesseract-ocr-por`. On Windows, use the standard `Tesseract-OCR` folder under `Program Files`. You can also place the complete installation in an `OCR` subfolder of Orchard’s data folder, including `tesseract.exe` or `tesseract` and the `tessdata` folder. Check transcriptions against the original, especially names and numbers.
+- Dictation works offline with the bundled English and Portuguese Vosk models. The English model adds about 40 MB. Dictation follows the interface language. Allow microphone access and dictate in segments of up to 25 seconds. Windows reads answers using local speech synthesis and prefers an installed voice in the interface language. On Linux, install `espeak-ng`.
 
-A galeria permite abrir, guardar em PNG e remover imagens. Para gerar novas imagens, instala à parte uma versão de [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp/blob/master/examples/cli/README.md) com suporte para `--prompt-file` e um modelo SD 1.5 completo em formato Safetensors. Escolhe uma compilação compatível com o teu hardware e fontes em que confies.
+## Create images offline
 
-1. Na pasta de dados do Orchard cria a subpasta `Art`. Coloca aí `sd-cli.exe` ou `sd-cli`, as bibliotecas da mesma distribuição e o modelo com o nome `model.safetensors`. No Linux confirma a permissão de execução. Usa ficheiros normais e evita ligações simbólicas.
-2. Abre **Imagens → Criar imagem**. Escolhe um estilo e um formato. Com um modelo local de conversa selecionado, podes pedir a adaptação da descrição para inglês.
-3. A criação pode demorar vários minutos. Podes cancelá-la. O motor e os pesos ocupam espaço adicional e o Orchard não os descarrega automaticamente.
+The gallery lets you open images, save PNG files and remove images. To generate images, separately install a build of [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp/blob/master/examples/cli/README.md) that supports `--prompt-file` and a complete SD 1.5 model in Safetensors format. Choose a build compatible with your hardware and use sources you trust.
 
-## Projetos, terminal e Programador
+1. Create an `Art` subfolder in Orchard’s data folder. Place `sd-cli.exe` or `sd-cli` there, along with the libraries from the same distribution and a model named `model.safetensors`. On Linux, check execute permissions. Use regular files and avoid symbolic links.
+2. Open **Images → Create image**. Choose a style and format. With a local chat model selected, you can ask it to adapt the description into English.
+3. Generation may take several minutes. You can cancel it. The engine and weights need additional space. Orchard does not download them automatically.
 
-Associa uma pasta local específica ao projeto. O Agente pode consultar ficheiros permitidos. Revê cada proposta de comando ou alteração antes de aprová-la. O Programador trabalha numa cópia, apresenta as verificações e pede autorização antes de gravar no projeto. A compilação dos pacotes de distribuição é um passo separado.
+## Projects, terminal and Developer mode
 
-Experimenta `/terminal help` ou `/terminal ls`. Estes comandos locais funcionam sem dependências adicionais. As operações de gestão como `mkdir`, `cp` e `mv` podem alterar a pasta original após aprovação. Comandos com operadores e execução de código usam Bash isolado, sem rede, com uma cópia filtrada só de leitura em `/workspace` e espaço temporário descartável em `/tmp`.
+Link a specific local folder to the project. Agent mode can read permitted files. Review each proposed command or change before approving it. Developer mode works on a copy, shows checks and asks for permission before saving to the project. Building distribution packages is a separate step.
 
-- **Linux** — instala [bubblewrap](https://github.com/containers/bubblewrap) com suporte para `--unshare-user` e `--disable-userns`, Bash e as ferramentas necessárias aos testes. Se a política do sistema bloquear o bubblewrap, podes usar `ORCHARD_SANDBOX=docker ./OrchardAI` com Docker preparado.
-- **Windows e Linux** — para usar [Docker](https://docs.docker.com/get-started/get-docker/) inicia o serviço local com contentores Linux. Prepara as imagens para Bash e Python com `docker pull python:3.12-slim` e para Node com `docker pull node:24-slim`. O Orchard usa apenas imagens já disponíveis localmente.
+Try `/terminal help` or `/terminal ls`. These local commands require no additional dependencies. File operations such as `mkdir`, `cp` and `mv` can change the original folder after approval. Commands with shell operators and code execution use isolated Bash without network access, a filtered read-only copy at `/workspace` and disposable temporary space at `/tmp`.
 
-Para usar `/testar` ou `/test` **no código do próprio Orchard**, cria também a imagem de desenvolvimento na raiz do repositório, com Python e Docker instalados. Este passo inicial usa a rede.
+- **Linux** · Install [bubblewrap](https://github.com/containers/bubblewrap) with support for `--unshare-user` and `--disable-userns`, Bash and any tools required by your tests. If system policy blocks bubblewrap, configure Docker and launch with `ORCHARD_SANDBOX=docker ./OrchardAI`.
+- **Windows and Linux** · To use [Docker](https://docs.docker.com/get-started/get-docker/), start the local service with Linux containers. Run `docker pull python:3.12-slim` for Bash and Python and `docker pull node:24-slim` for Node.js. Orchard uses only images already available locally.
+
+To use `/test` or `/testar` on **Orchard’s own source code**, also build the development image from the repository root with Python and Docker installed. This initial step uses the network.
 
 ```sh
 python -c "print('FROM python:3.12-slim\nCOPY requirements-build.txt /tmp/\nRUN python -m pip install --only-binary=:all: -r /tmp/requirements-build.txt')" | docker build -f - -t orchard-dev-local:3.12 desktop
 ```
 
-## Dados, cofre e agendamentos
+## Data, vault and schedules
 
-A pasta de dados é `%LOCALAPPDATA%\Orchard AI` no Windows e `$XDG_DATA_HOME/orchard-ai` ou `~/.local/share/orchard-ai` no Linux. Não há sincronização automática entre computadores.
+The data folder is `%LOCALAPPDATA%\Orchard AI` on Windows and `$XDG_DATA_HOME/orchard-ai` or `~/.local/share/orchard-ai` on Linux. Data does not sync automatically between computers.
 
-**Antes de ativar o cofre ou migrar o histórico**, fecha a aplicação e guarda uma cópia privada da pasta de dados. Por predefinição a base `Orchard.sqlite` fica sem encriptação adicional. Em **Definições → Privacidade → Cofre local**, podes protegê-la com uma palavra-passe de pelo menos 12 caracteres. A ativação admite bases até 128 MiB. Guarda a palavra-passe num local seguro. O Orchard não a recupera. Os ficheiros exportados, as pastas dos projetos, os modelos e as cópias manuais da pasta de dados ficam fora do cofre. Os ficheiros de cópia criados em **Manutenção → Cópias** têm encriptação própria. Ao migrar, transfere também os documentos originais em separado. O restauro substitui o histórico do destino e deixa os agentes e circuitos em pausa. Volta a associar as pastas dos projetos e revê os acessos.
+**Before enabling the vault or migrating history**, quit Orchard and make a private backup of the data folder. By default, `Orchard.sqlite` has no additional encryption. Open **Settings → Privacy → Local vault** to protect it with a password of at least 12 characters. You can enable the vault for databases up to 128 MiB. Keep the password safe. Orchard cannot recover it.
 
-Em **Automatizações**, escolhe **Descrever tarefa** ou um formulário. Se já tiveres automatizações, começa por **Nova automatização**. Revê o projeto, os destinos e os horários antes de autorizar. Podes criar lembretes, vigiar sites HTTPS públicos e ficheiros de texto ou resumir a atividade das automatizações de um projeto. Consulta o [guia de tarefas](../Começar.md#automatizações-e-agendamentos) para configurar preços em euros, excertos opcionais e lembretes adicionais. Se voltares à 2.5.0, pausa primeiro os agentes. Essa versão trata estas regras avançadas e os resumos como lembretes locais.
+Exported files, project folders, models and manual copies of the data folder remain outside the vault. Backups created in **Maintenance → Backups** have their own encryption. When migrating, transfer original documents separately. Restoring replaces the destination history and leaves agents and circuits paused. Relink project folders and review access.
 
-### Segundo plano e notificações
+Open **Automations** and choose **Describe a task** or a form. If you already have automations, select **New automation** first. Review the project, destinations and schedule before authorizing. You can create reminders, monitor public HTTPS websites and text files, or summarize a project’s automation activity. See the [task guide in Portuguese](https://github.com/pereira-andre/Orchard-AI/blob/v3.4.1/Começar.md#automatizações-e-agendamentos) for euro prices, optional excerpts and additional reminders. Pause agents before reverting to 2.5.0. That version treats advanced rules and summaries as local reminders.
 
-Em **Automatizações → Segundo plano e notificações** tens duas opções independentes, desligadas de origem para todos os projetos.
+### Background and notifications
 
-- **Continuar ao fechar a janela** mantém o Orchard e as automatizações autorizadas em execução. Para voltar, usa o ícone na área de notificação ou abre o Orchard de novo. Se a criação do ícone falhar, a janela fica minimizada. Para terminar a aplicação, escolhe **Sair do Orchard AI** no menu do ícone ou usa **Ctrl+Q** na janela.
-- **Notificações do sistema** mostra um aviso genérico quando o sistema o permite. No Windows, se faltar o atalho no menu Iniciar, o Orchard pede autorização para o criar. O atalho aponta para a pasta atual e permanece ao desligares os avisos. Se mudares a aplicação de pasta, verifica o destino do atalho. No Linux, o ícone e os avisos dependem do ambiente gráfico.
+Open **Automations → Background and notifications** for two independent options. Both are off by default for all projects.
 
-Mantém o computador acordado e o cofre desbloqueado. Ao retomar, cada tarefa vencida corre uma única vez. Consulta **Automatizações → Por ler** mesmo que não recebas uma notificação.
+- **Keep running when the window closes** keeps Orchard and authorized automations active. Use the system tray icon or reopen Orchard to return. If the icon cannot be created, the window stays minimized. To quit, choose **Quit Orchard AI** from the tray menu or press **Ctrl+Q** in the window.
+- **System notifications** shows a generic alert when the system allows it. On Windows, Orchard asks to create a Start menu shortcut if it is missing. The shortcut points to the current folder and remains when you turn notifications off. Check its target if you move the app. On Linux, tray icons and notifications depend on the desktop environment.
 
-As pesquisas na Internet, as verificações de sites e a procura de atualizações fazem pedidos externos. Uma regra autorizada de pesquisa pode repetir a consulta segundo o horário escolhido. Para a interromper, abre **Ferramentas → Regras do projeto** e escolhe **Parar** na regra. Se configurares o n8n local em `127.0.0.1:5678`, cada envio manual exige confirmação. O destino posterior dos dados depende do fluxo configurado.
+Keep your computer awake and the vault unlocked. When activity resumes, each overdue task runs once. Check **Automations → Unread** even if you receive no notification.
 
-Retirar um livro da biblioteca mantém os excertos já guardados nas conversas. Apagar uma conversa também remove as imagens dessa conversa da galeria. Guarda primeiro os PNG que queres conservar.
+Web searches, website checks and update checks make external requests. An authorized search rule may repeat the query on your chosen schedule. To stop it, open **Tools → Project rules** and select **Stop** on the rule. If you configure a local n8n instance at `127.0.0.1:5678`, each manual submission requires confirmation. The configured workflow determines where the data goes next.
 
-## Compilar a partir do código
+Removing a book from the library preserves excerpts already saved in chats. Deleting a chat also removes its images from the gallery. Save any PNG files you want to keep first.
 
-Usa o sistema de destino x64, Python 3.12 num ambiente virtual limpo e Node.js 24. A janela usa Electron 45.8.2. A preparação e a compilação precisam de Internet para obter dependências e os dois modelos de ditado. Executa os comandos na raiz do projeto.
+## Build from source
+
+Use the target x64 system, Python 3.12 in a clean virtual environment and Node.js 24. The window uses Electron 45.8.2. Setup and building require internet access to download dependencies and both dictation models. Run these commands from the project root.
 
 ```sh
 python -m pip install --only-binary=:all: -r desktop/requirements-build.txt
@@ -158,8 +162,8 @@ python -m unittest discover -s desktop -v
 python desktop/build.py
 ```
 
-O pacote fica em `artifacts/`. Os testes de documentos e imagens usam ficheiros sintéticos e simulam o motor de geração. Para validar o computador de destino, abre o pacote, anexa uma fotografia, importa uma digitalização e confirma a página indicada na biblioteca. Se instalaste o gerador, cria uma imagem, guarda o PNG e volta a abrir a galeria. A compatibilidade com controladores gráficos, vozes, modelos e políticas de isolamento varia entre sistemas.
+Find the package in `artifacts/`. Document and image tests use synthetic files and simulate the generation engine. To check the target computer, open the package, attach a photo, import a scan and verify the page shown in the library. If you installed the generator, create an image, save the PNG and reopen the gallery. Compatibility with graphics drivers, voices, models and isolation policies varies by system.
 
-## Direitos de autor
+## Copyright
 
-© 2026 André Pereira. Todos os direitos reservados. Consulta o aviso do Orchard AI em `licenses/Orchard-AI-LICENSE.txt`. As licenças de terceiros mantêm-se separadas.
+© 2026 André Pereira. All rights reserved. See the Orchard AI notice in `licenses/Orchard-AI-LICENSE.txt`. Third-party licenses remain separate.

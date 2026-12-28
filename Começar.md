@@ -1,6 +1,6 @@
 # Orchard AI 3.4.1 para Mac
 
-Se já usas o Orchard AI 3.4.0, podes [atualizar o Mac diretamente para a 3.4.1](README.pt.md#atualizar-o-mac-para-a-versão-341). Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.md).
+Se já usas o Orchard AI 3.4.0, podes [atualizar o Mac diretamente para a 3.4.1](README.pt.md#atualizar-o-mac-para-a-versão-341). Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.pt.md).
 
 O Orchard usa português quando o sistema está em português e inglês nos restantes casos. Para escolheres o idioma, abre **Definições → Geral → Idioma / Language** ou **Settings → General → Language / Idioma**. Escolhe **Português (Portugal)**, **English** ou **Idioma do sistema** e guarda. Termina a tarefa em curso e guarda os rascunhos antes de mudar de idioma. A janela volta a abrir com os mesmos projetos e conversas.
 

@@ -1,3 +1,18 @@
+English · Copy this section and replace the text in brackets.
+
+I want Orchard to [describe the change and the expected outcome].
+
+In Developer mode, use specification-driven development (SDD) when I request a change.
+
+1. Define the expected outcome and testable acceptance criteria. If an essential decision is missing, ask one short question. If the request is clear, proceed.
+2. Find and read the relevant files. Make the change in the local working copy. Preserve existing features, data, permissions and offline operation.
+3. Add or update tests where appropriate. Never weaken a test to make it pass.
+4. Review the changes, then call finish_changes to validate the working copy and build it where supported. Summarize what changed, the acceptance criteria and how I can verify them. If a check fails, fix the cause and run the checks again.
+5. Wait for my approval before applying changes to the project or installing anything. If I only ask for an explanation, answer without editing files.
+
+
+Português · Copia esta secção e substitui o texto entre parênteses retos.
+
 Quero que o Orchard [descreve aqui a alteração e o resultado esperado].
 
 Em modo Programador, quando te pedir uma alteração, segue SDD (desenvolvimento orientado por especificações).

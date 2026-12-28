@@ -63,4 +63,4 @@ O histórico é independente da aplicação. Antes de voltares a uma versão ant
 
 **Diagnóstico** verifica o histórico, a disponibilidade da proteção, o motor local e componentes opcionais. **Reparar índices** reconstrói os índices da base e liberta o modelo em memória. Em Windows e Linux abre **Modelos e componentes** para rever o assistente de instalação. No Mac, se faltar um componente compatível, **Rever dependências** apresenta os comandos de instalação disponíveis. Confere-os antes de autorizar o acesso à Internet. A instalação de libsodium exige Homebrew e a do MLX exige o ambiente Python do Orchard. Reabre a aplicação e escolhe **Voltar a verificar**.
 
-[Voltar à apresentação do Orchard](README.md) · [Guia do Mac](Começar.md) · [Guia do Windows e Linux](desktop/README.md)
+[Voltar à apresentação do Orchard](README.md) · [Guia do Mac](Começar.md) · [Guia do Windows e Linux](desktop/README.pt.md)

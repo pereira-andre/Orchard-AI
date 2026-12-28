@@ -16,7 +16,7 @@ Chat models and the optional image generator are separate downloads. The package
 
 **Choose your language** under **Settings → General → Language / Idioma**. In Portuguese, open **Definições → Geral → Idioma / Language**. Select **English**, **Português (Portugal)** or **System language** and save. The default uses Portuguese on Portuguese-language systems and English elsewhere. Finish your current task and save any drafts first. The window reloads with your existing chats and projects.
 
-The [Agent Canvas guide](Guia-Mesa.en.md) is available in English. The other detailed guides are in Portuguese.
+The [Agent Canvas guide](Guia-Mesa.en.md) and [Windows and Linux manual](desktop/README.md) are available in English. The other detailed guides are in Portuguese.
 
 ## Agent Canvas
 

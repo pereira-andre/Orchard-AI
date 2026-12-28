@@ -176,7 +176,8 @@ def main():
     if not (backend / '_internal/certifi/cacert.pem').is_file():
         raise RuntimeError('Falta a lista de certificados.')
     speech(windows, backend / '_internal/speech')
-    shutil.copyfile(ROOT / 'desktop/README.md', DIST / 'README.md')
+    for guide in ('README.md', 'README.pt.md'):
+        shutil.copyfile(ROOT / 'desktop' / guide, DIST / guide)
     shutil.copyfile(ROOT / 'icon.svg', DIST / 'OrchardAI.svg')
     licenses(DIST / 'licenses')
     print(package(DIST, windows))

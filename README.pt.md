@@ -118,7 +118,7 @@ Em **Automatizações → Segundo plano e notificações**, podes manter as tare
 
 ## Windows e Linux
 
-A [edição para PC](desktop/README.md) abre numa janela própria e usa os modelos locais do Ollama. No primeiro arranque, o assistente verifica o computador, sugere modelos para rapidez, equilíbrio ou qualidade e pede autorização para instalar o que falta. Partilha com o Mac a interface, a biblioteca e as referências, o cofre opcional, o Agente e o Programador. O ditado em português e inglês funciona offline com os modelos Vosk incluídos. A visão depende do modelo. O OCR, a geração de imagens, alguns comandos e os testes isolados usam componentes locais opcionais. A compilação dos pacotes é feita em cada sistema. Consulta o [guia de instalação e atualização](desktop/README.md) para veres os requisitos.
+A [edição para PC](desktop/README.pt.md) abre numa janela própria e usa os modelos locais do Ollama. No primeiro arranque, o assistente verifica o computador, sugere modelos para rapidez, equilíbrio ou qualidade e pede autorização para instalar o que falta. Partilha com o Mac a interface, a biblioteca e as referências, o cofre opcional, o Agente e o Programador. O ditado em português e inglês funciona offline com os modelos Vosk incluídos. A visão depende do modelo. O OCR, a geração de imagens, alguns comandos e os testes isolados usam componentes locais opcionais. A compilação dos pacotes é feita em cada sistema. Consulta o [guia de instalação e atualização](desktop/README.pt.md) para veres os requisitos.
 
 ## Mac
 
