@@ -1,0 +1,333 @@
+'use strict'
+
+// O inventário e as preferências pertencem ao serviço. O painel não guarda dados no navegador.
+const modelManager=(()=>{
+  let sheet
+  const visible=()=>!!sheet?.open
+  const reset=()=>{
+    sheet?.close()
+    sheet?.remove()
+    sheet=null
+  }
+  const normalized=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()
+  const size=bytes=>Number.isFinite(bytes)&&bytes>0?
+    (bytes>=1e9?bytes/1e9:bytes/1e6).toLocaleString('pt-PT',{maximumFractionDigits:2})+(bytes>=1e9?' GB':' MB'):''
+  const eye=hidden=>'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+    (hidden?'<path d="M3 3l18 18M9 5.5Q17 4 22 12l-3 4M15 18.5Q7 20 2 12l3-4"/>' :
+      '<path d="M2 12Q12 -2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/>')+'</svg>'
+  function progress(e){
+    if(!visible())return
+    const meter=sheet.querySelector('progress')
+    if(!meter)return
+    if(Number.isFinite(e.percent))meter.value=e.percent
+    else meter.removeAttribute('value')
+    sheet.querySelector('#mgrStep').textContent=[e.message,Number.isFinite(e.percent)?Math.round(e.percent)+'%':''].filter(Boolean).join(' · ')
+  }
+
+  // Atualizar só os campos do modelo sem perder um rascunho nas Definições.
+  function sync(result,picked=false){
+    const field=modal.open&&modal.dataset.kind==='settings'&&$('#pmodel')
+    const auto=field&&$('#autoModel')
+    const changed=field&&!picked&&(field.value!==state.prefs.model||auto.checked!==!!state.prefs.autoModel)
+    const draftChoice=changed&&field.value, draftAuto=changed&&auto.checked
+    const next=result.state
+    for(const key of ['catalog','models','loaded','autoCandidates','performance'])state[key]=next[key]
+    state.modelManager={favorites:result.favorites,hidden:result.hidden}
+    state.prefs.model=next.prefs.model
+    state.prefs.autoModel=next.prefs.autoModel
+    if(field){
+      field.replaceChildren(...state.models.map(m=>new Option(modelLabel(m),m)))
+      if(!state.models.length)field.add(new Option('Sem modelos',''))
+      else field.value=state.models.includes(draftChoice)?draftChoice:state.prefs.model
+      bindModelSettings()
+      if(changed&&!auto.disabled){
+        auto.checked=draftAuto&&canChooseAuto()
+        field.onchange()
+      }
+    }
+    navigation()
+    composer()
+  }
+
+  async function open(){
+    if(visible()||busy||sending||creating||mic||modelTests.visible())throw Error('Conclui primeiro a tarefa em curso.')
+    const pc=state.platform==='desktop'
+    const panel=sheet=document.createElement('dialog')
+    panel.id='modelManager'
+    panel.setAttribute('aria-labelledby','mgrTitle')
+    panel.innerHTML=`
+      <div class="dialogTitle">
+        <h2 id="mgrTitle">Gerir modelos</h2>
+        <button class="icon" data-mgr="refresh" title="Atualizar lista" aria-label="Atualizar lista">${icon('retry')}</button>
+        <button class="icon" data-mgr="close" title="Fechar" aria-label="Fechar">${icon('x')}</button>
+      </div>
+      <div id="mgrMain">
+        <div class="mgrTabs">
+          <button data-mgr="local">Instalados <span id="mgrCount"></span></button>
+          <button data-mgr="catalog">Catálogo</button>
+        </div>
+        <div class="mgrToolbar">
+          <div>${icon('search',17)}<input type="search" id="mgrSearch" aria-label="Pesquisar modelos" autocomplete="off" spellcheck="false" maxlength="180"></div>
+          <select id="mgrFilter" aria-label="Filtrar instalados">
+            <option value="all">Todos</option><option value="favorite">Favoritos</option>
+            <option value="hidden">Ocultos</option>
+            ${pc?'':'<option>MLX</option><option>Ollama</option>'}
+          </select>
+        </div>
+        <div id="mgrList" aria-label="Modelos"></div>
+        <div id="mgrFoot"></div>
+      </div>
+      <div id="mgrConfirm" hidden></div>
+      <div id="mgrNotice" role="status" aria-live="polite"></div>`
+    document.body.append(panel)
+    const get=id=>panel.querySelector('#mgr'+id)
+    const control=action=>panel.querySelector('[data-mgr="'+action+'"]')
+    const active=()=>panel===sheet&&visible()&&!!state
+    const list=get('List'),search=get('Search'),filter=get('Filter')
+    let data,working=false,proposal=null,catalog=!state.models.length
+    const chosen=id=>id===state.prefs.model&&!state.prefs.autoModel
+    const engine=id=>state.catalog[id].engine||(pc||id.startsWith('ollama:')?'Ollama':'MLX')
+    const tag=id=>state.catalog[id].name||id.replace(/^ollama:/,'')
+    function note(message,error=false){
+      get('Notice').textContent=message||''
+      get('Notice').classList.toggle('red',error)
+    }
+    function controls(){
+      for(const b of panel.querySelectorAll('button,input,select')){
+        if(b.dataset.mgr!=='cancel')b.disabled=working||b.hasAttribute('data-static')||
+          (!data&&!['refresh','close'].includes(b.dataset.mgr))
+      }
+      panel.setAttribute('aria-busy',String(working))
+    }
+    function btn(action,id,body,title,cls='icon',disabled=false){
+      return '<button class="'+cls+'" data-mgr="'+action+'" data-model="'+esc(id)+'" title="'+esc(title)+
+        '" aria-label="'+esc(title)+'"'+(disabled?' disabled data-static':'')+'>'+body+'</button>'
+    }
+    function features(id){
+      const item=state.catalog[id],caps=item.capabilities||[]
+      return [item.textOnly?item.family:'',item.textOnly?'Só texto':'',item.parameters,item.quantization,caps.includes('vision')?'Visão':'',
+        caps.includes('tools')?'Ferramentas':'',caps.includes('thinking')?'Raciocínio':''].filter(Boolean)
+    }
+    function installed(id){
+      const label=modelLabel(id), item=state.catalog[id]
+      const pinned=data.favorites.includes(id), hidden=data.hidden.includes(id), picked=chosen(id)
+      const details=[engine(id),size(item.size),...features(id),hidden?'Oculto no menu':''].filter(Boolean)
+      if(state.performance?.[id]?.tps)details.push(Number(state.performance[id].tps).toLocaleString('pt-PT',{maximumFractionDigits:1})+' tokens/s')
+      const detail=engine(id)==='Ollama'&&label!==tag(id)?tag(id):modelDetail(id)
+      return `<div class="mgrRow${picked?' mgrSelected':''}">
+        <div class="mgrInfo"><strong title="${esc(detail)}">${esc(label)}</strong><small>${esc(details.join(' · '))}</small></div>
+        <div class="mgrTools">
+          ${btn('favorite',id,icon('pin',16),(pinned?'Retirar dos favoritos · ':'Adicionar aos favoritos · ')+label,'icon'+(pinned?' mgrPinned':''))}
+          ${btn('hidden',id,eye(hidden),picked?'O modelo escolhido fica sempre visível':(hidden?'Mostrar no menu · ':'Ocultar do menu · ')+label,'icon',picked)}
+          ${engine(id)==='Ollama'&&item.removable!==false?btn('delete',tag(id),icon('trash',16),'Remover do Ollama · '+label):''}
+        </div>
+        ${picked?'<span class="mgrActive">'+icon('check',15)+' Em uso</span>':btn('choose',id,'Usar','Usar '+label,'secondary mgrPick')}
+      </div>`
+    }
+    function suggestion(item,custom=false){
+      const id=state.models.find(m=>engine(m)==='Ollama'&&tag(m).toLowerCase().replace(/:latest$/,'')===item.name.toLowerCase().replace(/:latest$/,''))
+      const hint=[custom?'Outro modelo do Ollama':item.name,item.size?'≈ '+size(item.size):'',item.detail].filter(Boolean).join(' · ')
+      const choose=id?(chosen(id)?'<span class="mgrActive">'+icon('check',15)+' Em uso</span>':btn('choose',id,'Usar','Usar '+item.label,'secondary mgrPick')):
+        btn('pull',item.name,icon('download',15)+' Obter','Rever transferência · '+item.name,'secondary mgrPick',!data.online)
+      return `<div class="mgrRow mgrSuggestion"><div class="mgrInfo"><strong>${esc(item.label)}</strong><small>${esc(hint)}</small></div>${choose}</div>`
+    }
+    function rows(){
+      const term=normalized(search.value)
+      const match=(...words)=>normalized(words.join(' ')).includes(term)
+      if(!catalog){
+        const ids=state.models.filter(id=>{
+          if(filter.value==='favorite'&&!data.favorites.includes(id))return false
+          if(filter.value==='hidden'&&!data.hidden.includes(id))return false
+          if(['MLX','Ollama'].includes(filter.value)&&filter.value!==engine(id))return false
+          return match(modelLabel(id),tag(id),modelDetail(id),engine(id),state.catalog[id].family,...features(id))
+        }).sort((a,b)=>Number(data.favorites.includes(b))-Number(data.favorites.includes(a)))
+        list.innerHTML=ids.map(installed).join('')||
+          '<div class="mgrEmpty">'+(state.models.length?'Sem resultados. Experimenta outro nome ou filtro.':'Ainda não há modelos instalados.')+
+          '<button data-mgr="catalog">Explorar o catálogo '+icon('arrow',15)+'</button></div>'
+      }else{
+        const items=data.suggestions.filter(o=>match(o.name,o.label,o.detail))
+        const name=search.value.trim()
+        const custom=name&&!/\s/.test(name)&&(!items.length||/[:/]/.test(name))&&!items.some(o=>o.name.toLowerCase()===term)
+        list.innerHTML=items.map(o=>suggestion(o)).join('')+
+          (custom?suggestion({name,label:name},true):'')
+        if(!list.children.length)list.innerHTML='<div class="mgrEmpty">Pesquisa por família, utilização ou nome exato no Ollama.</div>'
+      }
+    }
+    function draw(){
+      if(!data)return
+      get('Count').textContent=state.models.length
+      control('local').setAttribute('aria-pressed',String(!catalog))
+      control('catalog').setAttribute('aria-pressed',String(catalog))
+      filter.hidden=catalog
+      search.placeholder=catalog?'Nome no Ollama, p. ex. llama3.2:3b':'Pesquisar modelos'
+      get('Main').hidden=false
+      get('Confirm').hidden=true
+      get('Confirm').replaceChildren()
+      control('refresh').hidden=false
+      let foot=''
+      if(catalog){
+        foot=data.online?'<small>Escreve o nome exato de outro modelo para o obter pelo Ollama. Confirma a origem e o tamanho antes de autorizar.</small>':
+          '<small>'+(pc?'Configura o Ollama neste computador para obter outros modelos.':'Abre o Ollama e atualiza a lista. Se ainda não o tens, instala-o no Mac para usar o catálogo.')+'</small>'+
+          '<button class="secondary" data-mgr="setup">'+(pc?'Configurar Ollama':'Obter Ollama '+icon('external',15))+'</button>'
+      }else{
+        foot='<small>Fixa os favoritos no topo ou oculta modelos do menu rápido.</small>'
+        if(data.mlxFolder)foot+='<button class="secondary" data-mgr="mlx">'+icon('folder',15)+' Adicionar MLX</button>'
+      }
+      get('Foot').innerHTML=foot
+      rows()
+    }
+    function subpage(html){
+      get('Main').hidden=true
+      get('Confirm').innerHTML=html
+      get('Confirm').hidden=false
+      control('refresh').hidden=true
+    }
+    function apply(result){
+      if(!active())return
+      data=result
+      sync(data)
+      draw()
+      note(data.notice)
+    }
+    async function reload(){
+      note('A procurar modelos neste computador…')
+      apply(await rpc('managerList',{refresh:true}))
+    }
+    async function back(){
+      if(proposal)await rpc('managerCancel')
+      if(!active())return
+      proposal=null
+      draw()
+      search.focus()
+    }
+    async function close(){
+      if(proposal)await rpc('managerCancel')
+      if(active())reset()
+    }
+    async function review(op,name){
+      const plan=await rpc('managerReview',{op,name})
+      if(!active())return
+      proposal={op,token:plan.token}
+      subpage('<h3>'+esc(plan.title)+'</h3><div class="mgrPlan">'+esc(plan.detail)+'</div>'+
+        '<div class="bar"><button class="secondary" data-mgr="back">Cancelar</button>'+
+        '<button data-mgr="approve" data-manager-confirm class="'+(op==='delete'?'danger">Remover do Ollama':'primary">Autorizar e transferir')+'</button></div>')
+    }
+    async function approve(){
+      if(!proposal)return
+      const {token,op}=proposal
+      proposal=null
+      subpage('<h3>'+(op==='delete'?'A remover do Ollama…':'A transferir o modelo…')+'</h3>'+
+        '<progress max="100" aria-label="Progresso"></progress><small id="mgrStep" role="status"></small>'+
+        (op==='pull'?'<div class="bar"><button class="secondary" data-mgr="cancel">Cancelar transferência</button></div>':''))
+      controls()
+      control('cancel')?.focus()
+      try{
+        const result=await rpc('managerApply',{token,confirmed:true})
+        if(!active())return
+        catalog=false
+        filter.value='all'
+        search.value=''
+        apply(result)
+      }catch(err){
+        if(active())draw()
+        throw err
+      }
+    }
+    async function cancel(){
+      const button=control('cancel')
+      if(!button||button.disabled)return
+      button.disabled=true
+      note('A cancelar a transferência…')
+      try{await rpc('managerCancel')}
+      catch(err){if(active()&&button.isConnected){button.disabled=false;note(err.message,true)}}
+    }
+    async function choose(id){
+      const saved=await rpc('prefs',{prefs:{model:id,autoModel:false}})
+      if(!active())return
+      data.hidden=data.hidden.filter(m=>m!==id)
+      sync({...data,state:{...state,prefs:saved}},true)
+      reset()
+      if(!modal.open)box.focus()
+    }
+    async function handle(action,id){
+      if(action==='cancel')return cancel()
+      if(!active()||working)return
+      note('')
+      working=true
+      controls()
+      try{
+        switch(action){
+          case 'close':return await close()
+          case 'refresh':return await reload()
+          case 'catalog':
+          case 'local':
+            catalog=action==='catalog'
+            search.value=''
+            filter.value='all'
+            draw()
+            list.scrollTop=0
+            break
+          case 'setup':
+            if(pc){reset();return await pcSetup.open()}
+            return await rpc('managerOllama')
+          case 'mlx':
+            subpage('<h3>Adicionar um modelo MLX</h3><p>Coloca cada modelo de conversa numa subpasta própria desta pasta.</p>'+
+              '<div class="mgrPlan">'+esc(data.mlxFolder)+'</div>'+
+              '<p>Usa variantes de texto MLX de confiança, por exemplo Llama, Mistral ou Qwen 3. Cada pasta precisa de pesos .safetensors, config.json, tokenizer.json, tokenizer_config.json e um modelo de conversa (chat_template), sem código externo ou atalhos.</p>'+
+              '<p>Atualiza a lista para detetar as pastas compatíveis. Estes modelos recebem apenas texto, incluindo o texto reconhecido em imagens.</p>'+
+              '<div class="bar"><button class="secondary" data-mgr="back">Voltar</button>'+
+              '<button class="secondary" data-mgr="folder">'+icon('folder',16)+' Abrir pasta</button>'+
+              '<button class="primary" data-mgr="refresh">Atualizar lista</button></div>')
+            break
+          case 'folder':return await rpc('managerFolder')
+          case 'choose':return await choose(id)
+          case 'favorite':
+          case 'hidden':
+            apply(await rpc('managerFlag',{model:id,flag:action,value:!(action==='favorite'?data.favorites:data.hidden).includes(id)}))
+            break
+          case 'pull':
+          case 'delete':return await review(action,id)
+          case 'back':return await back()
+          case 'approve':return await approve()
+        }
+      }catch(err){
+        if(active())note(err.message,true)
+      }finally{
+        if(active()){
+          working=false
+          controls()
+          if(proposal)control('back')?.focus()
+          else if(['catalog','local','refresh','back','approve'].includes(action))search.focus()
+          else if(['favorite','hidden'].includes(action))Array.from(list.querySelectorAll('[data-mgr="'+action+'"]')).find(el=>el.dataset.model===id)?.focus({preventScroll:true})
+        }
+      }
+    }
+    panel.onclick=e=>{
+      e.stopPropagation()
+      const button=e.target.closest('button[data-mgr]')
+      if(button&&!button.disabled&&(e.isTrusted||window.webkit?.messageHandlers?.test))
+        perform(()=>handle(button.dataset.mgr,button.dataset.model))
+    }
+    panel.oncancel=e=>{
+      e.preventDefault()
+      if(working)perform(cancel)
+      else perform(()=>handle(get('Confirm').hidden?'close':'back'))
+    }
+    panel.onkeydown=e=>{
+      e.stopPropagation()
+      if(e.key==='Enter'&&e.target===search&&search.value.trim()&&!catalog&&!working&&!e.isComposing){
+        const matches=list.querySelectorAll('[data-mgr=choose]')
+        if(matches.length===1&&list.children.length===1){
+          e.preventDefault()
+          perform(()=>handle('choose',matches[0].dataset.model))
+        }
+      }
+    }
+    search.oninput=filter.onchange=()=>{
+      if(data&&!working){rows();list.scrollTop=0}
+    }
+    panel.showModal()
+    await handle('refresh')
+  }
+  return {open,visible,reset,progress}
+})()

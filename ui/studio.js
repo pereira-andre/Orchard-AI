@@ -41,6 +41,7 @@ function settings(){
       <select id="pmodel" aria-describedby="modelDetail" ${state.models.length?'':'disabled'}>${state.models.length?options(state.models.map(m=>[m,modelLabel(m)]),p.model):'<option value="">Sem modelos</option>'}</select>
       <small id="modelDetail"></small>
       <div class="modelTools">
+        <button class="secondary" data-a="modelManager" ${busy||sending?'disabled':''}>${icon('settings',16)} Gerir modelos</button>
         <button class="secondary" data-a="modelTests" ${busy||sending?'disabled':''}>${icon('cpu',16)} Desempenho e recursos</button>
       </div>
       <label>Imagens</label><small>Os modelos originais 4B e 9B analisam imagens. As variantes de texto recebem o texto reconhecido no Mac.</small>
@@ -72,7 +73,7 @@ function settings(){
       <label>Orchard AI · Orchard Works</label>
       <small>© 2026 André Pereira. Todos os direitos reservados. Os componentes de terceiros mantêm as respetivas licenças.</small>
     </div>
-    ${bar('submit','Guardar',false,'<small>Orchard AI 3.0.1</small><div class="fill"></div>')}`,
+    ${bar('submit','Guardar',false,'<small>Orchard AI 3.1.0</small><div class="fill"></div>')}`,
     async()=>{
       const fields={theme:$('#theme').value,fontSize:$('#fontSize').value,webhook:$('#hook').value,instructions:$('#instructions').value}
       const auto=$('#autoModel').checked

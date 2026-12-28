@@ -6,10 +6,17 @@ const canChooseAuto=()=>!!state.autoCandidates?.length
 function modelMenu(el){
   const pc=state.platform==='desktop'
   if(pc&&!state.models.length)return pcSetup.open()
+  if(!state.models.length)return modelManager.open()
   const auto=state.prefs.autoModel
-  const items=state.models.map(m=>['chooseModel','cpu',esc(modelLabel(m)),m,esc(modelDetail(m)),!auto&&state.prefs.model===m])
+  const {favorites=[],hidden=[]}=state.modelManager||{}
+  const items=state.models.filter(m=>!hidden.includes(m)||(!auto&&state.prefs.model===m))
+    .sort((a,b)=>Number(favorites.includes(b))-Number(favorites.includes(a)))
+    .map(m=>['chooseModel',favorites.includes(m)?'pin':'cpu',esc(modelLabel(m)),m,esc(modelDetail(m)),!auto&&state.prefs.model===m])
   if(canChooseAuto()||auto)items.unshift(['chooseAuto','wand','Automático','',canChooseAuto()?
     'Adapta o Qwen3.5 original a cada pedido':'Sem modelos compatíveis',auto])
+  const manage=['modelManager','settings','Gerir modelos']
+  if(items.length>8)items.unshift(manage)
+  else items.push(manage)
   items.push(['modelTests','clock','Desempenho e recursos'])
   if(pc)items.push(['setupOpen','cpu','Modelos e componentes'])
   menu(el,items)
@@ -59,7 +66,7 @@ const modelTests=(()=>{
         <div class="benchHead"><span>Modelo local</span><span>Velocidade</span><span>1.º texto</span><span>Memória</span></div>
         <div id="benchRows"></div>
         <small>O tempo até à primeira resposta inclui o carregamento. ${state.platform==='desktop'?
-          'A memória indica o espaço reservado pelo Ollama quando disponível.':'A memória indica o pico de utilização do MLX.'}
+          'A memória indica o espaço reservado pelo Ollama quando disponível.':'A memória indica o pico do MLX ou o espaço reservado pelo Ollama quando disponível.'}
           Os resultados ficam neste computador e ajudam a escolha automática.</small>
       </div>
       <div id="benchStatus" role="status" aria-live="polite"></div>

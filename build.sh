@@ -29,6 +29,7 @@ if [[ "$out" == build-test ]]; then
     plutil -replace CFBundleIdentifier -string local.orchardworks.orchard-ai.debug "$app/Contents/Info.plist"
 fi
 cp ./*.py "$resources/"
+cp desktop/ollama_local.py "$resources/"
 cp -R ui/. "$resources/ui"
 cp LICENSE.txt "$resources/ui/Orchard-AI-LICENSE.txt"
 cp Orchard.icns "$resources/"

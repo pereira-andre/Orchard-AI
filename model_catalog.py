@@ -1,5 +1,6 @@
 """Modelos locais do Orchard. O cliente só pode escolher um identificador conhecido."""
 from pathlib import Path
+import mlx_catalog
 
 SUPPORT = Path.home() / "Library/Application Support"
 BASE = SUPPORT / "Orchard Works/Pilotagem/v4"
@@ -18,7 +19,31 @@ PATHS = {
 }
 
 
+def refresh_mlx():
+    """Atualizar só a secção adicional, sem tocar nos modelos de origem ou no Ollama."""
+    found = mlx_catalog.discover(EXTRA)
+    for key in tuple(CATALOG):
+        if key.startswith("mlx:") and key[4:] not in found:
+            CATALOG.pop(key)
+            PATHS.pop(key, None)
+    for name, item in found.items():
+        CATALOG["mlx:" + name] = item
+        PATHS["mlx:" + name] = EXTRA / name
+
+
 def installed(model):
+    if not isinstance(model, str):
+        return False
+    if model.startswith("mlx:"):
+        # O motor e o ensaio MLX arrancam em processos novos, só com o identificador.
+        name = model[4:]
+        item = mlx_catalog.inspect_model(EXTRA, name)
+        if not item:
+            return False
+        if model not in CATALOG:
+            CATALOG[model] = item
+            PATHS[model] = EXTRA / name
+        return PATHS.get(model) == EXTRA / name
     root = PATHS.get(model)
     if root is None:
         return False

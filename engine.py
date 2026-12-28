@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import devtools_local
 import citations
 import vision_local
+import mlx_catalog
 from model_catalog import BASE, PATHS, installed
 INPUT_LIMIT = 8192
 # A cache de atenção conserva o pedido e os tokens recentes da resposta.
@@ -85,7 +86,17 @@ def prepare(messages):
     return result
 
 
-def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False, programmer=False, read_only=False):
+def _chat_parts(parts, fold_system):
+    # Alguns templates de conversa só admitem user/assistant. Manter as regras
+    # separadas até aqui para não as perder ao encurtar o histórico.
+    if (fold_system and len(parts) >= 2 and parts[0]["role"] == "system"
+            and parts[1]["role"] == "user"):
+        first = dict(parts[1], content=parts[0]["content"] + "\n\n" + parts[1]["content"])
+        return [first, *parts[2:]]
+    return parts
+
+
+def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False, programmer=False, read_only=False, fold_system=False):
     """Preserva as instruções, o pedido e os pares de ferramenta e resultado."""
     rows = prepare(messages)
     first = int(bool(rows and rows[0]["role"] == "system"))
@@ -95,7 +106,7 @@ def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False,
 
     def render(parts):
         return tokenizer.apply_chat_template(
-            parts, add_generation_prompt=True, enable_thinking=thinking, tokenize=True,
+            _chat_parts(parts, fold_system), add_generation_prompt=True, enable_thinking=thinking, tokenize=True,
             tools=(devtools_local.READ_TOOLS if read_only else devtools_local.TOOLS) if programmer else TOOLS if agent else None,
         )
 
@@ -136,12 +147,12 @@ def prompt_for(tokenizer, messages, agent, limit=INPUT_LIMIT, *, thinking=False,
     return tokens, True
 
 
-def reference_budget(tokenizer, messages, refs, limit, thinking):
+def reference_budget(tokenizer, messages, refs, limit, thinking, *, fold_system=False):
     """Reservar a pergunta e as instruções antes de admitir excertos completos."""
     for count in range(len(refs), 0, -1):
         rows = citations.enrich(messages, refs[:count])
         minimum = prepare([rows[0],rows[-1]])
-        tokens = tokenizer.apply_chat_template(minimum, add_generation_prompt=True,
+        tokens = tokenizer.apply_chat_template(_chat_parts(minimum, fold_system), add_generation_prompt=True,
                     enable_thinking=thinking, tokenize=True, tools=None)
         if len(tokens) <= limit:
             return rows, count
@@ -259,10 +270,21 @@ class Engine:
         # suporta estes pesos na implementação Qwen3.5 integrada.
         config = json.loads((path / "config.json").read_text())
         self.path,self.config=path,config
-        if config["model_type"] not in ("qwen3_5", "qwen3_5_text"):
+        kind = config["model_type"]
+        self.text_only = kind in mlx_catalog.FAMILIES
+        self.fold_system = kind in ("mistral", "gemma", "gemma2", "gemma3_text")
+        self.context = INPUT_LIMIT + RECENT_TOKENS
+        if self.text_only:
+            key = "mlx:" + path.name
+            if PATHS.get(key) != path or not installed(key):
+                raise RequestError("Volta a verificar a pasta do modelo MLX.")
+            context = config.get("max_position_embeddings")
+            if type(context) is int and context >= 512:
+                self.context = min(self.context, context)
+        elif kind not in ("qwen3_5", "qwen3_5_text"):
             raise RequestError("Configuração de modelo incompatível.")
-        self.model, self.tokenizer = load(str(path), model_config={"model_type": "qwen3_5"},
-                                          tokenizer_config={"trust_remote_code": False},
+        self.model, self.tokenizer = load(str(path), model_config={"model_type": kind if self.text_only else "qwen3_5"},
+                                          tokenizer_config={"trust_remote_code": False, "local_files_only": True},
                                           trust_remote_code=False)
         self.prefix = []
         self.cache = None
@@ -297,7 +319,7 @@ class Engine:
         cache = []
         for layer in self.cache:
             if isinstance(layer, KVCache):
-                window = RotatingKVCache(max_size=len(tokens) + RECENT_TOKENS, keep=len(tokens))
+                window = RotatingKVCache(max_size=min(self.context, len(tokens) + RECENT_TOKENS), keep=len(tokens))
                 if layer.offset:
                     window.update_and_fetch(*layer.keys_and_values())
                 cache.append(window)
@@ -313,12 +335,23 @@ class Engine:
         thinking = request.get("thinking") is True
         programmer = agent and request.get("programmer") is True
         pictures=request.get('pictures',[])
+        text_only = getattr(self, "text_only", False)
+        fold_system = getattr(self, "fold_system", False)
+        if text_only:
+            if agent or pictures:
+                raise RequestError("Este modelo MLX só aceita texto. Usa a Conversa ou escolhe outro modelo.")
+            if thinking:
+                emit("notice", text="O raciocínio opcional está desligado para este modelo MLX de texto.")
+                thinking = False
+                request = dict(request, thinking=False)
         if len(pictures)>6:
             raise RequestError("Demasiadas imagens.")
         limit=INPUT_LIMIT-vision_local.cost(pictures)
+        if text_only:
+            limit = min(limit, self.context - min(1024, self.context // 4))
         refs=request.get('library')
         if refs and not agent and not request.get('web'):
-            rows, count=reference_budget(self.tokenizer,request['messages'],refs,limit,thinking)
+            rows, count=reference_budget(self.tokenizer,request['messages'],refs,limit,thinking,fold_system=fold_system)
             if not count and request.get('focused'):
                 raise RequestError('Não há espaço para este excerto. Encurta o pedido ou abre uma conversa nova.')
             if count < len(refs):
@@ -326,7 +359,8 @@ class Engine:
             request=dict(request,messages=rows)
             emit("library",count=count)
         tokens, trimmed = prompt_for(self.tokenizer, request["messages"], agent, thinking=thinking,
-                                     limit=limit, programmer=programmer, read_only=request.get("readOnly") is True)
+                                     limit=limit, programmer=programmer, read_only=request.get("readOnly") is True,
+                                     fold_system=fold_system)
         if trimmed:
             emit("notice", text="Usei apenas parte do histórico ou dos documentos para caber na memória.")
         if pictures:
@@ -416,7 +450,7 @@ def main():
     try:
         engine = Engine(PATHS[sys.argv[1]])
     except Exception:
-        send("error", id=None, error="Não consegui carregar o Qwen. Verifica a instalação local do MLX e do modelo.")
+        send("error", id=None, error="Não consegui carregar o modelo. Verifica a compatibilidade com o MLX e os ficheiros locais.")
         return 1
     send("ready")
     for line in sys.stdin:

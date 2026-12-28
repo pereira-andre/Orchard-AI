@@ -48,6 +48,7 @@ function applyTheme(){
 dark.onchange=()=>state&&applyTheme()
 async function prefs(fields){
   state.prefs=await rpc('prefs',{prefs:fields})
+  if(state.modelManager&&Array.isArray(state.prefs.modelHidden))state.modelManager.hidden=state.prefs.modelHidden
   applyTheme()
   navigation()
 }
@@ -67,7 +68,7 @@ function navigation(){
   const label=auto?'Automático':state.models.length?modelLabel(id):'Sem modelos'
   model.innerHTML=icon(auto?'wand':'cpu',16)+`<span class="ell">${esc(label)}</span>`+icon('chev',14)
   model.title=auto?automaticHint:state.models.length?[label,modelDetail(id)].filter(Boolean).join(' · '):'Nenhum modelo instalado'
-  model.disabled=!!busy||sending||!state.models.length
+  model.disabled=!!busy||sending
 }
 function fit(){
   box.style.height='0px'
@@ -119,7 +120,7 @@ function composer(){
   programmerState()
   bookComposer(d)
   if(!d.entry&&d.docs.some(f=>f.thumb)){
-    const vision=['4','9'].includes(state.prefs.model)
+    const vision=['4','9'].includes(state.prefs.model)||state.catalog?.[state.prefs.model]?.capabilities?.includes('vision')
     $('#toolsNote').textContent=state.prefs.autoModel?'Seleção automática · A análise de imagens requer um modelo com visão.':vision?'Imagens e texto · Análise local':'Este modelo usa apenas o texto reconhecido. Escolhe o 4B ou 9B original para ver as imagens.'
     $('#toolsNote').hidden=false
   }
@@ -319,7 +320,8 @@ function receiveEvent(e){
   if(typeof accessEvent==='function')accessEvent(e)
   if(typeof hubEvent==='function'&&hubEvent(e))return
   if(e.event==='benchmarkProgress')return modelTests.progress(e)
-  if(e.event==='backendError')modelTests.reset()
+  if(e.event==='modelManagerProgress')return modelManager.progress(e)
+  if(e.event==='backendError'){modelTests.reset();modelManager.reset()}
   if(e.event==='backendError'&&state?.vault?.encrypted){showLock({available:true});return}
   if(e.event==='routineError'&&state){state.routines=null;routineBadge(null);showToast(e.error);return}
   if(e.event==='routine'){if(state)routineEvent(e);return}
@@ -338,10 +340,10 @@ function receiveEvent(e){
   }
   if(e.event==='idle'){state.loaded=null;return}
   if(e.event==='new'||e.event==='settings'){
-    if(!modal.open&&!modelTests.visible())perform(()=>action(e.event));return
+    if(!modal.open&&!modelTests.visible()&&!modelManager.visible())perform(()=>action(e.event));return
   }
   if(e.event==='drop'){
-    if(modal.open||modelTests.visible())showToast('Fecha esta janela antes de anexar ficheiros.')
+    if(modal.open||modelTests.visible()||modelManager.visible())showToast('Fecha esta janela antes de anexar ficheiros.')
     else perform(()=>attach(e.paths))
     return
   }
@@ -381,7 +383,8 @@ function receiveEvent(e){
     case 'end':
       if(current())turns.push(e.turn)
       if(modal.open&&modal.dataset.kind==='review')modal.close()
-      state.loaded=e.turn.meta.stopped||state.platform==='desktop'?null:e.turn.meta.model||busy.meta.model
+      const lastModel=e.turn.meta.model||busy.meta.model
+      state.loaded=e.turn.meta.stopped||state.platform==='desktop'||lastModel?.startsWith('ollama:')?null:lastModel
       if(busy.meta.programmer)perform(refreshRecovery)
       busy=null;render()
       return
@@ -569,6 +572,7 @@ async function action(a,id,el){
       },true);break
     case 'model':return modelMenu(el)
     case 'chooseAuto':await prefs({autoModel:true});composer();box.focus();break
+    case 'modelManager':return modelManager.open()
     case 'modelTests':return modelTests.open()
     case 'chooseModel':await prefs({model:id});composer();box.focus();break
     case 'programCheck':

@@ -40,12 +40,12 @@ Para voltar atrás, usa **Rever** na cópia `Anterior-` correspondente. O restau
 
 ## Atualizar pelo GitHub
 
-Em **Atualizações**, escolhe **Procurar atualizações**. O Orchard consulta a versão estável mais recente do repositório privado `pereira-andre/Orchard-AI`. O GitHub recebe o pedido e o teu endereço IP. As conversas, ficheiros e cópias do histórico permanecem no computador.
+Em **Atualizações**, escolhe **Procurar atualizações**. O Orchard consulta a versão estável mais recente do repositório público `pereira-andre/Orchard-AI`. O GitHub recebe o pedido e o teu endereço IP. As conversas, ficheiros e cópias do histórico permanecem no computador.
 
 - Se a [GitHub CLI](https://cli.github.com/) já estiver instalada e autenticada com acesso ao repositório, deixa o campo de acesso em branco. Podes autorizar **Pesquisa diária** para verificar a versão automaticamente enquanto a aplicação estiver em execução e desbloqueada.
 - Sem GitHub CLI, introduz um [token de acesso específico do repositório](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) com a permissão de leitura de **Contents**. O Orchard usa-o apenas para a operação atual. Para transferir, volta a introduzi-lo.
 
-Se houver uma atualização, confere o nome do pacote, o tamanho e a soma SHA-256. Escolhe **Transferir e verificar**. O Orchard compara os bytes recebidos com a soma da [release no GitHub](https://github.com/pereira-andre/Orchard-AI/releases) e volta a verificar o pacote antes da instalação. A origem de confiança é o repositório privado. A soma de integridade não é uma assinatura de distribuição independente.
+Se houver uma atualização, confere o nome do pacote, o tamanho e a soma SHA-256. Escolhe **Transferir e verificar**. O Orchard compara os bytes recebidos com a soma da [release no GitHub](https://github.com/pereira-andre/Orchard-AI/releases) e volta a verificar o pacote antes da instalação. A origem de confiança é o repositório público. A soma de integridade não é uma assinatura de distribuição independente.
 
 Faz uma cópia manual, termina as tarefas e guarda os rascunhos. Escolhe **Rever instalação → Instalar agora**. Se passarem mais de 15 minutos, volta a pesquisar a versão e a verificar o pacote.
 

@@ -229,8 +229,9 @@ class Release(unittest.TestCase):
     def test_matching_asset(self):
         row=dict(name='Orchard-AI-3.1.0-Windows-x64.zip',state='uploaded',id=14,size=40,digest='sha256:'+'1'*64)
         data=dict(tag_name='v3.1.0',draft=False,prerelease=False,assets=[row])
-        with patch.object(up.sys,'platform','win32'):
+        with patch.object(up.sys,'platform','win32'), patch.object(up,'CURRENT','3.0.1'):
             self.assertEqual(up._descriptor(data)['name'],row['name'])
+            self.assertIsNone(up._descriptor(dict(data,tag_name='v3.0.1')))
             self.assertIsNone(up._descriptor(dict(data,tag_name='v3.0.0')))
             self.assertRaises(ValueError,up._descriptor,dict(data,prerelease=True))
             self.assertRaises(ValueError,up._descriptor,dict(data,assets=[dict(row,digest='')]))

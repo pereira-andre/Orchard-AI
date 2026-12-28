@@ -82,6 +82,43 @@ async function run(){
           const saved=await page.evaluate(()=>rpc('init'))
           assert.deepEqual(saved.performance[expected],sample.result)
           console.log('PASS Escolha automática',expected,answer.meta.selection)
+
+          // Apenas no ambiente descartável do GitHub, com o Ollama privado iniciado no primeiro arranque.
+          const extra='gemma3:1b'
+          assert.deepEqual(saved.models,[expected])
+          const manage=async()=>{
+            await page.locator('#model').click()
+            await page.locator('#popup [data-a=modelManager]').click()
+            await page.locator('#modelManager[open][aria-busy=false] #mgrSearch').waitFor()
+          }
+          const mgr=(action,id='')=>page.locator('#modelManager [data-mgr="'+action+'"]'+(id?'[data-model="'+id+'"]':''))
+          await manage()
+          await mgr('catalog').click()
+          await mgr('pull',extra).click()
+          await mgr('approve').waitFor()
+          assert.ok((await page.locator('#mgrConfirm').innerText()).includes(extra))
+          await mgr('approve').click()
+          await mgr('choose',extra).waitFor({timeout:240000})
+          await mgr('choose',extra).click()
+          await page.waitForFunction(model=>!state.prefs.autoModel&&state.prefs.model===model,extra)
+          await page.locator('#prompt').fill('Qual é a capital de Portugal? Responde numa palavra.')
+          await page.locator('#send').click()
+          await page.waitForFunction(()=>!busy&&turns.length>=4,null,{timeout:150000})
+          const reply=await page.evaluate(()=>turns.at(-1))
+          assert.ok(!reply.meta.error&&reply.text.trim())
+          assert.equal(reply.meta.model,extra)
+          await manage()
+          await mgr('choose',expected).click()
+          await page.waitForFunction(model=>state.prefs.model===model,expected)
+          await manage()
+          await mgr('delete',extra).click()
+          await mgr('approve').waitFor()
+          assert.ok((await page.locator('#mgrConfirm').innerText()).includes(extra))
+          await mgr('approve').click()
+          await page.waitForFunction(()=>document.querySelector('#mgrCount')?.textContent==='1')
+          await mgr('close').click()
+          assert.deepEqual(await page.evaluate(async()=>(await rpc('init')).models),[expected])
+          console.log('PASS Gestor real · transferência, conversa, troca e remoção',extra)
         }
         console.log('PASS',fresh?'Instalação pelo assistente':'Reabertura e conversa real',expected)
       }catch(e){

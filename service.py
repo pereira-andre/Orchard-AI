@@ -20,6 +20,7 @@ import files
 import operations as ops
 import model_catalog as catalog
 import model_choice
+import model_manager
 import performance
 import code_history
 import devtools_local
@@ -120,6 +121,7 @@ class Orchard:
         self.model=None
         self.ready=False
         self.last=0
+        self.manager=model_manager.Manager(self,catalog)
         if not vault.is_locked(base):
             self._open()
 
@@ -129,6 +131,7 @@ class Orchard:
             self._schema(db)
             db.commit()
             self.prefs={**DEFAULT, **{k:json.loads(v) for k,v in db.execute('SELECT * FROM prefs')}}
+            self.manager.startup()
             self.db=db
             self.scheduler=routines.Scheduler(self)
         except Exception:
@@ -209,6 +212,7 @@ class Orchard:
         emit(event=event,**kwargs)
 
     def suspend_extensions(self):
+        self.manager.close()
         self.hub_pending=None
         orchard_remote.close(self)
         orchard_flows.stop(self)
@@ -258,6 +262,7 @@ class Orchard:
 
     def model_state(self, models):
         return dict(performance=performance.results(self.db,catalog,models),
+                    modelManager=model_manager.flags(self),
                     autoCandidates=model_choice.candidates(catalog))
 
     def snapshot(self):
@@ -304,6 +309,9 @@ class Orchard:
         proc,self.proc=self.proc,None
         self.model=None
         self.ready=False
+        if isinstance(proc,threading.Event):
+            proc.set()
+            return
         if proc:
             try:
                 proc.terminate()
@@ -316,6 +324,14 @@ class Orchard:
                 proc.stdout.close()
 
     def start_model(self,model):
+        if self.manager.mac and model.startswith(model_manager.PREFIX):
+            self.release()
+            require(catalog.installed(model),'Atualiza os modelos antes de continuar.')
+            self.proc=threading.Event()
+            self.model=model
+            self.ready=True
+            self.submit()
+            return
         if self.proc and self.model==model and self.proc.poll() is None:
             self.submit()
             return
@@ -387,6 +403,8 @@ class Orchard:
         self.request_engine(request)
 
     def request_engine(self,request):
+        if isinstance(self.proc,threading.Event):
+            return model_manager.stream_mac(self,request)
         self.proc.stdin.write(pack(request)+'\n')
         self.proc.stdin.flush()
         self.last=time.monotonic()
@@ -445,6 +463,7 @@ class Orchard:
         return [dict(role='system',content=system)]+msgs,info
 
     def begin(self,d):
+        require(not self.manager.job,'Aguarda a atualização dos modelos.')
         require(not self.comparison,'Aguarda ou cancela o teste dos modelos.')
         require(not self.art_job,'Termina primeiro a criação de imagem.')
         require(not self.active,'Está outra resposta em curso.')
@@ -539,7 +558,12 @@ class Orchard:
             if focus:
                 require(candidates,'A página indicada não está disponível ou não tem texto legível.')
         msgs,notes=self.build_context(project,cid,agent,text,remote=remote)
-        pictures=[] if direct or remote else media_local.for_turn(self.db,cid)
+        if direct or remote:
+            pictures=[]
+        elif self.manager.mac and not automatic and model.startswith(model_manager.PREFIX):
+            pictures=media_local.for_turn(self.db,cid,encoded=True)
+        else:
+            pictures=media_local.for_turn(self.db,cid)
         if automatic:
             # Fixar o motor no início. Uma proposta e a sua continuação usam o mesmo modelo.
             stats=model_choice.resources(catalog,self.base)
@@ -549,7 +573,12 @@ class Orchard:
                 agent=agent and not direct, programmer=programming, pictures=bool(pictures),
                 thinking=self.prefs['thinking'], capabilities=getattr(catalog,'capabilities',None))
             require(catalog.installed(model),'O modelo recomendado deixou de estar disponível.')
-        if pictures and model not in ('4','9') and not getattr(catalog,'vision',False):
+        entry_info=catalog.CATALOG.get(model,{})
+        if agent and not direct and not offline_command:
+            require(not entry_info.get('textOnly'),'Este modelo MLX importado só suporta Conversa. Escolhe um modelo com ferramentas.')
+            caps=entry_info.get('capabilities')
+            require(not caps or 'tools' in caps,'Escolhe um modelo com suporte para ferramentas.')
+        if pictures and model not in ('4','9') and not getattr(catalog,'vision',False) and entry_info.get('engine')!='Ollama':
             pictures=[]
             notes.append('Modelo de texto. Usa o Qwen3.5 4B ou 9B original para interpretar os píxeis.')
             msgs[0]['content']+='\nSó tens o texto extraído por OCR. Não inventes detalhes visuais.'
@@ -588,6 +617,8 @@ class Orchard:
         a=self.active
         if not a:
             return
+        if self.manager.mac and isinstance(self.proc,threading.Event):
+            self.release()
         if a.get('program'):
             a['program'].work.close()
             if text is None and (meta.get('error') or meta.get('stopped')):
@@ -846,6 +877,8 @@ class Orchard:
         if op=='routineWindow':
             require(type(d.get('visible')) is bool,'Estado da janela inválido.')
             self.window_visible=d['visible']
+            if not self.window_visible:
+                self.manager.pending=None
             return True
         if op.startswith('vault'):
             return self._private_action(d)
@@ -863,6 +896,7 @@ class Orchard:
             if op in orchard_flows.ACTIONS:return orchard_flows.action(self,d)
             return orchard_hub.action(self,d)
         if op=='smartPrivate':
+            require(not self.manager.job,'Aguarda a atualização dos modelos.')
             return smart.private(self,d,catalog,BASE_PROMPT+'\nConversa temporária, só texto. Sem ferramentas ou memória.')
         if op.startswith('smart'):
             return smart.action(self,d)
@@ -878,6 +912,8 @@ class Orchard:
                     'Abre a janela para gerir os agentes.')
             return self.scheduler.action(d)
         if op=='init':
+            if d.get('newWindow'):
+                self.manager.close()
             if d.get('newWindow') and self.comparison:
                 self.comparison.stop.set()
             if d.get('newWindow') and self.scheduler:
@@ -980,6 +1016,7 @@ class Orchard:
                     require(type(v) is bool,'Preferência de memória inválida.')
                 vals[k]=v
             if 'model' in vals:
+                model_manager.unhide(self,vals['model'])
                 vals['autoModel']=False
             self.preferences(**vals)
             return self.prefs
@@ -1056,7 +1093,11 @@ class Orchard:
             if self.db is None or d['action'].startswith('vault') or d['action']=='continuityRestore':
                 emit(id=d['id'],result=self.action(d))
                 return
+            if d['action'] in model_manager.ACTIONS:
+                self.manager.start(d,emit)
+                return
             if d['action']=='benchmark':
+                require(not self.manager.job,'Aguarda a atualização dos modelos.')
                 require(not self.active and not self.art_job and not self.comparison,'Termina primeiro a tarefa em curso.')
                 job=performance.Comparison(d['id'],d.get('models'),catalog,self.inbox)
                 self.release()
@@ -1133,6 +1174,16 @@ class Orchard:
                     break
                 if op=='request':
                     self.handle(*args)
+                elif op=='managerProgress':
+                    cancel,percent,message=args
+                    if self.manager.job and self.manager.job[1] is cancel and not cancel.is_set():
+                        emit(event='modelManagerProgress',percent=percent,message=message)
+                elif op=='managerComplete':
+                    job=self.manager.job
+                    try:
+                        self.manager.complete(*args,emit)
+                    except Exception as exc:
+                        if job:emit(id=job[0],error=clean_error(exc))
                 elif op=='remote':
                     orchard_remote.handle(self,*args)
                 elif op=='flow':
@@ -1216,6 +1267,7 @@ class Orchard:
 
 if __name__=='__main__':
     os.umask(0o077)
+    catalog=model_manager.MacCatalog(catalog)
     if os.getenv('ORCHARD_TEST_JS') and os.getenv('ORCHARD_TEST_DATA'):
         root=Path(os.environ['ORCHARD_TEST_DATA'])
         files.BACKUPS=root/'Backups'

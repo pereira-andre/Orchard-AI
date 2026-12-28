@@ -1,4 +1,4 @@
-# Orchard AI 3.0.1 para Windows e Linux
+# Orchard AI 3.1.0 para Windows e Linux
 
 O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, ditar e trabalhar com ficheiros sem abrir um navegador. Quando escolhes uma ligação externa, o Orchard pede ao sistema que a abra no navegador habitual.
 
@@ -6,14 +6,18 @@ O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, d
 
 Em [versões publicadas no GitHub](https://github.com/pereira-andre/Orchard-AI/releases), confirma o número da versão, descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executável precisa dos recursos e bibliotecas que o acompanham. O pacote inclui a janela Electron e o serviço Python. Para usar a aplicação distribuída, não precisas de instalar Python ou Node.js.
 
-- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.1/Orchard-AI-3.0.1-Windows-x64.zip) e abre `OrchardAI.exe`.
-- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.1/Orchard-AI-3.0.1-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
+- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.1.0/Orchard-AI-3.1.0-Windows-x64.zip) e abre `OrchardAI.exe`.
+- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.1.0/Orchard-AI-3.1.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
 
 Antes de atualizar, sai do Orchard com **Ctrl+Q** e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
 
 A partir da 3.0.0, também podes procurar versões em [Ferramentas → Manutenção → Atualizações](../Guia-Manutencao.md#atualizar-pelo-github). O atualizador integrado usa a GitHub CLI ou um token de leitura. A app verifica a transferência antes de preparar a nova pasta portátil. Sai da aplicação anterior antes de abrir o novo executável.
 
-## Conversas e programação na edição 3.0.1
+## Outras famílias de modelos
+
+Em **[Gerir modelos](../Guia-Modelos.md)**, escolhe um modelo instalado ou abre **Catálogo**. Escreve uma etiqueta do Ollama, revê a proposta e confirma a transferência. A pesquisa, os favoritos e os filtros permitem reduzir a lista no menu. Escolhe **Usar** para mudar de modelo. As funções de visão, ferramentas e raciocínio dependem do modelo instalado.
+
+## Conversas e programação na edição 3.1.0
 
 Nas conversas normais, o Ollama pode manter o modelo na memória até 90 segundos entre pedidos. Se escolheres um minuto de inatividade, o intervalo desce para 60 segundos. As conversas temporárias e os testes de desempenho continuam a pedir a libertação imediata do modelo.
 

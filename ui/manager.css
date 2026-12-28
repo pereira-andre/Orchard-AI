@@ -1,0 +1,54 @@
+/* Gestão local dos modelos. O painel pode abrir por cima das definições. */
+#popup [data-a=modelManager]>svg{color:var(--focus)}
+#popup:has([data-a=modelManager]) [data-a=modelTests]{border-top:0;border-radius:8px;margin-top:0;padding-top:8px}
+#popup [data-a=modelManager]:not(:first-child){border-top:1px solid var(--line);margin-top:5px;border-radius:0 0 8px 8px;padding-top:10px}
+#modelManager{width:min(670px,94vw);max-height:92vh}
+#modelManager[open],#mgrMain{display:flex;flex-direction:column;min-height:0}
+#modelManager .dialogTitle{gap:4px;margin-bottom:12px}
+#mgrTitle{margin-right:auto}
+#modelManager .dialogTitle,#mgrFoot,#mgrNotice,.mgrTabs,.mgrToolbar{flex:none}
+.mgrTabs,.mgrToolbar,.mgrToolbar>div,.mgrRow,.mgrTools,.mgrActive,#mgrFoot,.mgrEmpty{display:flex;align-items:center}
+.mgrTabs{border-bottom:1px solid var(--line);gap:18px}
+.mgrTabs button{border-radius:0;color:var(--sub);padding:4px 2px 9px;border-bottom:2px solid transparent;font-size:13px;font-weight:550;gap:7px}
+#modelManager .mgrTabs button:hover{background:none;color:var(--txt)}
+.mgrTabs button[aria-pressed=true]{color:var(--focus);border-color:currentColor}
+#mgrCount{border-radius:5px;line-height:18px;background:var(--bubble);padding:0 6px;font-size:11.5px}
+.mgrToolbar{gap:9px;margin:15px 0 8px}
+.mgrToolbar>div{position:relative;min-width:0;flex:1}
+.mgrToolbar svg{position:absolute;left:11px;color:var(--sub);pointer-events:none}
+#mgrSearch,#mgrFilter{font-size:13px;height:36px}
+#mgrSearch{padding-left:34px;-webkit-appearance:none;appearance:none}
+#mgrFilter{width:auto;padding:6px 10px}
+#mgrList,#mgrConfirm{overflow:auto;overscroll-behavior:contain;min-height:0}
+#mgrList{max-height:min(420px,50vh);min-height:min(120px,21vh);scrollbar-gutter:stable}
+.mgrRow{gap:14px;padding:13px 4px;position:relative}
+.mgrRow+.mgrRow{border-top:1px solid var(--line)}
+.mgrInfo{flex:1;min-width:0;overflow-wrap:anywhere}
+.mgrInfo strong{font-weight:550;font-size:14px}
+.mgrInfo small{margin-top:3px;font-size:12px;font-variant-numeric:tabular-nums}
+.mgrTools{min-width:94px;gap:2px}
+#modelManager .mgrPinned{color:var(--focus);background:var(--tint)}
+#modelManager .mgrPinned svg{fill:currentColor}
+#modelManager .mgrTools [data-mgr=delete]:hover{color:var(--red)}
+#modelManager .mgrPick,.mgrActive{font-size:13px;justify-content:center;min-width:85px;gap:5px}
+#modelManager .mgrActive{color:var(--focus);font-weight:550}
+#mgrFoot{padding-top:13px;gap:14px;border-top:1px solid var(--line)}
+#mgrFoot small{flex:1;min-width:0;margin:0}
+#mgrFoot button{font-size:13px}
+#mgrNotice:not(:empty){font-size:13px;color:var(--focus);margin-top:12px;overflow-wrap:anywhere;max-height:16vh;overflow:auto;user-select:text;-webkit-user-select:text}
+.mgrEmpty{flex-direction:column;gap:9px;color:var(--sub);padding:30px 12px;font-size:13px;text-align:center}
+.mgrEmpty button{color:var(--focus);font-weight:550;padding:4px 8px}
+#mgrConfirm h3{margin:8px 0 12px;font-weight:550;font-size:15px}
+.mgrPlan{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.55;background:var(--side);border-radius:10px;padding:13px 16px;user-select:text;-webkit-user-select:text}
+#mgrConfirm .bar{flex-wrap:wrap}
+#mgrConfirm progress{width:100%;accent-color:var(--btn);margin:8px 0}
+#mgrStep{overflow-wrap:anywhere}
+@media (max-width:560px){
+  #modelManager{padding:16px}
+  .mgrRow{gap:6px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .mgrRow:not(.mgrSuggestion) .mgrInfo{grid-column:1/-1}
+  .mgrTools{justify-content:flex-start}
+  #mgrFoot{flex-wrap:wrap;gap:10px}
+  #mgrFoot small{flex-basis:100%}
+  #mgrFilter{max-width:104px}
+}

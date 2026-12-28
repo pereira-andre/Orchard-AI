@@ -87,7 +87,8 @@ suite = unittest.defaultTestLoader.loadTestsFromNames([
     'test_monitor', 'test_routines', 'test_routine_details', 'test_routine_draft',
     'test_vault', 'test_bookshelf', 'test_citations',
     'test_model_choice', 'test_model_service', 'test_benchmark_local',
-    'test_smart', 'test_guardian', 'test_continuity', 'test_flows', 'test_workbench'
+    'test_smart', 'test_guardian', 'test_continuity', 'test_flows', 'test_workbench',
+    'test_mlx_catalog', 'test_orchard_ollama', 'test_model_manager'
 ] + sys.argv[1:])
 result = unittest.TextTestRunner().run(suite)
 sys.exit(0 if result.wasSuccessful() and result.testsRun > len(result.skipped) else 1)
@@ -131,7 +132,8 @@ def _extra_tests(changed):
               "art_engine", "formats", "generation", "library", "media", "monitor", "routines", "routine_details", "routine_draft",
               "vault", "bookshelf", "citations",
               "model_choice", "model_service", "benchmark_local",
-              "smart", "guardian", "continuity", "flows", "workbench", "phone"}
+              "smart", "guardian", "continuity", "flows", "workbench", "phone",
+              "mlx_catalog", "orchard_ollama", "model_manager"}
     for path in sorted(paths):
         test = Path(path)
         if (test.parent in (Path("."), Path("tests")) and test.suffix == ".py"

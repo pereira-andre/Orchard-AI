@@ -93,7 +93,7 @@ def measure(model, stop, *, desktop=False):
     deadline.check()
     try:
         if desktop:
-            import ollama_local
+            from orchard_ollama import client as ollama_local
             sample = ollama_local.benchmark(model, [dict(role='user', content=_PROMPT)], _TOKENS, deadline)
         else:
             sample = _mlx(model, deadline)

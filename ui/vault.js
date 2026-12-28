@@ -23,6 +23,7 @@ function showLock(v){
   smartReset()
   if(typeof hubReset==='function')hubReset()
   modelTests.reset()
+  modelManager.reset()
   ++gener
   if(modal.open)modal.close()
   hidePopup()

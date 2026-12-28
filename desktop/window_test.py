@@ -1,5 +1,6 @@
 """Executar a janela real, só com dados temporários e um simulador do Ollama."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,9 +12,15 @@ import threading
 from pc_recommend import MODELS
 
 
+EXTRA = 'gemma3:1b'
+
+
 class Ollama(BaseHTTPRequestHandler):
     def reply(self, **data):
-        raw = json.dumps(data).encode()+b'\n'
+        self.records(data)
+
+    def records(self, *rows):
+        raw = b''.join(json.dumps(row).encode()+b'\n' for row in rows)
         self.send_response(200)
         self.send_header('Content-Length', str(len(raw)))
         self.send_header('Content-Type', 'application/json')
@@ -26,15 +33,40 @@ class Ollama(BaseHTTPRequestHandler):
         if self.path=='/api/ps':
             return self.reply(models=[dict(model=name,size=3*1024**3) for name in self.server.pulled])
         assert self.path=='/api/tags'
-        self.reply(models=[dict(name=name,size=MODELS[name]) for name in self.server.pulled])
+        self.reply(models=[dict(name=name, model=name, size=806_000_000 if name==EXTRA else MODELS[name],
+                                digest=hashlib.sha256(name.encode()).hexdigest(),
+                                details=dict(family='gemma3' if name==EXTRA else 'qwen35'))
+                           for name in self.server.pulled])
+
+    def do_DELETE(self):
+        assert self.path=='/api/delete'
+        request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        assert request=={'model':EXTRA}
+        assert len(self.server.pulled)==2 and self.server.pulled[-1]==EXTRA
+        self.server.pulled.remove(EXTRA)
+        self.server.manager_actions.append('delete')
+        self.records()
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         if self.path=='/api/pull':
-            assert request['model'] in MODELS and not self.server.pulled
             assert set(request)=={'model','stream'} and request['stream'] is True
+            if request['model']==EXTRA:
+                assert len(self.server.pulled)==1 and self.server.pulled[0] in MODELS
+                self.server.pulled.append(EXTRA)
+                self.server.manager_actions.append('pull')
+                return self.records(dict(status='pulling', digest='test', total=806_000_000, completed=403_000_000),
+                                    dict(status='success'))
+            assert request['model'] in MODELS and not self.server.pulled
             self.server.pulled.append(request['model'])
             return self.reply(status='success')
+        if request['model']==EXTRA+':local':
+            assert EXTRA in self.server.pulled
+            if self.path=='/api/show':
+                return self.reply(capabilities=['completion'],model_info={'gemma3.context_length':8192})
+            assert self.path=='/api/chat' and 'Teste de escolha local' in request['messages'][-1]['content']
+            self.server.manager_actions.append('chat')
+            return self.reply(message=dict(content='Resposta da outra família.'),done=True)
         assert request['model']==self.server.pulled[0]+':local'
         if self.path=='/api/show':
             self.reply(capabilities=['completion','tools','vision'],model_info={'qwen.context_length':16384})
@@ -61,6 +93,7 @@ class Ollama(BaseHTTPRequestHandler):
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1',11434),Ollama) as server:
         server.pulled=[]
+        server.manager_actions=[]
         server.benchmarks=0
         worker=threading.Thread(target=server.serve_forever,daemon=True)
         worker.start()
@@ -72,6 +105,7 @@ if __name__=='__main__':
             subprocess.run(['node',str(Path(__file__).with_name('uitest.cjs')),str(folder),*sys.argv[1:]],
                            check=True,env=env,timeout=125)
             assert len(server.pulled)==1
+            assert server.pulled[0] in MODELS and server.manager_actions==['pull','chat','delete']
         finally:
             server.shutdown()
             worker.join()

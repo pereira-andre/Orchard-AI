@@ -237,6 +237,7 @@ class Configure(unittest.TestCase):
         app.workers,app.prefs = set(),{}
         app.snapshot = lambda:dict(prefs=app.prefs)
         self.enterContext(patch.object(service,'catalog',backend.Models()))
+        app.manager = service.model_manager.Manager(app, service.catalog)
         self.emit = self.enterContext(patch.object(service,'emit'))
         return app
 

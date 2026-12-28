@@ -720,6 +720,25 @@ private final class Recording: @unchecked Sendable {
             return
         }
         switch action {
+        case "managerFolder":
+            guard window.isKeyWindow else { fail(id,"Abre o gestor de modelos."); return }
+            let folder = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Application Support/Orchard AI/Models", isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                        attributes: [.posixPermissions: 0o700])
+                guard folder.resolvingSymlinksInPath().path == folder.path,
+                      NSWorkspace.shared.open(folder) else {
+                    fail(id,"Não consegui abrir a pasta local de modelos."); return
+                }
+                ok(id)
+            } catch { fail(id,"Não consegui criar a pasta local de modelos.") }
+        case "managerOllama":
+            guard window.isKeyWindow, let url = URL(string:"https://ollama.com/download/mac"),
+                  NSWorkspace.shared.open(url) else {
+                fail(id,"Não consegui abrir a página do Ollama."); return
+            }
+            ok(id)
         case "accessInfo": ok(id, ["shortcut": shortcutKey != nil])
         case "accessShortcut":
             guard let enabled = obj["enabled"] as? Bool, window.isKeyWindow else {

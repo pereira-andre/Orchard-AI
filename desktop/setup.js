@@ -63,9 +63,15 @@ const pcSetup = (()=>{
       (!active?radio('','Só o Ollama','Escolhe um modelo mais tarde.',!pref&&info.reserve<=h.freeBytes,info.reserve>h.freeBytes):'')+
       (info.extras.length?'<details id="pcOptions" '+(extrasOnly?'open':'')+'><summary>Componentes opcionais</summary>'+
         (canInstallExtras?radio('-','Configurar apenas os extras','Manter o Ollama e os modelos como estão.',extrasOnly):'')+additional+'</details>':'')+
+      '<button class="secondary" id="pcManager">Gerir modelos e explorar outras famílias</button>'+
       (state.prefs.pcLaunch?'<button id="pcAuto">Deixar de iniciar o Ollama com o Orchard</button>':'')+
       '</div><div class="pcNote" id="pcTotal"></div><div id="pcStatus" role="status"></div>'+actions('Rever e autorizar')
     get('#pcNext').onclick=()=>perform(authorize)
+    get('#pcManager').onclick=()=>perform(async()=>{
+      if(working)return
+      await skip()
+      await modelManager.open()
+    })
     get('#pcSkip').onclick=()=>perform(skip)
     if(get('#pcAuto'))get('#pcAuto').onclick=()=>perform(async()=>{
       await rpc('setupAuto',{enabled:false})

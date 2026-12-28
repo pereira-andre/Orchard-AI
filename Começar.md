@@ -1,4 +1,4 @@
-# Orchard AI 3.0.0 para Mac
+# Orchard AI 3.1.0 para Mac
 
 Se já usas uma versão compatível, incluindo a 2.6.0, segue os passos para [atualizar o Mac](README.md#atualizar-o-mac-para-a-versão-300). Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.md).
 
@@ -87,7 +87,7 @@ Nenhum destes agendamentos usa o Qwen, executa comandos, grava nos ficheiros do 
 
 A encriptação é opcional. A atualização não escolhe uma palavra-passe nem altera a proteção por iniciativa própria.
 
-1. Confirma que o Orchard 3.0.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
+1. Confirma que o Orchard 3.1.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
 2. Em **Definições → Privacidade → Ativar encriptação**, escolhe uma palavra-passe única de pelo menos 12 caracteres. Guarda-a num local seguro. **Não existe recuperação da palavra-passe.**
 3. Usa **⇧⌘L** ou o cadeado para bloquear. Guarda primeiro o trabalho pendente. O bloqueio descarta os anexos por enviar e o texto ainda por guardar. A opção [Retomar sessão](Guia-Conversas.md#retomar-a-sessão-ou-conversar-temporariamente) permite guardar rascunhos de texto e a posição de leitura. Vem desligada. Os agentes só retomam ao desbloquear. Minimizar ou fechar a janela não equivale a bloquear o cofre.
 4. Para mudar a palavra-passe ou desativar a encriptação, confirma a palavra-passe atual em **Definições → Privacidade**. Desativa o cofre antes de voltares a uma versão anterior sem suporte para o formato.
@@ -145,6 +145,8 @@ O exemplo seguinte instala o motor numa pasta nova. Requer a ferramenta `gh` e e
 ```
 
 ## Escolher um modelo
+
+No seletor do topo, abre **[Gerir modelos](Guia-Modelos.md)**. Pesquisa os instalados, fixa favoritos e usa a opção **Usar** para trocar de modelo. Podes adicionar modelos MLX de texto em pastas locais compatíveis ou, com o Ollama aberto, explorar outras famílias no catálogo. O Orchard mantém as escolhas e os modelos originais.
 
 Clica no nome do modelo no canto superior direito ou abre **Definições → Modelos → Modelo local**. O Orchard guarda a tua escolha e muda de modelo quando envias a próxima mensagem. Podes manter a mesma conversa. O nome junto de cada resposta indica o modelo que a escreveu.
 

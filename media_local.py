@@ -82,7 +82,7 @@ def generated_picture(data):
     return [dict(rgbWidth=w,rgbHeight=h,rgb=base64.b64encode(rgb).decode())]
 
 
-def for_turn(db,cid):
+def for_turn(db,cid,*,encoded=False):
     # Uma nova criação, mesmo já removida, interrompe o contexto da fotografia anterior.
     latest=db.execute("""SELECT t.id FROM turns t WHERE t.cid=? AND
         (EXISTS (SELECT 1 FROM docs WHERE mid=t.id) OR json_type(t.meta,'$.art') IS NOT NULL
@@ -91,10 +91,16 @@ def for_turn(db,cid):
         return []
     art=db.execute('SELECT image FROM generated_art WHERE id=?',(latest[0],)).fetchone()
     if art:
+        if encoded:
+            return [base64.b64encode(art[0]).decode('ascii')]
         try:
             return generated_picture(art[0])
         except (OSError,subprocess.SubprocessError,struct.error):
             return []
+    if encoded:
+        previews=db.execute("""SELECT p.preview FROM pictures p JOIN docs d ON p.doc=d.id
+            WHERE d.mid=? ORDER BY d.rowid LIMIT 6""",(latest[0],))
+        return [base64.b64encode(row[0]).decode('ascii') for row in previews]
     rows=db.execute("""SELECT p.pixels,p.w,p.h FROM pictures p JOIN docs d ON p.doc=d.id
         WHERE d.mid=? ORDER BY d.rowid LIMIT 6""",(latest[0],))
     result=[]

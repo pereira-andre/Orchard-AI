@@ -10,6 +10,7 @@ if(location.pathname.endsWith('/accessQuick.html')){
 let approved = false, setup = false, notifications = false, background = false
 let accessGesture = ''
 let careGesture = ''
+let managerGesture = false
 const careKeys={
   folder:'Folder',backup:'Backup',saveSchedule:'Schedule',delete:'Remove',
   inspect:'Preview',restore:'Restore',saveUpdates:'Updates',check:'Check',
@@ -18,6 +19,10 @@ const careKeys={
 }
 window.addEventListener('click', event => {
   if (!event.isTrusted) return
+  if (event.target.closest('button[data-manager-confirm]')) {
+    managerGesture = true
+    setTimeout(() => { managerGesture = false }, 0)
+  }
   const care=event.target.closest('button[data-care]')?.dataset.care
   if(care&&Object.hasOwn(careKeys,care)){
     careGesture='continuity'+careKeys[care]
@@ -46,6 +51,10 @@ window.addEventListener('click', event => {
 }, true)
 contextBridge.exposeInMainWorld('orchard', {
   post(data) {
+    if(data.action==='managerApply'){
+      if(!managerGesture)throw Error('Confirma a operação no gestor de modelos.')
+      managerGesture=false
+    }
     if(data.action?.startsWith('continuity')&&data.action!=='continuityInfo'){
       if(careGesture!==data.action)throw Error('Confirma a ação no painel Manutenção.')
       careGesture=''

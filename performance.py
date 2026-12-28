@@ -18,6 +18,8 @@ def _revision(item):
 
 def _version(catalog, model):
     # Uma nova transferência pode manter o identificador da versão anterior.
+    if hasattr(catalog, 'PATHS') and model.startswith('ollama:'):
+        return _revision(catalog.CATALOG[model])
     if hasattr(catalog, 'PATHS'):
         root = catalog.PATHS.get(model)
         if not root:
@@ -46,6 +48,7 @@ class Comparison:
         self.req, self.models = req, models
         self.versions = {m: _version(catalog, m) for m in models}
         self.desktop = getattr(catalog, 'direct_offline', False)
+        self.mac_ollama = {m for m in models if not self.desktop and m.startswith('ollama:')}
         self.inventory = getattr(catalog, 'inventory', None)
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self._run, args=(inbox,), daemon=True)
@@ -58,7 +61,10 @@ class Comparison:
                     break
                 inbox.put(('testProgress', self, dict(model=name, index=index, total=len(self.models))))
                 try:
-                    row = benchmark_local.measure(name, self.stop, desktop=self.desktop)
+                    if name in self.mac_ollama:
+                        row = benchmark_local.measure(name.removeprefix('ollama:'), self.stop, desktop=True)
+                    else:
+                        row = benchmark_local.measure(name, self.stop, desktop=self.desktop)
                     if not self.stop.is_set():
                         done[name] = dict(row, measuredAt=int(time.time()))
                 except ValueError as exc:
@@ -66,6 +72,14 @@ class Comparison:
                         errors[name] = str(exc)[:280]
                 except Exception:
                     errors[name] = 'Não foi possível testar este modelo.'
+            if self.mac_ollama.intersection(done):
+                from orchard_ollama import client
+                current = client.discover()
+                for name in self.mac_ollama.intersection(done):
+                    item = current.get(name.removeprefix('ollama:'))
+                    if not item or self.versions[name] != _revision(item):
+                        del done[name]
+                        errors[name] = 'O modelo mudou durante o teste. Atualiza a lista.'
             if done and self.inventory:
                 # Outra aplicação pode substituir um modelo no Ollama durante a medição.
                 try:

@@ -1,4 +1,4 @@
-"""Chat da edição para PC. Apenas o serviço local do Ollama, sem redirecionamentos."""
+"""Cliente do Ollama para as três plataformas. Apenas o serviço local, sem redirecionamentos."""
 from contextlib import contextmanager
 import http.client
 import json
@@ -70,7 +70,8 @@ def _response(path, body=None, stop=None, *, timeout=None):
         if body is None:
             conn.request('GET', path)
         else:
-            conn.request('POST', path, json.dumps(body, ensure_ascii=False).encode(),
+            method = 'DELETE' if path == '/api/delete' else 'POST'
+            conn.request(method, path, json.dumps(body, ensure_ascii=False).encode(),
                          {'Content-Type': 'application/json'})
         with conn.getresponse() as response:
             if response.status != 200:
@@ -88,15 +89,20 @@ def _response(path, body=None, stop=None, *, timeout=None):
             conn.close()
 
 
+def _tags(*, timeout=None):
+    with _response('/api/tags', timeout=timeout) as res:
+        models = _decode(res.read(_MAX_JSON + 1)).get('models')
+    if not isinstance(models, list):
+        raise ValueError(_INVALID)
+    return models
+
+
 def discover(*, before_pull=None):
     """No arranque é permitido continuar sem servidor. Ao instalar, exigir um inventário válido."""
     result = {}
     failure = 'Não consegui confirmar os modelos existentes. Volta a verificar antes de transferir.'
     try:
-        with _response('/api/tags') as res:
-            models = _decode(res.read(_MAX_JSON + 1)).get('models')
-        if not isinstance(models,list):
-            raise ValueError(_INVALID)
+        models = _tags()
     except ValueError:
         if before_pull:
             raise ValueError(failure) from None
@@ -118,9 +124,9 @@ def discover(*, before_pull=None):
                         raise ValueError('Já existe um modelo com esse nome. A instalação foi interrompida para o preservar.')
         if valid:
             digest = item.get('digest')
-            valid_hash = isinstance(digest, str) and re.fullmatch('[a-fA-F0-9]{64}', digest)
+            valid_hash = isinstance(digest, str) and re.fullmatch('(?:sha256:)?[a-fA-F0-9]{64}', digest)
             result[name] = dict(label=name, detail=f'Ollama local · {size/1e9:.2f} GB'.replace('.', ','),
-                                size=size, digest=digest.lower() if valid_hash else '')
+                                size=size, digest=digest.removeprefix('sha256:').lower() if valid_hash else '')
     return result
 
 

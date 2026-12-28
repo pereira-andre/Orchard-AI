@@ -29,7 +29,7 @@ ALLOWED = frozenset("""
     routineRead routineReadAll routineRun routineDelete routineResume
     routineDraft routineWindow smartList smartSavePrompt smartRemovePrompt smartStar smartBranch
     smartSaveSession smartResume smartForget smartPrivate
-""".split()) | service.continuity.ACTIONS | service.guardian.ACTIONS | service.orchard_hub.ACTIONS | service.orchard_remote.ACTIONS | service.orchard_flows.ACTIONS
+""".split()) | service.continuity.ACTIONS | service.guardian.ACTIONS | service.orchard_hub.ACTIONS | service.orchard_remote.ACTIONS | service.orchard_flows.ACTIONS | service.model_manager.ACTIONS
 
 
 class Models:
@@ -47,7 +47,7 @@ class Models:
             self.refresh()
 
     def refresh(self):
-        self.CATALOG = self.inventory()
+        self.CATALOG = service.model_manager.ollama_entries(self.inventory())
 
     def installed(self, model):
         return isinstance(model, str) and model in self.CATALOG
@@ -205,6 +205,7 @@ class Desktop(service.Orchard):
                     self.setup.stop()
                 return
             if op.startswith('setup'):
+                require(not self.manager.job,'Aguarda a atualização dos modelos.')
                 return self._config(d)
             if op=='init' and d.get('newWindow'):
                 self.setup.plan = None
@@ -237,6 +238,7 @@ class Desktop(service.Orchard):
             if op == 'prefs' and not service.catalog.CATALOG:
                 d['prefs'].pop('model', None)
             if op == 'refreshModels':
+                require(not self.manager.job,'Aguarda a atualização dos modelos.')
                 require(not self.active and not self.comparison, 'Aguarda a tarefa antes de atualizar os modelos.')
                 service.catalog.refresh()
                 service.emit(id=d['id'], result=self.snapshot())
