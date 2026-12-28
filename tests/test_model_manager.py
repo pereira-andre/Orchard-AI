@@ -9,6 +9,7 @@ from unittest.mock import patch
 import model_manager
 import orchard_ollama
 import performance
+import programmer
 import service
 
 
@@ -179,3 +180,23 @@ class Models(unittest.TestCase):
         self.app.ready=True
         self.app.finish('Resposta')
         self.assertIsNone(self.app.snapshot()['loaded'])
+
+    def test_exact_package_resources(self):
+        source=self.home/'copiar'
+        app=self.home/'app'
+        items={'Info.plist':'Info.plist','service.py':'Resources/service.py',
+               'desktop/ollama_local.py':'Resources/ollama_local.py',
+               'LICENSE.txt':'Resources/ui/Orchard-AI-LICENSE.txt'}
+        for origin,dest in items.items():
+            for f in (source/origin,app/'Contents'/dest):
+                f.parent.mkdir(parents=True,exist_ok=True)
+                f.write_text(origin)
+        programmer._verify_resources(app,source,set(items))
+        for origin in ('desktop/ollama_local.py','LICENSE.txt'):
+            file=app/'Contents'/items[origin]
+            file.write_text('substituído')
+            self.assertRaises(ValueError,programmer._verify_resources,app,source,set(items))
+            file.write_text(origin)
+        self.assertRaises(ValueError,programmer._verify_resources,app,source,set(items)|{'ollama_local.py'})
+        (app/'Contents/Resources/extra.py').write_text('extra')
+        self.assertRaises(ValueError,programmer._verify_resources,app,source,set(items))

@@ -11,6 +11,25 @@ import versions
 from worktree import Worktree, MAX_CALLS, MAX_REPAIRS
 
 
+def _verify_resources(app,stage,paths):
+    """Conferir os caminhos finais usados por build.sh contra cada origem revista."""
+    sources={p:p for p in paths
+             if p.startswith('ui/') or '/' not in p and (p.endswith('.py') or p=='Orchard.icns')}
+    for dest,source in (('ui/Orchard-AI-LICENSE.txt','LICENSE.txt'),
+                        ('ollama_local.py','desktop/ollama_local.py')):
+        if dest in sources or source not in paths:
+            raise ValueError('Origem em falta ou duplicada para '+dest)
+        sources[dest]=source
+    resources=app/'Contents/Resources'
+    actual={str(f.relative_to(resources)) for f in resources.rglob('*') if f.is_file()}
+    if set(sources)!=actual:
+        raise ValueError('A compilação não contém exatamente os recursos do projeto.')
+    for dest,source in [*sources.items(),('Info.plist','Info.plist')]:
+        target=resources/dest if dest!='Info.plist' else app/'Contents/Info.plist'
+        if target.read_bytes()!=(stage/source).read_bytes():
+            raise ValueError('O ficheiro compilado não corresponde à cópia revista: '+source)
+
+
 def _validate(work,cancel,status):
     stage=work.materialize()
     work.app_digest=None
@@ -22,16 +41,7 @@ def _validate(work,cancel,status):
         try:
             versions.validate(work.app)
             # O instalador só recebe a compilação que contém os recursos revistos.
-            expected={p for p in work.originals.keys()|work.edits.keys()
-                      if p.startswith('ui/') or '/' not in p and (p.endswith('.py') or p=='Orchard.icns')}
-            resources=work.app/'Contents/Resources'
-            actual={str(f.relative_to(resources)) for f in resources.rglob('*') if f.is_file()}
-            if expected!=actual:
-                raise ValueError('A compilação não contém exatamente os recursos do projeto.')
-            for p in expected|{'Info.plist'}:
-                destination=resources/p if p!='Info.plist' else work.app/'Contents/Info.plist'
-                if destination.read_bytes()!=(stage/p).read_bytes():
-                    raise ValueError('O ficheiro compilado não corresponde à cópia revista: '+p)
+            _verify_resources(work.app,stage,work.originals.keys()|work.edits.keys())
             work.app_digest=versions.digest(work.app)
             checks.append(dict(name='Aplicação e assinatura',ok=True,
                                output='Pacote Apple Silicon, assinatura local e recursos verificados.'))
