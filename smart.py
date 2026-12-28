@@ -260,7 +260,7 @@ def _session(app,d):
     pos=d.get('position',-1)
     _require(type(pos) is int and -1<=pos<=100000000,tr('Posição de leitura inválida.', 'Invalid reading position.'))
     body=_text(d.get('body',''),12000,True)
-    clean=_safe(body)
+    clean=_safe(body) and not re.match(r"^\s*/(?:web|pesquisar|search|terminal|cmd|lixo|pasta|mover|copiar|trash|folder|move|copy|test|build|testar|compilar)\b",body,re.I)
     if body and clean:
         app.db.execute('INSERT OR REPLACE INTO smart_drafts VALUES(?,?,?,?)',(cid or 'new'+pid,pid,cid,body))
     else:

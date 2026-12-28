@@ -850,7 +850,7 @@ class Orchard:
         a=self.active
         if a.get('job'):
             a['job']['cancel'].set()
-            self.status('A interromper…')
+            self.status(tr('A interromper…', 'Stopping…'))
             return
         if 'proposal' not in a:
             self.release()
@@ -941,7 +941,8 @@ class Orchard:
                 a['records']['references']=available[:count]
         elif typ=='thinking':
             seconds=r['seconds']
-            self.status(f'A raciocinar… {seconds} s' if seconds else 'A raciocinar…')
+            label = tr('A raciocinar…', 'Thinking…')
+            self.status(f'{label} {seconds} s' if seconds else label)
         elif typ=='directRetry':
             a['directRetry']=True
             a['notes'].append(tr('O raciocínio demorou demasiado sem produzir uma resposta. Continuei esta tarefa em modo direto.', 'Reasoning took too long without producing an answer. Switched to direct mode.'))

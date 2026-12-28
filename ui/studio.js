@@ -84,7 +84,7 @@ function settings(){
       if($('#preloadModel').checked!==!!state.prefs.preloadModel)fields.preloadModel=$('#preloadModel').checked
       if($('#idleMinutes')&&Number($('#idleMinutes').value)!==state.prefs.idleMinutes)fields.idleMinutes=Number($('#idleMinutes').value)
       const language=$('#uiLanguage').value
-      checkLanguageChange(language)
+      await checkLanguageChange(language)
       await prefs(fields)
       if(language!==uiChoice)return changeUILanguage(language)
       modal.close();render();box.focus()

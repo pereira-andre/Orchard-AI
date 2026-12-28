@@ -459,7 +459,7 @@ def _listing(fd):
     with os.scandir(fd) as directory:
         for index, item in enumerate(directory):
             if index >= 5000 or len(entries) >= 300:
-                entries.append("… (listagem parcial)")
+                entries.append(tr("… (listagem parcial)", "… (partial listing)"))
                 break
             name = item.name
             if not _permitted(name) or name.strip() != name:
@@ -479,7 +479,7 @@ def _listing(fd):
         return tr("Não encontrei ficheiros ou subpastas legíveis nesta pasta.", "No readable files or subfolders found in this folder.")
     result = "\n".join(sorted(entries, key=str.casefold))
     if len(result) > MAX_READ:
-        result = result[:MAX_READ - 30].rsplit("\n", 1)[0] + "\n… (listagem parcial)"
+        result = result[:MAX_READ - 30].rsplit("\n", 1)[0] + tr("\n… (listagem parcial)", "\n… (partial listing)")
     return result
 
 

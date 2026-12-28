@@ -47,7 +47,7 @@ function smartFlush(){
   clearTimeout(smartTimer)
   if(!smartReady||!state?.prefs?.saveDrafts||sending||!project()||(cid&&!chat()))return smartWriting
   const d=draft()
-  const body=d.entry||/^\s*\/(web|terminal|cmd|lixo|pasta|mover|copiar)\b/i.test(d.text)?'':d.text
+  const body=d.entry||/^\s*\/(web|pesquisar|search|terminal|cmd|lixo|pasta|mover|copiar|trash|folder|move|copy|test|build|testar|compilar)\b/i.test(d.text)?'':d.text
   const position=scrolling?-1:Math.max(0,Math.round(thread.scrollTop))
   const payload={pid,cid,body,position}, key=JSON.stringify(payload)
   if(key===smartLast)return smartWriting

@@ -15,19 +15,25 @@ function uiLanguagePicker(){
     '<select id="uiLanguage">'+options.map(([id,text])=>'<option value="'+id+'" '+(uiChoice===id?'selected':'')+'>'+text+'</option>').join('')+'</select>'
 }
 
-function checkLanguageChange(value){
+async function checkLanguageChange(value){
   if(!['system','pt','en'].includes(value))throw Error(uiText('Idioma inválido.','Invalid language.'))
   if(value===uiChoice)return
   if(busy||sending||creating||mic||smartVolatile)throw Error(uiText(
     'Termina a tarefa ou a conversa temporária antes de mudar de idioma.',
     'Finish your task or temporary chat before switching languages.'))
-  if([...drafts.values()].some(d=>d.text||d.docs.length||d.book))throw Error(uiText(
-    'Envia ou guarda os rascunhos e anexos antes de mudar de idioma. A janela será recarregada.',
-    'Send or save drafts and attachments before switching languages. The window will reload.'))
+  // A reload can only restore plain text confirmed by the local store.
+  if(state.prefs.saveDrafts)await smartFlush()
+  const saved=state.prefs.saveDrafts?(await rpc('smartResume')).drafts:[]
+  const stored=new Map(saved.map(d=>[d.key,d.body]))
+  for(const [key,d] of drafts){
+    if(d.docs.length||d.book||(d.text&&(d.entry||d.team||d.skipBooks||stored.get(key)!==d.text)))throw Error(uiText(
+      'Envia ou retira os rascunhos e anexos pendentes antes de mudar de idioma. A janela será recarregada.',
+      'Send or clear pending drafts and attachments before switching languages. The window will reload.'))
+  }
 }
 
 async function changeUILanguage(value){
-  checkLanguageChange(value)
+  await checkLanguageChange(value)
   if(value===uiChoice)return
   await rpc('setLanguage',{language:value})
   window.location.reload()

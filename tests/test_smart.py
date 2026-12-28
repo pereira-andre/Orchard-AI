@@ -166,6 +166,14 @@ class Conversations(unittest.TestCase):
         self.call('delete',cid=cid)
         self.assertFalse(self.call('smartList',pid=self.pid)['stars'])
 
+    def test_commands_in_either_language_are_never_saved_as_drafts(self):
+        self.call('prefs',prefs={'saveDrafts':True})
+        for command in "web pesquisar search terminal cmd lixo pasta mover copiar trash folder move copy test build testar compilar".split():
+            with self.subTest(command=command):
+                result=self.call('smartSaveSession',pid=self.pid,body='  /'+command.upper()+' sample')
+                self.assertFalse(result['saved'])
+                self.assertFalse(self.call('smartResume')['drafts'])
+
     def test_draft_requires_opt_in_and_disappears_after_send(self):
         form=dict(pid=self.pid,body='Texto pendente',position=14)
         self.assertRaises(ValueError,self.call,'smartSaveSession',**form)

@@ -419,7 +419,7 @@ async function send(retry=false,operation=''){
   if(!state.prefs.autoModel&&state.catalog?.[state.prefs.model]?.engine==='LocalMaxxer'&&(agent||programming||operation||d.entry))
     throw Error(uiText("O LocalMaxxer é para texto em Conversa e na Mesa. Escolhe outro modelo para usar ferramentas.","LocalMaxxer supports text in Chat and Agent Canvas. Choose another model to use tools."))
   if(programming&&!project().folder)return projectDialog(pid,'programmer')
-  if(!project().folder&&!operation&&!retry&&(d.entry===RUN||(!d.entry&&/^\/(terminal|cmd|lixo|pasta|mover|copiar)\s/i.test(d.text.trim()))))return projectDialog(pid,'folder')
+  if(!project().folder&&!operation&&!retry&&(d.entry===RUN||(!d.entry&&/^\/(terminal|cmd|lixo|pasta|mover|copiar|trash|folder|move|copy)\s/i.test(d.text.trim()))))return projectDialog(pid,'folder')
   const model=state.prefs.model, old=cid||'new'+pid
   const team=!operation&&!retry&&!agent&&!d.entry?d.team||null:null
   smartFlush()
