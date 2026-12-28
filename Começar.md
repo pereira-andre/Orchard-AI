@@ -1,4 +1,10 @@
-# Orchard AI 3.2.0 para Mac
+# Orchard AI 3.3.0 para Mac
+
+## Preparar o modelo mais cedo
+
+Em **Definições → Modelos**, ativa **Preparar o modelo ao abrir** e guarda. É opcional e vem desligado. O Orchard tenta carregar em memória o modelo local escolhido agora, ao abrir a aplicação e depois de desbloquear o cofre. Em modo automático prepara o último modelo manual. Cada pedido mantém a escolha automática habitual. A preparação não transfere modelos, não cria conversas nem envia mensagens.
+
+Se a memória disponível for insuficiente, o carregamento fica para o pedido. Podes definir um intervalo de 1, 5, 10 ou 15 minutos de inatividade ou escolher **Libertar memória**. No Ollama, o tempo de retenção é um pedido ao serviço local. O estado e o consumo efetivo dependem também de outras aplicações que o utilizem.
 
 ## Conversas e modos
 
@@ -93,7 +99,7 @@ Nenhum destes agendamentos usa o Qwen, executa comandos, grava nos ficheiros do 
 
 A encriptação é opcional. A atualização não escolhe uma palavra-passe nem altera a proteção por iniciativa própria.
 
-1. Confirma que o Orchard 3.2.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
+1. Confirma que o Orchard 3.3.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
 2. Em **Definições → Privacidade → Ativar encriptação**, escolhe uma palavra-passe única de pelo menos 12 caracteres. Guarda-a num local seguro. **Não existe recuperação da palavra-passe.**
 3. Usa **⇧⌘L** ou o cadeado para bloquear. Guarda primeiro o trabalho pendente. O bloqueio descarta os anexos por enviar e o texto ainda por guardar. A opção [Retomar sessão](Guia-Conversas.md#retomar-a-sessão-ou-conversar-temporariamente) permite guardar rascunhos de texto e a posição de leitura. Vem desligada. Os agentes só retomam ao desbloquear. Minimizar ou fechar a janela não equivale a bloquear o cofre.
 4. Para mudar a palavra-passe ou desativar a encriptação, confirma a palavra-passe atual em **Definições → Privacidade**. Desativa o cofre antes de voltares a uma versão anterior sem suporte para o formato.

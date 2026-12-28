@@ -58,14 +58,58 @@ def unhide(app, model):
         app.preferences(modelHidden=[m for m in hidden if m != model])
 
 
-def stream_mac(app, request):
-    """O adaptador Ollama reutiliza o protocolo de eventos da sessão MLX."""
-    model = app.model.removeprefix(PREFIX)
+def idle_seconds(app):
+    seconds = app.prefs.get('idleMinutes', 5) * 60
+    return seconds if app.manager.mac or app.prefs.get('preloadModel') else min(90, seconds)
+
+
+def start_ollama(app, model, *, preload=False):
+    """Só a fila do serviço publica o modelo ativo e submete pedidos."""
+    manager = app.manager
+    if preload:
+        check(app.prefs.get('preloadModel') is True, 'Ativa a preparação do modelo nas definições.')
+    check(manager.catalog.installed(model), 'Atualiza a lista de modelos nas definições.')
+    if app.model == model and isinstance(app.proc, threading.Event) and not app.proc.is_set():
+        # A primeira pergunta pode chegar durante o pré-carregamento. O
+        # evento ready prossegue o pedido uma só vez na fila principal.
+        if app.ready and not preload:
+            app.submit()
+        elif not preload and app.active is not None:
+            app.active['awaitingModel']=True
+        return
+    app.release()
+    name = model.removeprefix(PREFIX) if manager.mac else model
+    stop = orchard_ollama.client.Session(name, manager.catalog.CATALOG[model].get('digest'))
+    app.proc, app.model, app.ready = stop, model, not preload
+    app.last = time.monotonic()
+    if not preload:
+        app.submit()
+        return
+    seconds, inbox = idle_seconds(app), app.inbox
+
+    def load():
+        try:
+            stop.preload(seconds)
+            event = dict(type='ready')
+        except Exception:
+            event = dict(type='error', id=None, error='Não consegui pré-carregar o modelo. Verifica o Ollama e a memória disponível.')
+        if not stop.is_set():
+            inbox.put(('engine', stop, event))
+
+    threading.Thread(target=load, daemon=True).start()
+
+
+def stream_ollama(app, request):
+    """O adaptador Ollama partilha o protocolo de eventos com o MLX."""
+    model = app.model.removeprefix(PREFIX) if app.manager.mac else app.model
     stop = app.proc
     inbox = app.inbox
     request['desktopMode'] = True
-    # O motor MLX pode ser carregado no pedido seguinte. Evitar manter dois
-    # modelos residentes na memória partilhada do Mac.
+    request.pop('warmSeconds', None)
+    # A conversa temporária não prolonga a reserva. No Mac sem pré-carga
+    # libertar logo o Ollama para deixar a memória disponível para o MLX.
+    if app.active and not app.active.get('private') and (not app.manager.mac or app.prefs.get('preloadModel')):
+        request['warmSeconds'] = idle_seconds(app)
     app.last = time.monotonic()
 
     def emit(event):

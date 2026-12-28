@@ -1,4 +1,10 @@
-# Orchard AI 3.2.0 para Windows e Linux
+# Orchard AI 3.3.0 para Windows e Linux
+
+## Preparar o modelo mais cedo
+
+Em **Definições → Modelos**, ativa **Preparar o modelo ao abrir** e guarda. É opcional e vem desligado. O Orchard tenta carregar em memória o modelo local escolhido agora, ao abrir a aplicação e depois de desbloquear o cofre. Em modo automático prepara o último modelo manual. Cada pedido mantém a escolha automática habitual. A preparação não transfere modelos, não cria conversas nem envia mensagens.
+
+Se a memória disponível for insuficiente, o carregamento fica para o pedido. Podes definir um intervalo de 1, 5, 10 ou 15 minutos de inatividade ou escolher **Libertar memória**. No Ollama, o tempo de retenção é um pedido ao serviço local. O estado e o consumo efetivo dependem também de outras aplicações que o utilizem.
 
 ## Conversas e modos
 
@@ -12,8 +18,8 @@ O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, d
 
 Em [versões publicadas no GitHub](https://github.com/pereira-andre/Orchard-AI/releases), confirma o número da versão, descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executável precisa dos recursos e bibliotecas que o acompanham. O pacote inclui a janela Electron e o serviço Python. Para usar a aplicação distribuída, não precisas de instalar Python ou Node.js.
 
-- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.2.0/Orchard-AI-3.2.0-Windows-x64.zip) e abre `OrchardAI.exe`.
-- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.2.0/Orchard-AI-3.2.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
+- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.3.0/Orchard-AI-3.3.0-Windows-x64.zip) e abre `OrchardAI.exe`.
+- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.3.0/Orchard-AI-3.3.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
 
 Antes de atualizar, sai do Orchard com **Ctrl+Q** e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
 
@@ -23,7 +29,7 @@ A partir da 3.0.0, também podes procurar versões em [Ferramentas → Manutenç
 
 Em **[Gerir modelos](../Guia-Modelos.md)**, escolhe um modelo instalado ou abre **Catálogo**. Escreve uma etiqueta do Ollama, revê a proposta e confirma a transferência. A pesquisa, os favoritos e os filtros permitem reduzir a lista no menu. Escolhe **Usar** para mudar de modelo. As funções de visão, ferramentas e raciocínio dependem do modelo instalado.
 
-## Conversas e programação na edição 3.2.0
+## Conversas e programação na edição 3.3.0
 
 Nas conversas normais, o Ollama pode manter o modelo na memória até 90 segundos entre pedidos. Se escolheres um minuto de inatividade, o intervalo desce para 60 segundos. As conversas temporárias e os testes de desempenho continuam a pedir a libertação imediata do modelo.
 

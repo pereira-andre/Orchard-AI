@@ -46,11 +46,30 @@ function applyTheme(){
   document.documentElement.dataset.theme=theme==='system'?(dark.matches?'dark':'light'):theme
 }
 dark.onchange=()=>state&&applyTheme()
+function displayPreparation(){
+  if(!state)return
+  const msg=state.preparation
+  const text=msg?.state==='loading'?'A preparar '+modelLabel(msg.model)+'…':
+    msg?.state==='error'?msg.text:state.loaded?modelLabel(state.loaded)+' · Em memória':
+      state.platform==='desktop'&&!state.prefs.preloadModel?'Sem preparação, o Ollama pode reutilizar o modelo durante até 90 segundos.':
+      'O modelo será carregado quando for necessário.'
+  const line=$('#modelLoadState')
+  if(line)line.textContent=text
+  const model=$('#model')
+  model.classList.toggle('preparing',msg?.state==='loading')
+  model.setAttribute('aria-busy',String(msg?.state==='loading'))
+  model.title=msg?.state==='loading'?text:model.dataset.label||model.textContent
+}
+function preparePreferred(){
+  if(!state?.prefs.preloadModel||!state.models.includes(state.prefs.model)||busy||sending)return
+  rpc('preload').catch(()=>{if(state)showToast('O modelo será carregado no primeiro pedido.')})
+}
 async function prefs(fields){
   state.prefs=await rpc('prefs',{prefs:fields})
   if(state.modelManager&&Array.isArray(state.prefs.modelHidden))state.modelManager.hidden=state.prefs.modelHidden
   applyTheme()
   navigation()
+  if(fields.preloadModel||fields.model)preparePreferred()
 }
 function navigation(){
   routineBadge(state.routines)
@@ -67,8 +86,9 @@ function navigation(){
   const auto=state.prefs.autoModel&&state.models.length
   const label=auto?'Automático':state.models.length?modelLabel(id):'Sem modelos'
   model.innerHTML=icon(auto?'wand':'cpu',16)+`<span class="ell">${esc(label)}</span>`+icon('chev',14)
-  model.title=auto?automaticHint:state.models.length?[label,modelDetail(id)].filter(Boolean).join(' · '):'Nenhum modelo instalado'
+  model.dataset.label=auto?automaticHint:state.models.length?[label,modelDetail(id)].filter(Boolean).join(' · '):'Nenhum modelo instalado'
   model.disabled=!!busy||sending
+  displayPreparation()
 }
 function fit(){
   box.style.height='0px'
@@ -450,7 +470,18 @@ function receiveEvent(e){
       perform(()=>openRoutines(e.event==='showRoutineSettings'?'settings':'unread'))
     return
   }
-  if(e.event==='idle'){state.loaded=null;return}
+  if(e.event==='preload'){
+    if(!state)return
+    state.preparation=e.state==='ready'?null:e
+    state.loaded=e.state==='ready'?e.model:null
+    displayPreparation()
+    if(e.state==='error'&&e.text&&!modal.open&&!busy)showToast(e.text)
+    return
+  }
+  if(e.event==='idle'){
+    if(state){state.loaded=null;state.preparation=null;displayPreparation()}
+    return
+  }
   if(e.event==='new'||e.event==='settings'){
     if(!modal.open&&!modelTests.visible()&&!modelManager.visible())perform(()=>action(e.event));return
   }
@@ -498,7 +529,9 @@ function receiveEvent(e){
       if(completed)turns.push(completed)
       if(modal.open&&modal.dataset.kind==='review')modal.close()
       const lastModel=e.turn.meta.model||busy.meta.model
-      state.loaded=e.turn.meta.stopped||state.platform==='desktop'||lastModel?.startsWith('ollama:')?null:lastModel
+      state.loaded='loaded' in e?e.loaded:(e.turn.meta.stopped||state.platform==='desktop'||lastModel?.startsWith('ollama:')?null:lastModel)
+      if(!state.preparation||state.preparation.state!=='loading')state.preparation=null
+      displayPreparation()
       if(busy.meta.programmer)perform(refreshRecovery)
       busy=null;render(false,completed)
       return
@@ -697,7 +730,11 @@ async function action(a,id,el){
     case 'memories':return memoryDialog()
     case 'tools':return toolsMenu(el)
     case 'settingsTab':return settingsTab(id)
-    case 'unload':await rpc('unload');state.loaded=null;el.disabled=true;el.textContent='Memória livre';break
+    case 'unload':
+      await rpc('unload')
+      state.loaded=null;state.preparation=null;displayPreparation()
+      el.textContent='Pedido enviado'
+      break
     case 'addProject':projectDialog(null);break
     case 'project':await openChat(null,id);break
     case 'chat':await openChat(id);break

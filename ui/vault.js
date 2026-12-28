@@ -57,6 +57,7 @@ async function enterOrchard(initial){
   render(true);box.focus()
   smartRestorePosition()
   await rpc('healthy')
+  preparePreferred()
   if(!state.models.length)showToast('Não encontrei os modelos locais. Verifica a pasta dos modelos Qwen.')
 }
 

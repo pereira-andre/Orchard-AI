@@ -17,6 +17,16 @@ function listening(){
     socket.once('error',e=>resolve(e.code!=='ECONNREFUSED'))
   })
 }
+// Exclusivo do Ollama privado iniciado pelo ensaio na VM descartável.
+async function resident(name){
+  const res=await fetch('http://127.0.0.1:11434/api/ps',{redirect:'error',signal:AbortSignal.timeout(6000)})
+  assert.ok(res.ok)
+  const {models}=await res.json()
+  const row=models.find(item=>[name,name+':local'].includes(item.model||item.name))
+  assert.ok(row?.size>0 && row.digest,'O modelo escolhido não está residente no Ollama local.')
+  return row
+}
+
 async function run(){
   assert.equal(process.env.GITHUB_ACTIONS,'true')
   assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted')
@@ -58,7 +68,37 @@ async function run(){
         assert.equal(await page.locator('#pcSetup[open]').count(),0)
         assert.equal(await page.locator('#model').innerText(),expected)
         assert.ok(await listening())
+        if(fresh){
+          assert.equal(await page.evaluate(()=>state.prefs.preloadModel),false)
+          await page.locator('[data-a=settings]:visible').first().click()
+          await page.locator('[data-id=models]').click()
+          await page.locator('#preloadModel').check()
+          await page.locator('#modal [data-a=submit]').click()
+          await page.locator('#modal').waitFor({state:'hidden'})
+        }
+        await page.waitForFunction(model=>state.loaded===model,expected,{timeout:150000})
+        const prepared=await page.evaluate(()=>rpc('init'))
+        assert.equal(prepared.prefs.preloadModel,true)
+        assert.equal(prepared.loaded,expected)
+        assert.equal(prepared.chats.length,0,'A preparação criou uma conversa')
+        const before=await resident(expected)
+        console.log('PASS Preparação local',fresh?'ao ativar':'ao reabrir',expected,before.size)
         if(!fresh){
+          await page.locator('#prompt').fill('Quanto é 3 + 5? Responde só com o número.')
+          await page.locator('#send').click()
+          await page.waitForFunction(()=>!busy&&turns.length>=2,null,{timeout:150000})
+          const first=await page.evaluate(()=>turns.at(-1))
+          assert.equal(first.role,'assistant')
+          assert.ok(!first.meta.error&&first.text.trim(),JSON.stringify(first).slice(0,250))
+          assert.equal(first.meta.model,expected)
+          const after=await resident(expected)
+          assert.equal(after.digest,before.digest)
+          if(before.context_length)assert.equal(after.context_length,before.context_length)
+          assert.equal(await page.evaluate(()=>state.loaded),expected)
+          console.log('PASS Conversa com o modelo já preparado',expected)
+          await page.evaluate(async()=>{await prefs({preloadModel:false});await rpc('unload')})
+          await page.locator('[data-a=new]:visible').first().click()
+          await page.waitForFunction(()=>!cid&&turns.length===0)
           const sample=await page.evaluate(async model=>{
             const data=await rpc('modelResources')
             const test=await rpc('benchmark',{models:[model]})

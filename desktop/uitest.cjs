@@ -89,7 +89,8 @@ async function test(tmp,binary) {
     await loc('#modal [data-a=desktopModels]:enabled').waitFor()
     assert.ok((await loc('#pmodel option').count())>0)
     assert.equal(await loc('#pmodel').isEnabled(),true)
-    assert.equal(await loc('#idleMinutes').count(),0)
+    assert.equal(await loc('#preloadModel').isChecked(),false)
+    assert.equal(await page.evaluate(()=>state.prefs.preloadModel),false)
     await loc('#autoModel').check()
     assert.equal(await loc('#pmodel').isEnabled(),false)
     await loc('#modal [data-a=modelTests]').click()
@@ -155,6 +156,42 @@ async function test(tmp,binary) {
     await loc('#prompt').fill('')
     await loc('#modeSuggestion').waitFor({state:'hidden'})
     console.log('PASS Modos, teclado e sugestão sem permissões automáticas')
+
+    // Preparar explicitamente, sem iniciar uma conversa nem enviar mensagens.
+    await page.evaluate(()=>{
+      const previous=window.receive
+      window.preparedEvents=[]
+      window.receive=row=>{
+        if(row.event==='preload')window.preparedEvents.push([row.state,row.model])
+        return previous(row)
+      }
+    })
+    await click('settings')
+    await loc('[data-id=models]').click()
+    await loc('#preloadModel').check()
+    await loc('#idleMinutes').selectOption('10')
+    await click('submit')
+    await loc('#modal').waitFor({state:'hidden'})
+    await page.waitForFunction(name=>state.loaded===name,chosen)
+    const prepared=await page.evaluate(()=>rpc('init'))
+    assert.equal(prepared.loaded,chosen)
+    assert.equal(prepared.chats.length,0)
+    assert.equal(prepared.prefs.preloadModel,true)
+    assert.equal(prepared.prefs.idleMinutes,10)
+    assert.deepEqual(await page.evaluate(()=>window.preparedEvents),[['loading',chosen],['ready',chosen]])
+    await click('settings')
+    await loc('[data-id=models]').click()
+    assert.equal(await loc('#preloadModel').isChecked(),true)
+    await loc('#modal [data-a=unload]').click()
+    await page.waitForFunction(()=>!state.loaded)
+    assert.equal(await page.evaluate(async()=>(await rpc('init')).loaded),null)
+    await loc('#preloadModel').uncheck()
+    await click('submit')
+    await loc('#modal').waitFor({state:'hidden'})
+    await page.reload()
+    await loc('#projects .row').first().waitFor()
+    assert.equal(await page.evaluate(()=>state.prefs.preloadModel),false)
+    console.log('PASS Preparação facultativa, intervalo e libertação manual')
 
     // O segundo modelo só existe no servidor de teste do window_test.py.
     const extra='gemma3:1b'

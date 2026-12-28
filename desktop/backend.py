@@ -20,7 +20,7 @@ ALLOWED = frozenset("""
     vaultStatus vaultEnable vaultDisable vaultChange vaultLock vaultUnlock
     setupInfo setupPlan setupApply setupCancel setupSkip setupAuto
     modelResources benchmark cancelBenchmark clearBenchmarks
-    unload healthy restoreCode preview imageSupport gallery art addArt deleteArt
+    preload unload healthy restoreCode preview imageSupport gallery art addArt deleteArt
     createImage cancelImage transcribe
     init turns prefs project deleteProject rename delete chatFlags search
     memories saveMemory deleteMemory refreshModels send decide stop discard
@@ -189,7 +189,8 @@ class Desktop(service.Orchard):
                     routines=self.scheduler.summary() if self.scheduler else None,
                     projects=self.rows('SELECT * FROM projects ORDER BY rowid'),
                     chats=service.library_local.conversations(self.db),
-                    prefs=self.prefs.copy(), loaded=None, models=models, **self.model_state(models),
+                    prefs=self.prefs.copy(), models=models, **self.model_state(models),
+                    loaded=self.model if self.ready and self.prefs.get('preloadModel') else None,
                     catalog=service.catalog.CATALOG, orchardSource='', previousCode=service.code_history.previous(self.base), previousApp='')
 
     def handle(self, d):
@@ -247,44 +248,13 @@ class Desktop(service.Orchard):
         except Exception as e:
             service.emit(id=d.get('id'), error=str(e) if isinstance(e, ValueError) else 'Pedido inválido.')
 
-    def release(self):
-        if self.proc is not None:
-            self.proc.set()
-        self.proc = self.model = None
-        self.ready = False
-
-    def start_model(self, model):
-        self.release()
-        require(service.catalog.installed(model), 'Atualiza a lista de modelos nas definições.')
-        self.proc = threading.Event()
-        self.model = model
-        self.ready = True
-        self.submit()
+    def start_model(self, model, *, preload=False):
+        service.model_manager.start_ollama(self, model, preload=preload)
 
     def request_engine(self, request):
-        request['desktopMode'] = True
-        # Aquecer apenas conversas normais. Uma conversa temporária continua a
-        # pedir a libertação imediata do modelo quando a resposta termina.
-        if self.active and not self.active.get('private'):
-            request['warmSeconds'] = min(90, 60 * self.prefs.get('idleMinutes', 1))
         messages = request['messages'].copy()
         rules = messages[0]['content'].replace('no Mac', 'neste computador').replace('zsh', 'terminal local')
         rules = rules.replace('O serviço testa e compila o Orchard.', 'O serviço valida a cópia e executa os testes disponíveis.')
         messages[0] = dict(messages[0], content=rules)
         request['messages'] = messages
-        model, stop = self.model, self.proc
-        self.last = time.monotonic()
-
-        def emit(event):
-            if not stop.is_set():
-                self.inbox.put(('engine',stop,dict(event,id=request['id'])))
-
-        def run():
-            try:
-                ollama_local.stream(model,request,emit,stop)
-            except ValueError as exc:
-                emit(dict(type='error',error=str(exc)))
-            except Exception:
-                emit(dict(type='error',error='O modelo local parou. Verifica o Ollama e tenta novamente.'))
-
-        threading.Thread(target=run, daemon=True).start()
+        service.model_manager.stream_ollama(self, request)

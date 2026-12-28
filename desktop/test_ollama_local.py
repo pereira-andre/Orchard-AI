@@ -57,6 +57,72 @@ class LocalChat(unittest.TestCase):
             self.submit(desktopMode=desktop,warmSeconds=seconds)
             self.assertEqual(self.requests[-1][2]['keep_alive'],expected)
 
+    def test_preload_and_reuse_use_the_same_local_context(self):
+        digest = 'a' * 64
+        self.stop = local.Session(MODEL, digest)
+        row = dict(model=MODEL, digest='sha256:' + digest, expires_at='2026-01-01T10:00:00Z')
+        self.replies += [response(META), response(dict(models=[])), response(dict(done=True, done_reason='load')),
+                         response(dict(models=[row]))]
+        self.stop.preload(300)
+        self.assertEqual(self.requests[2], ('POST', '/api/chat', dict(
+            model=MODEL + ':local', messages=[], stream=False, options=dict(num_ctx=16384), keep_alive='300s')))
+        self.assertFalse(self.events)
+        updated = dict(row, expires_at='2026-01-01T10:05:00Z')
+        self.replies += [response(META), response(dict(models=[row])),
+                         response(dict(DONE, message=dict(content='Ok'))), response(dict(models=[updated]))]
+        self.submit(desktopMode=True, warmSeconds=300)
+        self.assertEqual(self.requests[-2][2]['keep_alive'], '300s')
+        self.assertEqual(self.requests[-2][2]['options']['num_ctx'], 16384)
+        self.assertEqual([e['type'] for e in self.events], ['delta', 'done'])
+        self.replies += [response(dict(models=[updated])), response(dict(done=True, done_reason='unload'))]
+        self.stop._release()
+        self.assertEqual(self.requests[-1], ('POST', '/api/chat', dict(
+            model=MODEL + ':local', messages=[], stream=False, keep_alive=0)))
+        self.assertFalse(self.replies)
+        self.stop._release()
+        self.assertEqual(len(self.requests), 10)
+
+    def test_preload_does_not_evict_a_shared_model(self):
+        digest = 'b' * 64
+        row = dict(model=MODEL, digest=digest, expires_at='2026-01-01T10:00:00Z')
+        self.stop = local.Session(MODEL, digest)
+        self.replies += [response(META), response(dict(models=[row]))]
+        self.stop.preload(60)
+        self.stop._release()
+        self.assertEqual([r[1] for r in self.requests], ['/api/show', '/api/ps'])
+        # Se a etiqueta, o prazo ou a identidade mudarem depois do
+        # carregamento, a reserva pode corresponder a outra aplicação.
+        for changed in [dict(row, expires_at='2026-01-01T11:00:00Z'), dict(row, digest='c' * 64),
+                        dict(row, model='outro:alias'), dict(row, remote_host='example.invalid')]:
+            self.stop = local.Session(MODEL, digest)
+            self.replies += [response(META), response(dict(models=[])), response(dict(done=True)),
+                             response(dict(models=[row])), response(dict(models=[changed]))]
+            self.stop.preload(600)
+            self.stop._release()
+            self.assertFalse(self.replies)
+            self.assertEqual(self.requests[-1][1], '/api/ps')
+
+    def test_preload_checks_capabilities_cancel_and_intervals(self):
+        self.stop = local.Session(MODEL, 'd' * 64)
+        for seconds in (False, 1, 0, '5m', 3600, -1):
+            self.assertRaises(ValueError, self.stop.preload, seconds)
+        self.assertRaises(ValueError, local.Session, 'x:cloud', '')
+        self.assertFalse(self.requests)
+        for info in (dict(META, remote_model='x'), dict(capabilities=['embedding'])):
+            self.replies += [response(info)]
+            self.assertRaises(ValueError, self.stop.preload, 900)
+        self.stop.set()
+        self.stop.preload(900)
+        self.assertEqual([r[1] for r in self.requests], ['/api/show', '/api/show'])
+
+    def test_preload_bad_server_replies_never_trigger_downloads(self):
+        self.stop = local.Session(MODEL, '')
+        for result in (dict(done=False), dict(error='not found'), dict(done=True,remote_host='x')):
+            self.replies += [response(META), response(result)]
+            with self.assertRaises(ValueError):
+                self.stop.preload(60)
+        self.assertTrue(all(path in ('/api/chat', '/api/show') for _, path, _ in self.requests))
+
     def test_programmer_validates_entire_batch_before_one_step(self):
         first = invocation('read_file',dict(path='a.py'))
         second = invocation('read_file',dict(path='b.py'))

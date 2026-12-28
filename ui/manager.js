@@ -246,6 +246,7 @@ const modelManager=(()=>{
       if(!active())return
       data.hidden=data.hidden.filter(m=>m!==id)
       sync({...data,state:{...state,prefs:saved}},true)
+      preparePreferred()
       reset()
       if(!modal.open)box.focus()
     }

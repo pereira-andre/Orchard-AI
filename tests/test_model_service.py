@@ -185,3 +185,80 @@ class ModelService(unittest.TestCase):
         self.assertEqual(len(full['turns']),3)
         self.assertEqual(full['turns'][1]['text'],'Resposta revista')
         self.app.finish('OK')
+
+    def test_preload_consent_resources_and_cancellation(self):
+        self.assertIs(self.app.prefs['preloadModel'],False)
+        self.assertRaises(ValueError,self.action,'prefs',prefs=dict(preloadModel=1))
+        with patch.object(self.app,'start_model') as start:
+            self.assertIs(self.action('preload'),False)
+            self.action('prefs',prefs=dict(preloadModel=True))
+            self.app.window_visible=False
+            self.assertIs(self.action('preload'),False)
+            self.app.window_visible=True
+            with patch.object(service.model_choice,'resources',return_value=dict(
+                    sizes={self.small:2000},ramMiB=8192,availableMiB=800)):
+                self.assertIs(self.action('preload'),False)
+            start.assert_not_called()
+        self.assertEqual(self.app.snapshot()['chats'],[])
+
+    def simulate_preload(self):
+        self.action('prefs',prefs=dict(preloadModel=True,model=self.small))
+        proc=Mock()
+        proc.poll.return_value=None
+        self.catalog.CATALOG[self.small]['label']='Modelo de teste'
+        with patch.object(service.model_choice,'resources',return_value=dict(
+                sizes={self.small:2000},ramMiB=8192,availableMiB=6144)), \
+                patch.object(service.subprocess,'Popen',return_value=proc) as start, \
+                patch.object(service.threading,'Thread'):
+            self.assertTrue(self.action('preload'))
+            self.assertTrue(self.action('preload'))
+            start.assert_called_once()
+        self.assertIs(proc,self.app.proc)
+        self.assertFalse(self.app.ready)
+        return proc
+
+    def test_preload_release_ignores_late_ready(self):
+        proc=self.simulate_preload()
+        self.action('unload')
+        proc.terminate.assert_called_once()
+        self.app.engine(proc,dict(type='ready'))
+        self.assertIsNone(self.app.proc)
+        self.assertIsNone(self.app.snapshot()['loaded'])
+        self.assertIsNone(self.app.active)
+
+    def test_preload_without_conversation_and_switch(self):
+        proc=self.simulate_preload()
+        with patch.object(self.app,'submit') as submit:
+            self.app.engine(proc,dict(type='ready'))
+            self.assertEqual(self.app.snapshot()['loaded'],self.small)
+            self.assertEqual(self.app.snapshot()['chats'],[])
+            submit.assert_not_called()
+            self.action('prefs',prefs=dict(model=self.large))
+            self.assertIsNone(self.app.proc)
+            proc.terminate.assert_called_once()
+
+    def test_preload_ready_during_permission_never_submits(self):
+        proc=self.simulate_preload()
+        self.app.active={'cid':'test','proposal':{'kind':'program_start'}}
+        with patch.object(self.app,'submit') as submit:
+            self.app.engine(proc,dict(type='ready'))
+            submit.assert_not_called()
+        self.app.active=None
+        self.action('unload')
+
+    def test_preload_single_submission_and_recovery(self):
+        proc=self.simulate_preload()
+        self.action('send',pid='personal',text='Olá',model=self.small)
+        with patch.object(self.app,'submit') as submit:
+            self.app.start_model(self.small)
+            submit.assert_not_called()
+            self.app.engine(proc,dict(type='ready'))
+            self.app.engine(proc,dict(type='ready'))
+            submit.assert_called_once()
+        self.app.finish('Olá')
+        self.action('unload')
+        proc=self.simulate_preload()
+        self.app.engine(proc,dict(type='error',error='Sem memória'))
+        self.assertIsNone(self.app.proc)
+        self.assertFalse(self.app.ready)
+        self.assertEqual(len(self.app.snapshot()['chats']),1)

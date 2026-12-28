@@ -1,5 +1,5 @@
 """Cliente do Ollama para as três plataformas. Apenas o serviço local, sem redirecionamentos."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import http.client
 import json
 import re
@@ -156,6 +156,112 @@ def _show(model, stop, *, timeout=None):
             or any(not isinstance(c, str) for c in caps)):
         raise ValueError('O modelo escolhido não suporta conversas locais.')
     return set(caps), _context(info)
+
+
+# O serviço tem uma única janela de geração. Uma libertação assíncrona
+# antiga não pode intercalar-se com um novo pedido à mesma etiqueta.
+_lifecycle = threading.Lock()
+_IDLE_SECONDS = (60, 300, 600, 900)
+
+
+class Session(threading.Event):
+    """Cancelamento e memória do Ollama. A fila principal nunca espera por HTTP."""
+
+    def __init__(self, model, digest):
+        super().__init__()
+        if not _local_name(model):
+            raise ValueError('Escolhe um modelo local instalado.')
+        self.model = model
+        self.digest = digest
+        self._lease = None
+        self._tracking = False
+
+    def _resident(self):
+        # O servidor pode ser partilhado com outras aplicações. () indica
+        # ausência, None indica falta de informação para reclamar a reserva.
+        try:
+            with _response('/api/ps', timeout=0.8) as res:
+                rows = _decode(res.read(_MAX_JSON + 1)).get('models')
+            if not isinstance(rows, list):
+                return None
+            for row in rows:
+                if not isinstance(row, dict):
+                    return None
+                name = row.get('model') or row.get('name')
+                digest = row.get('digest')
+                if isinstance(digest, str):
+                    digest = digest.removeprefix('sha256:').lower()
+                if name not in (self.model, self.model + ':local'):
+                    if self.digest and digest == self.digest:
+                        return None  # outro nome para os mesmos pesos
+                    continue
+                expires = row.get('expires_at')
+                if (_remote(row) or not self.digest or digest != self.digest or
+                        not isinstance(expires, str) or not expires):
+                    return None
+                return (digest, expires)
+            return ()
+        except ValueError:
+            return None
+
+    @contextmanager
+    def use(self, warm):
+        with _lifecycle:
+            if self.is_set():
+                raise ValueError('Pedido interrompido.')
+            self._tracking = bool(warm and self.digest)
+            before = self._resident() if self._tracking else None
+            try:
+                yield bool(before)
+            finally:
+                # A alteração de expires_at por outro cliente invalida o
+                # direito de pedir a descarga. Na dúvida, deixar expirar.
+                own = before == () or before and before == self._lease
+                self._lease = self._resident() if own else None
+                self._tracking = False
+
+    def preload(self, seconds):
+        if type(seconds) is not int or seconds not in _IDLE_SECONDS:
+            raise ValueError('Intervalo de inatividade inválido.')
+        if self.is_set():
+            return
+        _, limit = _show(self.model, self)
+        with self.use(seconds) as present:
+            if present or self.is_set():
+                return
+            # Um pedido vazio carrega os pesos, sem gerar texto nem enviar
+            # mensagens. Usar o contexto que a conversa vai pedir ao servidor.
+            body = dict(model=self.model + ':local', messages=[], stream=False,
+                        options=dict(num_ctx=limit), keep_alive=f'{seconds}s')
+            with _response('/api/chat', body, self) as res:
+                result = _decode(res.read(_MAX_JSON + 1))
+            if _remote(result) or result.get('done') is not True:
+                raise ValueError(_INVALID)
+
+    def set(self):
+        if self.is_set():
+            return
+        super().set()
+        if self._tracking or self._lease:
+            threading.Thread(target=self._release, daemon=False).start()
+
+    def _release(self):
+        # Uma libertação antiga não pode atrasar a saída do serviço caso
+        # outra sessão já esteja a gerar. O prazo finito mantém-se em vigor.
+        if not _lifecycle.acquire(timeout=1.5):
+            return
+        try:
+            lease, self._lease = self._lease, None
+            if not lease or self._resident() != lease:
+                return
+            try:
+                body = dict(model=self.model + ':local', messages=[], stream=False, keep_alive=0)
+                with _response('/api/chat', body, timeout=1.5) as res:
+                    res.read(_MAX_JSON + 1)
+            except ValueError:
+                pass  # o servidor tem sempre um prazo finito
+        finally:
+            _lifecycle.release()
 
 
 def capabilities(model, stop=None):
@@ -420,6 +526,8 @@ def stream(model, request, emit, stop):
         return
     if not _local_name(model):
         raise ValueError('Escolhe um modelo local instalado.')
+    if isinstance(stop, Session) and stop.model != model:
+        raise ValueError('O modelo mudou. Repete o pedido.')
     if request.get('tools') or (not request.get('desktopMode') and
             any(request.get(k) for k in ('agent', 'programmer', 'pictures'))):
         raise ValueError('Este modo só aceita mensagens de texto.')
@@ -449,7 +557,10 @@ def stream(model, request, emit, stop):
         options = dict(num_ctx=limit, num_predict=-1,
                        temperature=0 if tools or count or request.get('web') else 0.55)
         warm = request.get('warmSeconds')
-        keep = f'{warm}s' if request.get('desktopMode') and type(warm) is int and 0 < warm <= 90 else 0
+        keep = 0
+        if request.get('desktopMode') and type(warm) is int and (
+                0 < warm <= 90 or isinstance(stop, Session) and warm in _IDLE_SECONDS):
+            keep = f'{warm}s'
         payload = dict(model=local, messages=rows, stream=True, options=options,
                        truncate=False, shift=False, keep_alive=keep)
         if tools:
@@ -465,18 +576,19 @@ def stream(model, request, emit, stop):
         # O limite incide só no raciocínio inicial sem resposta. Nunca
         # repetir ferramentas, uma resposta parcialmente enviada ou um erro de rede.
         seconds = (40 if programmer else 120) if payload.get('think') else 0
-        try:
-            with _response('/api/chat', payload, stop) as res:
-                if count and not stop.is_set():
-                    emit(dict(type='library', count=count))
-                _consume(res, emit, stop, tools, programmer=programmer, thinking_seconds=seconds)
-        except _ThinkingLimit:
-            if stop.is_set():
-                return
-            emit(dict(type='directRetry'))
-            if not stop.is_set():
-                with _response('/api/chat', dict(payload, think=False), stop) as res:
-                    _consume(res, emit, stop, tools, programmer=programmer)
+        with stop.use(keep) if isinstance(stop, Session) else nullcontext():
+            try:
+                with _response('/api/chat', payload, stop) as res:
+                    if count and not stop.is_set():
+                        emit(dict(type='library', count=count))
+                    _consume(res, emit, stop, tools, programmer=programmer, thinking_seconds=seconds)
+            except _ThinkingLimit:
+                if stop.is_set():
+                    return
+                emit(dict(type='directRetry'))
+                if not stop.is_set():
+                    with _response('/api/chat', dict(payload, think=False), stop) as res:
+                        _consume(res, emit, stop, tools, programmer=programmer)
     except ValueError:
         if not stop.is_set():
             raise

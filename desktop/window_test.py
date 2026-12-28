@@ -31,7 +31,10 @@ class Ollama(BaseHTTPRequestHandler):
         if self.path=='/api/version':
             return self.reply(version='0.40.26')
         if self.path=='/api/ps':
-            return self.reply(models=[dict(model=name,size=3*1024**3) for name in self.server.pulled])
+            if self.server.measuring:
+                self.server.measuring = False
+                return self.reply(models=[dict(model=name,size=3*1024**3) for name in self.server.pulled])
+            return self.reply(models=[self.server.resident] if self.server.resident else [])
         assert self.path=='/api/tags'
         self.reply(models=[dict(name=name, model=name, size=806_000_000 if name==EXTRA else MODELS[name],
                                 digest=hashlib.sha256(name.encode()).hexdigest(),
@@ -72,6 +75,21 @@ class Ollama(BaseHTTPRequestHandler):
             self.reply(capabilities=['completion','tools','vision'],model_info={'qwen.context_length':16384})
             return
         assert self.path=='/api/chat'
+        if request.get('messages')==[]:
+            name=self.server.pulled[0]
+            empty=dict(model=name+':local',stream=False,messages=[])
+            if request['keep_alive']==0:
+                assert self.server.resident and request==dict(empty,keep_alive=0)
+                self.server.resident=None
+                action='unload'
+            else:
+                assert not self.server.resident
+                assert request==dict(empty,keep_alive='600s',options=dict(num_ctx=16384))
+                self.server.resident=dict(model=name,digest=hashlib.sha256(name.encode()).hexdigest(),
+                                          expires_at='2030-01-01T10:00:00Z',size=3*1024**3)
+                action='load'
+            self.server.preload_actions.append(action)
+            return self.reply(done=True,done_reason=action)
         if request['options']['num_predict']==48:
             assert request['keep_alive']==0 and 'tools' not in request
             assert len(request['messages'])==1 and request['messages'][0]['role']=='user'
@@ -85,6 +103,7 @@ class Ollama(BaseHTTPRequestHandler):
                 except (ConnectionError,TimeoutError):
                     pass
                 return
+            self.server.measuring=True
             return self.reply(message=dict(content='1, 2, 3'),done=True,eval_duration=250_000_000,eval_count=6)
         assert 'setembro de 2029' in request['messages'][-1]['content']
         self.reply(message=dict(content='A garantia da chaleira termina em setembro de 2029 [D1].'),done=True)
@@ -95,6 +114,9 @@ if __name__=='__main__':
         server.pulled=[]
         server.manager_actions=[]
         server.benchmarks=0
+        server.measuring=False
+        server.preload_actions=[]
+        server.resident=None
         worker=threading.Thread(target=server.serve_forever,daemon=True)
         worker.start()
         folder=Path(tmp).resolve()
@@ -104,6 +126,7 @@ if __name__=='__main__':
         try:
             subprocess.run(['node',str(Path(__file__).with_name('uitest.cjs')),str(folder),*sys.argv[1:]],
                            check=True,env=env,timeout=125)
+            assert server.preload_actions==['load','unload'],server.preload_actions
             assert len(server.pulled)==1
             assert server.pulled[0] in MODELS and server.manager_actions==['pull','chat','delete']
         finally:

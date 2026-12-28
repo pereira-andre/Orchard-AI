@@ -46,11 +46,12 @@ function settings(){
       </div>
       <label>Imagens</label><small>Os modelos originais 4B e 9B analisam imagens. As variantes de texto recebem o texto reconhecido no Mac.</small>
       <small id="artStatus"></small>
-      ${state.platform==='desktop'?'<label>Memória</label><small>O Orchard pede ao Ollama para libertar o modelo no fim da resposta.</small>':
-        `<label for="idleMinutes">Libertar o modelo após</label>
-        <div class="line modelIdle"><select id="idleMinutes">${options([1,5,10,15].map(n=>[n,n+(n===1?' minuto':' minutos')+' de inatividade']),p.idleMinutes||5)}</select>
-        <button data-a="unload" class="secondary" ${busy||sending?'disabled':''}>Libertar memória</button></div>
-        <small>O Orchard também liberta o modelo antes de gerar imagens.</small>`}
+      <label class="modelAuto preloadChoice"><input id="preloadModel" type="checkbox" role="switch" aria-describedby="preloadHelp" ${p.preloadModel?'checked':''}> Preparar o modelo ao abrir</label>
+      <small id="preloadHelp">Usa memória para reduzir a espera inicial. Só prepara um modelo local instalado. Em Automático, prepara a última escolha manual.</small>
+      <label for="idleMinutes">Libertar o modelo após</label>
+      <div class="line modelIdle"><select id="idleMinutes">${options([1,5,10,15].map(n=>[n,n+(n===1?' minuto':' minutos')+' de inatividade']),p.idleMinutes||5)}</select>
+      <button data-a="unload" class="secondary" ${busy||sending?'disabled':''}>Libertar memória</button></div>
+      <small id="modelLoadState" role="status"></small>
     </div>
     <div data-pane="personal" hidden>
       <label for="instructions">Instruções pessoais</label><textarea id="instructions" maxlength="1600" rows="4" placeholder="Ex. Responde em português europeu e usa exemplos curtos.">${esc(p.instructions)}</textarea>
@@ -73,12 +74,13 @@ function settings(){
       <label>Orchard AI · Orchard Works</label>
       <small>© 2026 André Pereira. Todos os direitos reservados. Os componentes de terceiros mantêm as respetivas licenças.</small>
     </div>
-    ${bar('submit','Guardar',false,'<small>Orchard AI 3.2.0</small><div class="fill"></div>')}`,
+    ${bar('submit','Guardar',false,'<small>Orchard AI 3.3.0</small><div class="fill"></div>')}`,
     async()=>{
       const fields={theme:$('#theme').value,fontSize:$('#fontSize').value,webhook:$('#hook').value,instructions:$('#instructions').value}
       const auto=$('#autoModel').checked
       if(auto!==!!state.prefs.autoModel)fields.autoModel=auto
       if(!auto&&!$('#pmodel').disabled&&$('#pmodel').value!==state.prefs.model)fields.model=$('#pmodel').value
+      if($('#preloadModel').checked!==!!state.prefs.preloadModel)fields.preloadModel=$('#preloadModel').checked
       if($('#idleMinutes')&&Number($('#idleMinutes').value)!==state.prefs.idleMinutes)fields.idleMinutes=Number($('#idleMinutes').value)
       await prefs(fields)
       modal.close();render();box.focus()
@@ -86,6 +88,7 @@ function settings(){
   settingsTab('general')
   const status=$('#artStatus')
   bindModelSettings()
+  displayPreparation()
   rpc('imageSupport').then(r=>status.textContent=r.available?'DreamShaper v8 · Gerador local disponível.':'Gerador opcional ausente. Consulta o guia de instalação.').catch(()=>{})
   const formState=()=>JSON.stringify($$('#modal input,#modal select,#modal textarea').map(el=>el.type==='checkbox'?el.checked:el.value))
   const initial=formState()
