@@ -440,8 +440,7 @@ def stream(model, request, emit, stop):
                 rows[0]['content'] = rows[0]['content'].split('\nRecebeste as imagens do último grupo')[0]
                 rows[0]['content'] += '\nSó tens o texto extraído por OCR. Não inventes detalhes visuais.'
                 emit(dict(type='notice',text='Modelo de texto. Para analisar imagens, escolhe um modelo com visão.'))
-        predict = -1 if engine.continuous_output(request['messages']) else (450 if request.get('web') else 2048)
-        options = dict(num_ctx=limit, num_predict=predict,
+        options = dict(num_ctx=limit, num_predict=-1,
                        temperature=0 if tools or count or request.get('web') else 0.55)
         warm = request.get('warmSeconds')
         keep = f'{warm}s' if request.get('desktopMode') and type(warm) is int and 0 < warm <= 90 else 0

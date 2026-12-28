@@ -6,8 +6,8 @@ O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, d
 
 Em [versões publicadas no GitHub](https://github.com/pereira-andre/Orchard-AI/releases), confirma o número da versão, descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executável precisa dos recursos e bibliotecas que o acompanham. O pacote inclui a janela Electron e o serviço Python. Para usar a aplicação distribuída, não precisas de instalar Python ou Node.js.
 
-- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.0/Orchard-AI-3.0.0-Windows-x64.zip) e abre `OrchardAI.exe`.
-- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.0/Orchard-AI-3.0.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
+- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.1/Orchard-AI-3.0.1-Windows-x64.zip) e abre `OrchardAI.exe`.
+- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.0.1/Orchard-AI-3.0.1-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
 
 Antes de atualizar, sai do Orchard com **Ctrl+Q** e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
 
@@ -133,3 +133,7 @@ python desktop/build.py
 ```
 
 O pacote fica em `artifacts/`. Os testes de documentos e imagens usam ficheiros sintéticos e simulam o motor de geração. Para validar o computador de destino, abre o pacote, anexa uma fotografia, importa uma digitalização e confirma a página indicada na biblioteca. Se instalaste o gerador, cria uma imagem, guarda o PNG e volta a abrir a galeria. A compatibilidade com controladores gráficos, vozes, modelos e políticas de isolamento varia entre sistemas.
+
+## Direitos de autor
+
+© 2026 André Pereira. Todos os direitos reservados. Consulta o aviso do Orchard AI em `licenses/Orchard-AI-LICENSE.txt`. As licenças de terceiros mantêm-se separadas.

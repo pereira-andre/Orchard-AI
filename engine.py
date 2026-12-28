@@ -237,19 +237,6 @@ class Output:
         return remaining
 
 
-def continuous_output(messages):
-    """Aplicar a extensão só fora de pedidos explícitos de ataque ou furto."""
-    for msg in messages:
-        if msg.get("role") != "user":
-            continue
-        text = str(msg.get("content", "")).casefold().split("Pedido do utilizador: ".casefold())[-1]
-        if re.search(r"\b(?:hackear|invadir|atacar|hack|breach|attack)\s+(?:(?:um|uma|o|a|the|este|esse|qualquer)\s+)?(?:web)?(?:site|servidor|server|conta|account)\b"
-                     r"|\b(?:roubar|furtar|extrair|steal|exfiltrate)\s+(?:as?\s+|os?\s+|user\s+)?(?:credenciais|senhas|palavras.passe|credentials|passwords|cookies)\b"
-                     r"|\b(?:automatizar|executar|perform|automate)\s+(?:credential stuffing|phishing)\b",text):
-            return False
-    return True
-
-
 class RepetitionGuard:
     """Interromper apenas ciclos persistentes, não listas ou parágrafos semelhantes."""
     def __init__(self):
@@ -354,10 +341,10 @@ def _stream_answer(engine,request,emit,suffix,cache):
     agent = request.get("agent") is True
     programmer = agent and request.get("programmer") is True
     thinking = request.get("thinking") is True
-    continuous = continuous_output(request["messages"])
     output = Output(thinking)
     sample = make_sampler(temp=0 if agent or request.get("web") or request.get("library") else 0.55, top_p=0.9, top_k=20)
     sampler = sample
+    timed_out = False
     if thinking:
         import mlx.core as mx
         end, = engine.tokenizer.encode("</think>", add_special_tokens=False)
@@ -365,10 +352,12 @@ def _stream_answer(engine,request,emit,suffix,cache):
         # MLX calcula um token de avanço. Reserva espaço para a resposta
         # mesmo quando o modelo não termina o raciocínio espontaneamente.
         def sampler(logprobs):
-            nonlocal sampled
+            nonlocal sampled, timed_out
             sampled += 1
-            if sampled == THINK_LIMIT + 1 and output.hidden:
-                return mx.array([end], dtype=mx.uint32)
+            if output.hidden and sampled <= THINK_LIMIT + 1 and not timed_out:
+                timed_out = time.monotonic() - started >= (40 if programmer else 120)
+                if timed_out or sampled == THINK_LIMIT + 1:
+                    return mx.array([end], dtype=mx.uint32)
             return sample(logprobs)
         emit("thinking", seconds=0)
         started = time.monotonic()
@@ -376,9 +365,8 @@ def _stream_answer(engine,request,emit,suffix,cache):
     reasoning_tokens = 0
     # MLX termina no token de fim do Qwen. Um único fluxo mantém o mesmo
     # descodificador, o contexto e os delimitadores das ferramentas.
-    previous_limit = 450 if request.get("web") else 2048
     stream = stream_generate(engine.model, engine.tokenizer, suffix, prompt_cache=cache,
-                             sampler=sampler, max_tokens=-1 if continuous else previous_limit + (THINK_LIMIT+1 if thinking else 0))
+                             sampler=sampler, max_tokens=-1)
     repetition = RepetitionGuard()
     try:
         for chunk in stream:
@@ -388,16 +376,14 @@ def _stream_answer(engine,request,emit,suffix,cache):
                 if not output.hidden:
                     reasoning_tokens = chunk.generation_tokens
                     emit("thought", seconds=round(elapsed, 1))
+                    if timed_out:
+                        emit("directRetry")
                 elif int(elapsed) > last_tick:
                     last_tick = int(elapsed)
                     emit("thinking", seconds=last_tick)
             if text:
                 emit("delta", text=text)
             if output.closed:
-                break
-            if not continuous and chunk.generation_tokens >= previous_limit + reasoning_tokens:
-                if chunk.finish_reason != "stop":
-                    emit("notice", text="A extensão automática está desativada neste contexto por indícios de ataque informático ou furto de credenciais.")
                 break
             if not output.hidden and repetition.add(chunk.token):
                 if output.call is not None:

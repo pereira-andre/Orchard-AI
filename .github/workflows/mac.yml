@@ -1,0 +1,42 @@
+name: Orchard AI para macOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['build/desktop-*', 'build/mac-*']
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 18
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Validar o motor, as ações e o instalador
+        run: |
+          test "$(uname -m)" = arm64
+          xcrun swiftc --version
+          python -m unittest discover -s tests -p test_engine.py -v
+          python -m unittest discover -s tests -p test_continuous.py -v
+          python -m unittest discover -s tests -p test_programmer.py -v
+      - name: Compilar, assinar localmente e verificar a distribuição
+        run: |
+          umask 022
+          ./build.sh
+          python -B scripts/package_mac.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Orchard-Mac-arm64
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

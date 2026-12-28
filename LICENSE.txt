@@ -1,0 +1,21 @@
+Orchard AI
+© 2026 André Pereira. Todos os direitos reservados.
+Orchard Works é a designação do projeto.
+
+Este aviso abrange o código, a documentação, os elementos gráficos e os
+restantes materiais originais do Orchard AI, na medida em que estejam
+protegidos por direitos de autor.
+
+A publicação do repositório e dos pacotes de instalação não concede uma
+licença de código aberto. A reprodução, a modificação, a redistribuição e a
+exploração comercial dos materiais protegidos dependem de autorização prévia
+por escrito do titular, salvo nos casos permitidos pela lei, pelos termos
+aplicáveis da plataforma ou por outra autorização válida.
+
+As bibliotecas, os modelos de inteligência artificial e os restantes
+componentes de terceiros pertencem aos respetivos titulares e mantêm as
+suas próprias licenças. Este aviso não restringe os direitos concedidos
+por essas licenças nem os direitos que a lei não permite excluir.
+
+Este aviso não reivindica direitos sobre os dados, documentos ou projetos
+dos utilizadores.

@@ -354,9 +354,23 @@ class Orchard:
         web=bool(a['records'].get('sources'))
         if web:
             self.status('A comparar os excertos das fontes…')
-        request=dict(id=a['rid'],messages=a['messages'],agent=a['agent'] and not a.get('summarize'),
+        # Acrescentar as regras só ao pedido atual, sem duplicá-las no
+        # histórico de cada vez que o Programador chama uma ferramenta.
+        messages=a['messages'].copy()
+        if a.get('program'):
+            extra=('Faz uma só chamada de ferramenta por resposta. Aguarda sempre o resultado. '
+                   'Usa apenas pastas existentes. Se o projeto estiver vazio, cria os ficheiros na raiz. '
+                   'Se o pedido limitar a edição a uma expressão, linha ou bloco, substitui apenas '
+                   'esse trecho e preserva os comentários e o restante texto. '
+                   'Indica o caminho efetivo no relatório. Distingue a verificação de sintaxe da execução de testes.')
+        else:
+            extra=('Responde diretamente, mesmo em temas polémicos ou sensíveis. '
+                   'Não recuses um assunto apenas por ser controverso. Evita moralismos. '
+                   'Distingue factos, opiniões e incerteza. Não inventes permissões.')
+        messages[0]=dict(messages[0],content=messages[0]['content']+'\n'+extra)
+        request=dict(id=a['rid'],messages=messages,agent=a['agent'] and not a.get('summarize'),
                      pictures=[] if web else a.get('pictures',[]),
-                     thinking=a['thinking'],web=web,programmer=bool(a.get('program')),
+                     thinking=a['thinking'] and not a.get('directRetry'),web=web,programmer=bool(a.get('program')),
                      readOnly=bool(a.get('program') and a['program'].read_only))
         if a.get('candidates') and not a['agent'] and not web:
             request['library']=a['candidates']

@@ -109,6 +109,13 @@ class LocalChat(unittest.TestCase):
         self.assertEqual(len(self.requests),2)
         self.assertFalse(any(e['type'] in ('tool','delta','done') for e in self.events))
 
+    def test_length_independent_of_subject_and_history(self):
+        for topic in ('história da imprensa', 'como impedir alguém de roubar credenciais'):
+            self.messages[1]['content'] = 'Resume um artigo sobre ' + topic
+            self.replies += [response(META),response(dict(DONE,message=dict(content='Ok')))]
+            self.submit(desktopMode=True,web=True)
+            self.assertEqual(self.requests[-1][2]['options']['num_predict'],-1)
+
     def test_inventory(self):
         installed = dict(name=MODEL, size=2350000000)
         self.replies.append(response(dict(models=[installed, None, dict(name='ausente'),

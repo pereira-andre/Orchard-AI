@@ -54,6 +54,7 @@ def windows_icon(source, target):
 
 def licenses(target):
     target.mkdir(exist_ok=True)
+    shutil.copyfile(ROOT / 'LICENSE.txt', target / 'Orchard-AI-LICENSE.txt')
     shutil.copyfile(ROOT / 'ui/markdown-it-LICENSE.txt', target / 'markdown-it.txt')
     for package in ('pypdf', 'certifi', 'PyInstaller','pillow','pillow-heif','pypdfium2','striprtf',
                     'PyNaCl','cryptography','cffi','pycparser', *(['Send2Trash','zstandard'] if sys.platform=='linux' else [])):

@@ -190,7 +190,7 @@ A resposta continua na mesma mensagem até o Qwen indicar que terminou. Para par
 
 Durante uma geração longa, o Orchard mantém o pedido e uma janela dos 16 384 tokens mais recentes na memória de atenção. O modelo pode perder pormenores das primeiras partes em respostas muito extensas. O texto completo continua disponível no histórico.
 
-A atualização aplica-se a respostas novas. As respostas antigas ficam como foram guardadas. Se o Orchard detetar nos pedidos recentes indícios de ataque a sistemas ou furto de credenciais, mantém o limite anterior. A deteção usa expressões de texto locais e pode enganar-se.
+A atualização aplica-se a respostas novas. As respostas antigas ficam como foram guardadas. O assunto do pedido e o histórico não alteram a extensão da resposta. Continuam a aplicar-se a capacidade de contexto do modelo e a deteção de ciclos de repetição. As respostas e eventuais recusas também dependem do modelo instalado.
 
 ## Trabalhar com documentos
 

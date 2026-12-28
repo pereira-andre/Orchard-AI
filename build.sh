@@ -30,6 +30,7 @@ if [[ "$out" == build-test ]]; then
 fi
 cp ./*.py "$resources/"
 cp -R ui/. "$resources/ui"
+cp LICENSE.txt "$resources/ui/Orchard-AI-LICENSE.txt"
 cp Orchard.icns "$resources/"
 test -f "$resources/service.py"
 test -f "$resources/ui/index.html"
