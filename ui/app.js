@@ -137,6 +137,7 @@ function composer(){
   if(!mic)$('#recordTime').textContent=''
   if(box.value!==d.text)box.value=d.text
   smartComposer(d)
+  showModeSuggestion(d)
   fit()
 }
 function renderMarkdown(text){
@@ -178,28 +179,31 @@ function answerHTML(t){
   }
   return template.innerHTML
 }
+function turnActions(t,index){
+  const m=t.meta||{}
+  const tool=(a,i,label,cls='')=>`<button title="${label}" class="icon ${cls}" data-a="${a}" data-id="${esc(t.id)}">${icon(i,16)}</button>`
+  let actions=''
+  const voice=speaking===t.id
+  if(t.text&&!m.art&&!m.artDeleted)actions+=tool('copy','copy','Copiar resposta')+tool('speak',voice?'stop':'audio',voice?'Parar leitura':'Ouvir resposta',voice?'playing':'')
+  if(index===turns.length-1&&!m.written&&!m.installed&&!m.terminal&&!busy)actions+=tool('retry','retry','Gerar de novo')
+  if(t.text&&!m.art&&!m.artDeleted)actions+=tool('remember','brain','Guardar na memória')
+  if(t.text&&!m.art&&!m.artDeleted)actions+=smartAnswer(t)+tool('openWork','pen','Abrir na área de trabalho')
+  if(m.art)actions+=tool('artSave','download','Guardar imagem')
+  if(t.text&&state.prefs.webhook)actions+=tool('automate','n8n','Enviar para o n8n')
+  const thought=m.thoughtSeconds==null?'':' · Raciocinou '+(m.thoughtSeconds<1?'menos de 1':Math.round(m.thoughtSeconds))+' s'
+  const metric=`${m.art?esc(m.art.style)+' · '+m.art.width+' × '+m.art.height:m.artDeleted?'Galeria':esc(modelLabel(m.model))}${thought}${m.tps?' · '+Number(m.tps).toLocaleString('pt-PT')+' tokens/s':''}`
+  actions+=m.selection?`<details class="metrics chosenModel"><summary title="Porquê este modelo?">${icon('wand',13)}${metric}${icon('chev',13)}</summary><span>${esc(m.selection)}</span></details>`:
+    `<span class="metrics" title="${Number(m.tokens||0)} tokens">${metric}</span>`
+  return actions
+}
 function turnHTML(t,index){
   const m=t.meta||{}
   if(t.role==='user'){
     return `<article class="user" data-turn="${esc(t.id)}"><div class="docs">${(m.docs||[]).map(attachmentView).join('')}</div><div class="bubble">${esc(t.text)}</div>${smartEdit(t)}</article>`
   }
   const live=!!t.live
-  const tool=(a,i,label,cls='')=>`<button title="${label}" class="icon ${cls}" data-a="${a}" data-id="${t.id}">${icon(i,16)}</button>`
   const steps=m.team?smartReport(m):m.steps?.length?`<details class="steps"><summary>${m.steps.length===1?'1 operação':m.steps.length+' operações'}</summary>${m.steps.map(s=>`<p>${esc(s)}</p>`).join('')}</details>`:''
-  let actions=''
-  if(!live){
-    const voice=speaking===t.id
-    if(t.text&&!m.art&&!m.artDeleted)actions+=tool('copy','copy','Copiar resposta')+tool('speak',voice?'stop':'audio',voice?'Parar leitura':'Ouvir resposta',voice?'playing':'')
-    if(index===turns.length-1&&!m.written&&!m.installed&&!m.terminal&&!busy)actions+=tool('retry','retry','Gerar de novo')
-    if(t.text&&!m.art&&!m.artDeleted)actions+=tool('remember','brain','Guardar na memória')
-    if(t.text&&!m.art&&!m.artDeleted)actions+=smartAnswer(t)+tool('openWork','pen','Abrir na área de trabalho')
-    if(m.art)actions+=tool('artSave','download','Guardar imagem')
-    if(t.text&&state.prefs.webhook)actions+=tool('automate','n8n','Enviar para o n8n')
-    const thought=m.thoughtSeconds==null?'':' · Raciocinou '+(m.thoughtSeconds<1?'menos de 1':Math.round(m.thoughtSeconds))+' s'
-    const metric=`${m.art?esc(m.art.style)+' · '+m.art.width+' × '+m.art.height:m.artDeleted?'Galeria':esc(modelLabel(m.model))}${thought}${m.tps?' · '+Number(m.tps).toLocaleString('pt-PT')+' tokens/s':''}`
-    actions+=m.selection?`<details class="metrics chosenModel"><summary title="Porquê este modelo?">${icon('wand',13)}${metric}${icon('chev',13)}</summary><span>${esc(m.selection)}</span></details>`:
-      `<span class="metrics" title="${Number(m.tokens||0)} tokens">${metric}</span>`
-  }
+  const actions=live?'':turnActions(t,index)
   return `<article class="assistant" data-turn="${esc(t.id)}" ${live?'id="live"':''}><img class="avatar" alt="Orchard AI" src="mark.svg"><div>${steps}${commandView(m.terminal,live)}<div class="markdown">${m.art?artView(m.art):answerHTML(t)}</div>${live&&!t.text?`<div class="progress">${esc(t.status)}</div>`:''}${live&&busy.proposal?'<button data-a="review" class="secondary">Rever pedido</button>':''}${m.stopped?'<div class="notice">Resposta interrompida.</div>':''}${m.error?`<div class="error">${esc(m.error)}</div>`:''}${(m.notes||[]).map(n=>`<div class="notice">${esc(n)}</div>`).join('')}${programReport(m)}${sourcesView(m)}${bookSources(m,t.id)}<div class="actions">${actions}</div></div></article>`
 }
 function goEnd(){
@@ -212,6 +216,61 @@ thread.onscroll=()=>{
   $('#down').hidden=scrolling
   smartSchedule()
 }
+// Os nós são as chaves fracas. Ao bloquear o cofre ou trocar de conversa,
+// nenhuma lista paralela retém o histórico nem as imagens anteriores.
+const visibleTurns=new WeakMap()
+function actionState(t,index){
+  return {turn:t,last:index===turns.length-1&&!busy,voice:speaking===t.id,
+    webhook:!!state.prefs.webhook,starred:!!t.meta?.starred,label:modelLabel(t.meta?.model)}
+}
+function refreshActions(row,t,index,saved){
+  if(t.role==='user')return
+  const next=actionState(t,index)
+  if(saved.last===next.last&&saved.voice===next.voice&&saved.webhook===next.webhook&&
+      saved.starred===next.starred&&saved.label===next.label)return
+  updateBlocks(row.querySelector('.actions'),fragment(turnActions(t,index)))
+  visibleTurns.set(row,next)
+}
+function fragment(html){
+  const template=document.createElement('template')
+  template.innerHTML=html
+  return template.content
+}
+// Atualiza apenas os blocos alterados da resposta em curso. Ao acrescentar
+// texto, não substitui os nós com seleção, foco ou detalhes já abertos.
+function updateBlocks(parent,source){
+  let node=parent.firstChild
+  for(const item of [...source.childNodes]){
+    if(!node){parent.append(item);continue}
+    if(node.isEqualNode(item)){node=node.nextSibling;continue}
+    if(node.nodeType===3&&item.nodeType===3){
+      if(item.data.startsWith(node.data))node.appendData(item.data.slice(node.length))
+      else node.data=item.data
+      node=node.nextSibling
+      continue
+    }
+    const matches=n=>n.nodeName===item.nodeName&&n.nodeType===1&&
+      n.getAttribute('class')===item.getAttribute('class')&&n.dataset.a===item.dataset.a
+    let match=node
+    while(match&&!matches(match))match=match.nextSibling
+    if(!match){parent.insertBefore(item,node);continue}
+    while(node!==match){const old=node;node=node.nextSibling;old.remove()}
+    node=match.nextSibling
+    if(match.localName==='details')item.open=match.open
+    if(match.cloneNode(false).isEqualNode(item.cloneNode(false)))updateBlocks(match,item)
+    else match.replaceWith(item)
+  }
+  while(node){const old=node;node=node.nextSibling;old.remove()}
+}
+function refreshLive(row,t,index){
+  const next=fragment(turnHTML(t,index)).firstElementChild
+  updateBlocks(row,next)
+  if(!t.live){
+    row.removeAttribute('id')
+    row.dataset.turn=t.id
+    visibleTurns.set(row,actionState(t,index))
+  }
+}
 let paintTimer=null
 function appendDelta(turn,text){
   turn.text+=text
@@ -222,7 +281,7 @@ function appendDelta(turn,text){
     const el=$('#live .markdown')
     if(!el)return
     $('#live .progress')?.remove()
-    el.innerHTML=renderMarkdown(turn.text)
+    updateBlocks(el,fragment(renderMarkdown(turn.text)))
     if(scrolling)goEnd()
     turn.nextPaint=performance.now()+(turn.text.length>16000?180:turn.text.length>4000?100:40)
   }
@@ -230,20 +289,51 @@ function appendDelta(turn,text){
   if(delay>0)paintTimer=setTimeout(paint,delay)
   else paint()
 }
-function messages(bottom=false){
+function messages(bottom=false,completed=null){
   clearTimeout(paintTimer)
   paintTimer=null
   document.body.classList.toggle('empty',!cid)
-  $('#messages').innerHTML=turns.map(turnHTML).join('')+(current()?turnHTML(busy):'')
-  if(!current())watchImages()
-  if(bottom||scrolling)goEnd()
+  const list=$('#messages'), live=current()?busy:null
+  const length=turns.length+(live?1:0)
+  let row=list.firstElementChild, index=0
+  const same=row&&visibleTurns.get(row)?.turn===(turns[0]||live)
+  // O serviço devolve apenas as novas mensagens ao enviar. O prefixo
+  // inalterado conserva os nós, incluindo o estado dos controlos nativos.
+  for(;row&&index<length;index++){
+    const t=turns[index]||live, saved=visibleTurns.get(row)
+    if(t===completed&&row.id==='live')refreshLive(row,t,index)
+    else if(saved?.turn!==t)break
+    else if(t===live)refreshLive(row,t,index)
+    else refreshActions(row,t,index,saved)
+    row=row.nextElementSibling
+  }
+  let images=!!completed?.meta?.art
+  if(row){
+    images=true
+    while(list.lastElementChild!==row)list.lastElementChild.remove()
+    row.remove()
+  }
+  if(index<length){
+    const added=turns.slice(index)
+    if(live)added.push(live)
+    const previous=list.lastElementChild
+    list.insertAdjacentHTML('beforeend',added.map((t,i)=>turnHTML(t,index+i)).join(''))
+    row=previous?previous.nextElementSibling:list.firstElementChild
+    for(const t of added){
+      if(t.meta?.art)images=true
+      visibleTurns.set(row,actionState(t,index++))
+      row=row.nextElementSibling
+    }
+  }
+  if(images)watchImages()
+  if(scrolling||bottom&&!same)goEnd()
 }
-function render(bottom=false){
+function render(bottom=false,completed=null){
   if(typeof hubFile!=='undefined'&&hubFile&&hubFile.pid!==pid&&$('#workPane')){
     $('#workPane').remove();document.body.classList.remove('hasWork')
   }
-  navigation();messages(bottom);composer()
-  if(bottom)goEnd()
+  navigation();messages(bottom,completed);composer()
+  if(bottom&&scrolling)goEnd()
 }
 async function openChat(id=null,folder=pid){
   if(sending)return
@@ -287,9 +377,25 @@ async function send(retry=false,operation=''){
   if(busy||sending||mic)return
   const d=draft()
   if(!operation&&!retry&&(!d.text.trim()&&(programmer||d.entry||!d.docs.length)||d.docs.some(v=>!v.id)))return
-  if(retry&&programmer!==!!turns.at(-1)?.meta.programmer)throw Error('Volta ao modo original para repetir este pedido.')
+  if(retry){
+    const target=turns.at(-1), original=turns.at(-2)?.meta||target?.meta||{}
+    const code=!!original.programmer, tools=code||!!original.agent
+    if(programmer!==code||agent!==tools){
+      const mode=code?'Programador':tools?'Agente':'Conversa'
+      const scope=tools?'O modo '+mode+' pode consultar a pasta «'+project().folder+'». Continuas a confirmar as alterações.':'O pedido original foi feito sem acesso de Agente à pasta.'
+      confirmAction('Repetir em '+mode+'?',scope+' A nova resposta vai substituir a anterior.','Repetir em '+mode,async()=>{
+        if(busy||sending||target!==turns.at(-1))throw Error('A conversa mudou. Volta a abri-la.')
+        modal.close()
+        if(tools&&!project().folder)return projectDialog(pid,code?'programmer':true)
+        programmer=code;agent=tools;composer()
+        await send(true)
+      })
+      modal.querySelector('[data-a=close].secondary')?.focus()
+      return
+    }
+  }
   if(programmer&&operation)throw Error('Sai do Programador para atuar na pasta original.')
-  const programming=!operation&&(retry?!!turns.at(-1)?.meta.programmer:programmer)
+  const programming=!operation&&programmer
   if(programming&&!project().folder)return projectDialog(pid,'programmer')
   if(!project().folder&&!operation&&!retry&&(d.entry===RUN||(!d.entry&&/^\/(terminal|cmd|lixo|pasta|mover|copiar)\s/i.test(d.text.trim()))))return projectDialog(pid,'folder')
   const model=state.prefs.model, old=cid||'new'+pid
@@ -299,12 +405,18 @@ async function send(retry=false,operation=''){
   box.disabled=true
   try{
     const book=!retry&&!operation&&!agent&&!d.entry?d.book?.id:null
-    const res=await rpc('send',{model,cid,pid,team,book:book||null,useLibrary:!d.skipBooks,text:operation||d.text,entry:operation||programming?'':(d.entry||''),docs:retry||operation?[]:d.docs.map(f=>f.id),agent:agent||programming,programmer:programming,retry})
+    const knownCount=turns.length-(retry?2:0)
+    const knownLast=turns[knownCount-1]?.id||null
+    const res=await rpc('send',{model,cid,pid,team,knownCount,knownLast,retryId:retry?turns.at(-1).id:null,book:book||null,useLibrary:!d.skipBooks,text:operation||d.text,entry:operation||programming?'':(d.entry||''),docs:retry||operation?[]:d.docs.map(f=>f.id),agent:agent||programming,programmer:programming,retry})
     if(!retry){
       drafts.delete(old)
       if(operation)drafts.set(res.cid,d)
     }
-    state=res.state;cid=res.cid;turns=res.turns
+    state=res.state;cid=res.cid
+    if(res.appendTurn){
+      turns.length=knownCount
+      turns.push(res.appendTurn)
+    }else turns=res.turns
     busy={cid,live:true,text:'',status:'A iniciar…',meta:{model:res.model||model,selection:res.selection,agent:agent||programming,programmer:programming,steps:[]}}
     busy.meta.team=turns.at(-1)?.meta?.team
   }finally{sending=false;box.disabled=false;render(true);box.focus()}
@@ -368,7 +480,8 @@ function receiveEvent(e){
       if(t)t.output+=e.text
       const area=$('#live .output')
       if(current()&&area&&t){
-        area.textContent=t.output
+        if(area.firstChild)area.firstChild.appendData(e.text)
+        else area.textContent=t.output
         area.scrollTop=area.scrollHeight
         if(scrolling)goEnd()
       }
@@ -381,15 +494,22 @@ function receiveEvent(e){
       if(current()&&(!modal.open||modal.dataset.kind==='review'))review()
       break
     case 'end':
-      if(current())turns.push(e.turn)
+      const completed=current()?e.turn:null
+      if(completed)turns.push(completed)
       if(modal.open&&modal.dataset.kind==='review')modal.close()
       const lastModel=e.turn.meta.model||busy.meta.model
       state.loaded=e.turn.meta.stopped||state.platform==='desktop'||lastModel?.startsWith('ollama:')?null:lastModel
       if(busy.meta.programmer)perform(refreshRecovery)
-      busy=null;render()
+      busy=null;render(false,completed)
       return
   }
-  if(current())messages()
+  if(current()){
+    const row=$('#live')
+    if(!row||visibleTurns.get(row)?.turn!==busy)return messages()
+    clearTimeout(paintTimer);paintTimer=null
+    refreshLive(row,busy,turns.length)
+    if(scrolling)goEnd()
+  }
 }
 window.receive=e=>{
   if(e.event){receiveEvent(e);return}
@@ -400,14 +520,56 @@ window.receive=e=>{
 }
 
 
-function hidePopup(){popup.hidden=true;popup.innerHTML=''}
+let menuAnchor=null
+function hidePopup(restore=false){
+  const anchor=menuAnchor
+  menuAnchor=null
+  anchor?.setAttribute('aria-expanded','false')
+  popup.hidden=true
+  popup.replaceChildren()
+  if(restore===true)anchor?.focus({preventScroll:true})
+}
+function menuKey(e){
+  if(e.isComposing||e.altKey||e.ctrlKey||e.metaKey)return false
+  if(popup.hidden){
+    if(['ArrowDown','ArrowUp'].includes(e.key)&&e.target.matches?.('button[aria-haspopup=menu]')){
+      e.preventDefault()
+      e.target.click()
+      if(!popup.hidden&&e.key==='ArrowUp')popup.lastElementChild?.focus()
+      return true
+    }
+    return false
+  }
+  if(e.key==='Escape'||e.key==='Tab'){
+    if(e.key==='Escape')e.preventDefault()
+    hidePopup(true)
+    return true
+  }
+  if(!popup.contains(e.target))return false
+  const items=Array.from(popup.children),i=items.indexOf(e.target),n=items.length
+  const next={ArrowDown:(i+1)%n,ArrowUp:(i+n-1)%n,Home:0,End:n-1}[e.key]
+  if(!items[next])return false
+  e.preventDefault()
+  items[next].focus()
+  return true
+}
 function menu(anchor,items,above=false){
-  popup.innerHTML=items.map(([a,i,name,id='',info='',check=false])=>`<button data-a="${a}" data-id="${esc(id)}" class="${a==='delete'?'red':''}">${icon(i,16)}<span>${name}${info?`<small>${info}</small>`:''}</span>${check?icon('check',16):''}</button>`).join('')
+  hidePopup()
+  menuAnchor=anchor
+  anchor.setAttribute('aria-expanded','true')
+  popup.setAttribute('aria-label',anchor.getAttribute('aria-label')||anchor.title||anchor.textContent)
+  popup.innerHTML=items.map(([a,i,name,id='',info='',check=false])=>{
+    const radio=['chatMode','agentMode','programMode','chooseAuto','chooseModel'].includes(a)
+    const role=radio?'role="menuitemradio" aria-checked="'+check+'"':'role="menuitem"'
+    return `<button tabindex="-1" ${role} data-a="${a}" data-id="${esc(id)}" class="${a==='delete'?'red':''}">${icon(i,16)}<span>${name}${info?`<small>${info}</small>`:''}</span>${check?icon('check',16):''}</button>`
+  }).join('')
   popup.hidden=false
   const b=anchor.getBoundingClientRect(),h=popup.offsetHeight,w=popup.offsetWidth
   popup.style.left=Math.max(9,Math.min(innerWidth-w-12,b.left))+'px'
   const top=(above||b.bottom+h+10>innerHeight)?b.top-h-6:b.bottom+6
   popup.style.top=Math.max(9,Math.min(innerHeight-h-12,top))+'px'
+  const active=popup.querySelector('[aria-checked=true]')||popup.firstElementChild
+  active?.focus()
 }
 function dialog(title,content,kind='',wide=false){
   hidePopup()
@@ -431,14 +593,17 @@ function projectDialog(id,activate=false){
   const p=id?project(id):{name:'',notes:'',folder:''}
   const fixed=p.folder&&state.chats.some(c=>c.pid===id)
   const del=id&&id!=='personal'?`<button class="icon red" title="Eliminar projeto" data-a="deleteProject" data-id="${id}">${icon('trash',17)}</button><div class="fill"></div>`:''
-  form(id?'Editar projeto':'Novo projeto',`
+  const code=activate==='programmer'
+  const help=code?'O Programador edita e testa numa cópia isolada, sem rede. Revê as diferenças e decide se as queres aplicar à pasta original.':
+    'O Agente pode consultar esta pasta e propor edições. Cada gravação precisa da tua confirmação.'
+  form(code?'Escolher pasta para o Programador':id?'Editar projeto':'Novo projeto',`
     <label for="pname">Nome</label>
-    <input autofocus id="pname" value="${esc(p.name)}" maxlength="48" placeholder="Ex. Viagens">
+    <input ${code?'':'autofocus'} id="pname" value="${esc(p.name)}" maxlength="48" placeholder="Ex. Viagens">
     <label for="folder">Pasta no Mac${activate?'':' · opcional'}</label>
-    <div class="line"><input id="folder" readonly value="${esc(p.folder)}" placeholder="Sem pasta associada">${fixed?'<button class="secondary" data-a="clearFolder">Desassociar</button>':'<button class="secondary" data-a="folder">Escolher</button><button class="icon" data-a="clearFolder" title="Desassociar pasta">'+icon('x',15)+'</button>'}</div>
-    <small>${fixed?'O histórico está associado a esta pasta. Para usar outra, cria um projeto.':'O Agente pode consultar esta pasta e propor edições. Cada gravação precisa da tua confirmação.'}</small>
+    <div class="line"><input id="folder" readonly value="${esc(p.folder)}" placeholder="Sem pasta associada">${fixed?'<button class="secondary" data-a="clearFolder">Desassociar</button>':'<button class="secondary" data-a="folder" '+(code?'autofocus':'')+'>Escolher</button><button class="icon" data-a="clearFolder" title="Desassociar pasta">'+icon('x',15)+'</button>'}</div>
+    <small>${fixed?'O histórico está associado a esta pasta. Para usar outra, cria um projeto.':help}</small>
     <label for="notes">Instruções do projeto</label><textarea rows="4" id="notes" placeholder="O que deve o Qwen ter em conta em todas as conversas deste projeto?" maxlength="1800">${esc(p.notes)}</textarea>
-    ${bar('submit',id?'Guardar':'Criar projeto',false,del)}`,async()=>{
+    ${bar('submit',code?'Associar e continuar':id?'Guardar':'Criar projeto',false,del)}`,async()=>{
       const folder=$('#folder').value
       if(activate&&!folder)throw Error('Escolhe a pasta de trabalho do projeto.')
       const res=await rpc('project',{pid:id||null,name:$('#pname').value,notes:$('#notes').value,folder})
@@ -550,7 +715,7 @@ async function action(a,id,el){
       }
       break
     case 'deleteProject':
-      confirmAction('Eliminar projeto?',`O projeto «${project(id).name}» e as respetivas conversas, imagens, anexos, agentes, biblioteca e memórias de projeto serão apagados. Os ficheiros da pasta ficam no Mac.`, 'Eliminar',async()=>{
+      confirmAction('Eliminar projeto?',`O projeto «${project(id).name}» e as respetivas conversas, imagens, anexos, automatizações, biblioteca e memórias de projeto serão apagados. Os ficheiros da pasta ficam no Mac.`, 'Eliminar',async()=>{
         const chats=state.chats.filter(c=>c.pid===id)
         state=await rpc('deleteProject',{pid:id})
         chats.forEach(c=>dropDraft(c.id));dropDraft('new'+id)
@@ -583,6 +748,14 @@ async function action(a,id,el){
     case 'thinking':
       await prefs({thinking:!state.prefs.thinking})
       composer();box.focus();break
+    case 'tryMode':
+      if(id&&id===suggestedMode(draft()))return selectMode(id)
+      break
+    case 'dismissMode':
+      draft().ignoreMode=true
+      showModeSuggestion(draft())
+      box.focus()
+      break
     case 'mode':return modeMenu(el)
     case 'chatMode':return selectMode('chat')
     case 'agentMode':return selectMode('agent')
@@ -662,6 +835,7 @@ document.onkeydown=e=>{
       perform(()=>vaultAction('vaultUnlock'))
     return
   }
+  if(!modal.open&&menuKey(e))return
   if(modal.open&&modal.dataset.kind==='vault'){
     if(vaultBusy){e.preventDefault();return}
     if(e.key==='Enter'){e.preventDefault();return}
@@ -672,7 +846,7 @@ document.onkeydown=e=>{
     return
   }
   if(e.key==='Escape'){
-    if(!popup.hidden){hidePopup();return}
+    if(!popup.hidden){hidePopup(true);return}
     if(modal.open){
       if(modal.dataset.kind==='creating'){e.preventDefault();perform(cancelCreation)}
       return
@@ -692,6 +866,9 @@ document.onkeydown=e=>{
     e.preventDefault();perform(()=>action(({k:'search',o:'attach',b:'sidebar'})[e.key.toLowerCase()]))
   }
 }
+document.addEventListener('focusin',e=>{
+  if(!popup.hidden&&!popup.contains(e.target)&&menuAnchor!==e.target)hidePopup()
+})
 document.onmousedown=e=>{
   if(!popup.contains(e.target))hidePopup()
   if(e.button===0&&e.target.closest('.dragbar')&&!e.target.closest('button'))post({action:'drag'})
@@ -700,7 +877,7 @@ document.onclick=e=>{
   const el=e.target.closest('button[data-a]')
   if(!el||el.disabled)return
   if((['approve','visit','recover','bookImport','bookDelete','bookToggle','bookAsk'].includes(el.dataset.a)||/^(routine|vault)/.test(el.dataset.a))&&!e.isTrusted&&!window.webkit.messageHandlers.test)return
-  if(popup.contains(el))hidePopup()
+  if(popup.contains(el))hidePopup(true)
   perform(()=>action(el.dataset.a,el.dataset.id,el))
 }
 window.onresize=()=>{hidePopup();if(state)fit()}

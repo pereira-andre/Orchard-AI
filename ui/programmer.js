@@ -1,12 +1,39 @@
 'use strict'
 let programmer=false
 
+// Reconhece só pedidos explícitos no rascunho local. Não consulta os ficheiros.
+function suggestedMode(d){
+  if(agent||programmer||busy||sending||mic||d.ignoreMode||d.docs.length||d.book||d.team||d.entry)return ''
+  const text=d.text.trimStart().slice(0,320).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+    .replace(/^(?:por favor[,\s]+)?(?:(?:podes|consegues|poderias)\s+)?/,'')
+  if(/\b(?:nao|apenas|explica\w*|sem (?:alterar|editar|executar|mexer|gravar))\b/.test(text))return ''
+  const edit=/^(?:implementa|corrig[ei]|melhora|altera|refatora|atualiza|edita|adiciona|cria|escreve|executa|corre)r?\b/.test(text)
+  const code=/\b(?:codigo|funcao|metodo|classe|testes?|bug|erro|compilacao|componente|funcionalidade)\b|\.(?:py|js|ts|jsx|tsx|swift|java|cpp|html|css|go|php|sql|sh)\b/.test(text)
+  if(edit&&code)return 'programmer'
+  const operation=/^(?:le|lista|procura|mostra|abr[ei]|cria|edita|altera|organiza|copia|move|renomeia|apaga|executa|corre)r?\b/.test(text)
+  if(operation&&/\b(?:ficheiros?|pastas?|diretorios?|terminal|comandos?)\b/.test(text))return 'agent'
+  return ''
+}
+
+function showModeSuggestion(d){
+  const row=$('#modeSuggestion'),mode=suggestedMode(d)
+  row.hidden=!mode
+  const button=row.querySelector('[data-a=tryMode]')
+  if(!mode)return
+  button.title=project().folder?'Mudar de modo sem enviar':'Escolher a pasta antes de mudar de modo'
+  if(button.dataset.id===mode)return
+  const code=mode==='programmer',name=code?'Programador':'Agente'
+  row.querySelector('span').textContent=code?'Editar e testar numa cópia':'Trabalhar com ficheiros e comandos'
+  button.dataset.id=mode
+  button.textContent='Usar '+name
+}
+
 function modeMenu(el){
   const folder=project().folder
   const items=[
     ['chatMode','chat','Conversa','','Usar mensagens e anexos',!agent],
     ['agentMode','agent','Agente','',folder?'Ficheiros, terminal e pesquisa com autorização':'Associar uma pasta para começar',agent&&!programmer],
-    ['programMode','code','Programador','',folder?'Editar e testar numa cópia isolada':'Editar e testar código numa pasta',programmer]
+    ['programMode','code','Programador','',folder?'Editar e testar numa cópia isolada':'Escolher a pasta e trabalhar numa cópia',programmer]
   ]
   menu(el,items,true)
 }
@@ -60,7 +87,7 @@ function modelNotes({spec,overview,review}){
   const notes=fields.filter(([,text])=>typeof text==='string'&&text.trim()).map(([label,text])=>
     `<div class="notice"><strong>${label}</strong></div><div class="value">${esc(text)}</div>`).join('')
   if(!notes)return ''
-  return `<details class="modelNotes" open style="padding:10px 13px;background:var(--code);border-radius:10px;font-size:13px">
+  return `<details class="modelNotes" style="padding:10px 13px;background:var(--code);border-radius:10px;font-size:13px">
     <summary>${icon('chat',15)} <strong>Análise do modelo</strong></summary>${notes}</details>`
 }
 
@@ -78,9 +105,9 @@ function programReport(m){
   if(!notes&&!m.checks?.length&&!m.changed?.length)return ''
   const files=(m.changed||[]).map(name=>`<li>${esc(name)}</li>`).join('')
   return `<details class="programReport"><summary>${icon('code',15)} Relatório do Programador</summary>
-    ${notes?`<div style="margin:3px 13px 10px">${notes}</div>`:''}
     ${files?`<div class="fieldname">${m.written?'Ficheiros alterados':'Ficheiros na cópia'}</div><ul>${files}</ul>`:''}
-    ${checksView(m.checks)}</details>`
+    ${checksView(m.checks)}
+    ${notes?`<div style="margin:3px 13px 10px">${notes}</div>`:''}</details>`
 }
 
 function programReview(p){
@@ -102,13 +129,13 @@ function programReview(p){
     const count=p.files.length, tests=new Set(p.testChanges||[])
     title='Rever '+(count===1?'1 ficheiro':count+' ficheiros')
     label='Aplicar ao projeto'
-    body=folder('Pasta de destino',p.root)+modelNotes(p)+checksView(p.checks)
+    body=folder('Pasta de destino',p.root)+checksView(p.checks)
     body+='<div class="changes">'+p.files.map((f,i)=>{
       const test=tests.has(f.path)
       const kind=test?'<strong>Teste alterado</strong>':f.created?'Novo':'Alterado'
       return `<details ${i===0||test?'open':''}><summary><span class="value">${esc(f.path)}</span> <span class="kind">${kind}</span></summary><pre class="review" dir="ltr">${diffLines(f.diff)}</pre></details>`
-    }).join('')+'</div>'
-    warning=tests.size?'Revê as diferenças e confirma que os testes alterados preservam as verificações originais.':'Confere as verificações e as diferenças abaixo da análise do modelo.'
+    }).join('')+'</div>'+modelNotes(p)
+    warning=tests.size?'Revê as diferenças e confirma que os testes alterados preservam as verificações originais.':'Revê as diferenças e os resultados das verificações.'
     warning+=' O Orchard guarda uma cópia dos originais antes de aplicar o conjunto.'+(p.orchard?' A instalação da aplicação é confirmada à parte.':'')
   }else if(p.kind==='program_install'){
     title='Instalar a nova versão do Orchard AI?'

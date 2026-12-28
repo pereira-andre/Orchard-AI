@@ -10,7 +10,7 @@ function vaultSettings(){
   const actions=v.encrypted?
     '<button data-a="vaultLock" class="secondary">Bloquear</button><button data-a="vaultChange" class="secondary">Mudar palavra-passe</button><button class="secondary red" data-a="vaultDisable">Desativar</button>':
     v.available&&!full?'<button data-a="vaultEnable" class="secondary">Ativar encriptação</button>':''
-  const detail=v.encrypted?'O histórico e os agentes estão encriptados no disco. Bloqueia o cofre com ⇧⌘L para suspender os agentes.':
+  const detail=v.encrypted?'O histórico e as automatizações estão encriptados no disco. Bloqueia o cofre com ⇧⌘L para suspender as automatizações.':
     'A base de dados está guardada sem encriptação adicional. Podes protegê-la com uma palavra-passe.'
   const limit=!v.available?'A encriptação requer a biblioteca libsodium e SQLite com serialização.':
     full?(v.encrypted?'Aproximas-te do limite de '+vaultSize(v.limit)+'. Desativa o cofre antes de guardar mais dados.':'A ativação requer uma base de dados até '+vaultSize(v.enableLimit)+'.'):''
@@ -40,7 +40,7 @@ function showLock(v){
   for(const id of ['projects','chats','crumb','messages','attachments','chatTitle','toast','model','toolsNote','programFolder'])$('#'+id).replaceChildren()
   $('#vaultPass').value=''
   $('#vaultError').textContent=''
-  $('#lockedHint').textContent=v.available?'Desbloqueia o cofre para abrir as conversas e retomar os agentes.':'A biblioteca de encriptação está indisponível. Reinstala a libsodium para abrires o cofre.'
+  $('#lockedHint').textContent=v.available?'Desbloqueia o cofre para abrir as conversas e retomar as automatizações.':'A biblioteca de encriptação está indisponível. Reinstala a libsodium para abrires o cofre.'
   $('#vaultPass').disabled=$('[data-a=vaultUnlock]').disabled=!v.available
   document.documentElement.dataset.theme=dark.matches?'dark':'light'
   document.body.classList.add('vaultLocked')
@@ -73,10 +73,10 @@ function askVault(op){
   const creatingKey=op==='vaultEnable'||op==='vaultChange'
   const hasDraft=[...drafts.values()].some(d=>d.text||d.docs.length)
   const info={
-    vaultEnable:'Protege conversas, anexos guardados, imagens, definições e agentes. Fecha outras versões do Orchard e guarda uma cópia segura antes de continuar. Os originais, as cópias anteriores e as exportações ficam fora do cofre.',
+    vaultEnable:'Protege conversas, anexos guardados, imagens, definições e automatizações. Fecha outras versões do Orchard e guarda uma cópia segura antes de continuar. Os originais, as cópias anteriores e as exportações ficam fora do cofre.',
     vaultChange:'A nova palavra-passe protege a base de dados atual. Cópias anteriores continuam a usar a proteção que tinham.',
     vaultDisable:'O Orchard voltará a guardar a base de dados local sem encriptação adicional. Na próxima abertura não será pedida a palavra-passe.',
-    vaultLock:'Os agentes ficam suspensos até voltares a abrir o cofre.'+(hasDraft?(state.prefs.saveDrafts?' Os rascunhos de texto guardados ficam no cofre. Os anexos pendentes e os pedidos de ferramentas serão descartados.':' Tens rascunhos por enviar. Ao bloquear, o texto e os anexos desses rascunhos serão descartados.'):'')
+    vaultLock:'As automatizações ficam suspensas até voltares a abrir o cofre.'+(hasDraft?(state.prefs.saveDrafts?' Os rascunhos de texto guardados ficam no cofre. Os anexos pendentes e os pedidos de ferramentas serão descartados.':' Tens rascunhos por enviar. Ao bloquear, o texto e os anexos desses rascunhos serão descartados.'):'')
   }
   const old=op==='vaultChange'||op==='vaultDisable'
   dialog(title,`<p>${info[op]}</p>

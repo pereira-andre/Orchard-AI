@@ -7,10 +7,10 @@ if [[ ! -x "$python" ]]; then
     echo "Falta o Python local do Orchard. Mantive a instalação atual."
     exit 1
 fi
-echo "Orchard AI 3.1.0 · Atualização local"
+echo "Orchard AI 3.2.0 · Atualização local"
 echo "A versão anterior será guardada para recuperação. As conversas e os modelos mantêm-se."
 echo "Conclui primeiro qualquer atualização pendente. Guarda uma cópia segura dos teus dados e fecha o Orchard AI com ⌘Q."
-read -r -p "Escreve INSTALAR para atualizar e abrir a versão 3.1.0 ou carrega em Enter para cancelar. " answer
+read -r -p "Escreve INSTALAR para atualizar e abrir a versão 3.2.0 ou carrega em Enter para cancelar. " answer
 if [[ "$answer" != INSTALAR ]]; then
     echo "Instalação cancelada."
     exit 0
@@ -22,7 +22,7 @@ fi
 "$python" -I -B -u - <<'PY'
 import hashlib, subprocess, sys, tempfile, time
 from pathlib import Path
-archive=Path('Orchard-AI-3.1.0-Mac-arm64.zip')
+archive=Path('Orchard-AI-3.2.0-Mac-arm64.zip')
 expected='@DIGEST@'
 if hashlib.sha256(archive.read_bytes()).hexdigest()!='@SHA256@':
     sys.exit('O pacote foi alterado. Instalação cancelada.')
@@ -32,8 +32,8 @@ with tempfile.TemporaryDirectory() as folder:
     sys.path.insert(0,str(package/'Contents/Resources'))
     import versions
     versions.validate(package)
-    if versions.digest(versions.TARGET) not in ('b1ac1252530bf2c2786e28c9bbffc907d816f8b172e15c0dd65e1105050211f3', 'f187b1f05959ca8df3bd3ef895ea49e79dd3a670a6775f7533f0ecc9325c5af8', '43587327232b425396673eaf6d16663053fe5ac9280f4b0a840008e2a739bb29', '7405787d3ab629e15decaa4812ce3f0ce94e459936d6a4273a8ddbd203bd120c', '0b8cbd24d706ac669c4fd571f16f39d81289be9261af1cb9311a23316cfe916d', '14156465be33f2d5ab5112d0d7ed8ebb805ae23f56739e1f77f8d24678598fa8', 'ec1596fa9923f8c41ad8cc7a302c97b6625e4e349ba73034415bc3fa5b7211da', '7bcec226587591155e6c20d29515de2fb8ed4884e0e80adeb4acdca2c80ee8fa', '79d5193e53297ff6d3946ad973c0d4e237f55e0f0a3176409d136f6891109282', 'c29035860da15f71f4aac548e38b6d53e534153dbad035919a4ccf998e7dbb52'):
-        sys.exit('A aplicação instalada já não é a versão 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0, 2.6.0, 3.0.0 ou 3.0.1 prevista. Mantive a versão atual.')
+    if versions.digest(versions.TARGET) not in ('b1ac1252530bf2c2786e28c9bbffc907d816f8b172e15c0dd65e1105050211f3', 'f187b1f05959ca8df3bd3ef895ea49e79dd3a670a6775f7533f0ecc9325c5af8', '43587327232b425396673eaf6d16663053fe5ac9280f4b0a840008e2a739bb29', '7405787d3ab629e15decaa4812ce3f0ce94e459936d6a4273a8ddbd203bd120c', '0b8cbd24d706ac669c4fd571f16f39d81289be9261af1cb9311a23316cfe916d', '14156465be33f2d5ab5112d0d7ed8ebb805ae23f56739e1f77f8d24678598fa8', 'ec1596fa9923f8c41ad8cc7a302c97b6625e4e349ba73034415bc3fa5b7211da', '7bcec226587591155e6c20d29515de2fb8ed4884e0e80adeb4acdca2c80ee8fa', '79d5193e53297ff6d3946ad973c0d4e237f55e0f0a3176409d136f6891109282', 'c29035860da15f71f4aac548e38b6d53e534153dbad035919a4ccf998e7dbb52', 'ce17897719a1dc073b538c3087919a4bcb48fecb9541c5277e8fdec612aade28'):
+        sys.exit('A aplicação instalada já não é a versão 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0, 2.6.0, 3.0.0, 3.0.1 ou 3.1.0 prevista. Mantive a versão atual.')
     previous=versions._record(versions.BASE)
     if previous and not (previous[0]/'confirmada').is_file():
         sys.exit('Conclui primeiro a atualização anterior. Reabre o Orchard de imediato e, após o arranque, fecha-o e volta a executar este instalador.')
@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory() as folder:
         print('A confirmar o arranque da nova versão…')
         for _ in range(90):
             if (record[0]/'confirmada').is_file():
-                print('Orchard AI 3.1.0 instalado. Abre o menu do modelo e escolhe Gerir modelos.')
+                print('Orchard AI 3.2.0 instalado. Confirma a versão nas Definições.')
                 break
             time.sleep(1)
         else:

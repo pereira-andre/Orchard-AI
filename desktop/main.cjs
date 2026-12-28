@@ -122,7 +122,7 @@ async function dispatch(d) {
     }
     case 'prefs':
       if(d.prefs?.routineNotifications===true && !notificationGrant)
-        throw Error('Confirma a ativação dos avisos na janela dos agentes.')
+        throw Error('Confirma a ativação dos avisos na janela das automatizações.')
       if(Object.hasOwn(d.prefs||{},'routineNotifications'))notificationGrant=false
       break
     case 'healthy': agents.healthy(); break

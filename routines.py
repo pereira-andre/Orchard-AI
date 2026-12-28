@@ -318,7 +318,7 @@ class Scheduler:
             permission = ('Ler apenas este caminho para detetar alterações, ' + privacy
                           + '\n' + os.path.join(folder, config['path']))
         elif kind == 'digest':
-            permission = ('Contar as verificações, os avisos, as falhas e os lembretes dos agentes deste projeto '
+            permission = ('Contar as verificações, os avisos, as falhas e os lembretes das automatizações deste projeto '
                           'desde a ativação ou o último resumo. Sem consultar páginas ou ficheiros.')
         else:
             config['note'] = _text(item.get('note', ''), 320, lines=True)
@@ -563,7 +563,7 @@ class Scheduler:
         self.db.execute('DELETE FROM routine_counts WHERE digest=?',(rid,))
 
     def _count(self, row, status, reminder=False):
-        # Os totais não dependem das 20 entradas visíveis por agente. Revogar
+        # Os totais não dependem das 20 entradas visíveis por automatização. Revogar
         # uma origem apaga também a sua contribuição para o próximo resumo.
         values = (int(not reminder), int(not reminder and status in ('alert','changed')),
                   int(status=='error'), int(reminder))
@@ -579,7 +579,7 @@ class Scheduler:
             FROM routine_counts WHERE digest=?''',(rid,)).fetchone()
         self.db.execute('DELETE FROM routine_counts WHERE digest=?',(rid,))
         if not any(totals):
-            return 'Sem atividade dos outros agentes deste projeto desde o último resumo ou a ativação.'
+            return 'Sem atividade das outras automatizações deste projeto desde o último resumo ou a ativação.'
         labels = (('verificação','verificações'),('aviso','avisos'),('falha','falhas'),('lembrete','lembretes'))
         return ' · '.join(f'{n} {pair[n!=1]}' for n,pair in zip(totals,labels))
 
@@ -600,7 +600,7 @@ class Scheduler:
             return False
         config = _config(row)
         rid = row['rid']
-        message = 'Lembrete · Revê o aviso deste agente.'
+        message = 'Lembrete · Revê o aviso desta automatização.'
         with self.db:
             self.db.execute('DELETE FROM routine_follow WHERE rid=?',(rid,))
             self._history(rid,'alert',message,True)

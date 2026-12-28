@@ -11,7 +11,7 @@ Abre **Ferramentas → Manutenção** no computador. Os quatro separadores permi
 
 Guarda a palavra-passe num local seguro. Mudar a palavra-passe do cofre só afeta as cópias criadas daí em diante. O Orchard não consegue recuperar uma palavra-passe esquecida.
 
-A cópia encriptada contém a base local, incluindo conversas, memórias, anexos guardados, imagens, biblioteca e registos dos agentes. Pode conter caminhos e outros dados privados. Guarda em separado os modelos, o código e os ficheiros das pastas associadas, os documentos originais e os ficheiros exportados. A cópia não é enviada para a Internet.
+A cópia encriptada contém a base local, incluindo conversas, memórias, anexos guardados, imagens, biblioteca e registos das automatizações. Pode conter caminhos e outros dados privados. Guarda em separado os modelos, o código e os ficheiros das pastas associadas, os documentos originais e os ficheiros exportados. A cópia não é enviada para a Internet.
 
 ### Agendar
 
@@ -19,7 +19,7 @@ Em **Cópias automáticas → Configurar**, escolhe uma hora, seis horas, um dia
 
 - **Com cofre ativo**, o agendamento mantém-se entre sessões enquanto usares a proteção.
 - **Sem cofre**, a chave temporária mantém-se em memória durante a sessão. Ao sair, tens de configurar outra vez.
-- O computador precisa de estar acordado e a aplicação em execução e desbloqueada. Para permitir agendamentos com a janela fechada, ativa **Agentes → Segundo plano e notificações → Continuar ao fechar a janela**.
+- O computador precisa de estar acordado e a aplicação em execução e desbloqueada. Para permitir agendamentos com a janela fechada, ativa **Automatizações → Segundo plano e notificações → Continuar ao fechar a janela**.
 
 Para parar, escolhe **Desligadas → Guardar**. Para eliminar uma cópia individual, confere o nome e escolhe **Apagar**. O ficheiro é eliminado permanentemente depois de confirmares.
 

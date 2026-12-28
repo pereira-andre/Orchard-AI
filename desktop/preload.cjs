@@ -64,11 +64,11 @@ contextBridge.exposeInMainWorld('orchard', {
       accessGesture=''
     }
     if(data.action==='notificationPermission'){
-      if(!notifications)throw Error('Ativa as notificações na janela dos agentes.')
+      if(!notifications)throw Error('Ativa as notificações na janela das automatizações.')
       notifications=false
     }
     if(data.action==='prefs' && data.prefs?.routineBackground===true){
-      if(!background)throw Error('Ativa o segundo plano na janela dos agentes.')
+      if(!background)throw Error('Ativa o segundo plano na janela das automatizações.')
       background=false
     }
     if (data.action === 'setupPlan') {

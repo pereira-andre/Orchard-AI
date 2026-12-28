@@ -23,7 +23,7 @@ O editor aceita até 120 000 caracteres. Guarda o trabalho antes de fechar. A pr
 ## Uma regra para faturas
 
 1. Associa ao projeto uma pasta de trabalho. Cria dentro dela uma pasta chamada Entrada e coloca lá duas faturas de teste com texto legível.
-2. Em **Ferramentas → Automatizações**, cria uma regra. Escolhe **Extrair valores de faturas**, escreve `Entrada` e escolhe **Uma vez, agora** e **Aviso e Excel**.
+2. Em **Ferramentas → Regras do projeto**, cria uma regra. Escolhe **Extrair valores de faturas**, escreve `Entrada` e escolhe **Uma vez, agora** e **Aviso e Excel**.
 3. Em **Rever autorização**, confere os acessos e o destino. Se quiseres organizar as faturas, a opção de arquivo cria cópias em pastas por ano e mês. Os originais ficam na Entrada.
 4. Seleciona **Autorizar e ativar**. Consulta o histórico e compara o resultado com os originais antes de o usar. A deteção usa rótulos e valores em euros no texto disponível. Digitalizações sem texto, documentos protegidos e totais ambíguos podem exigir revisão manual.
 
@@ -31,7 +31,7 @@ Também podes procurar duplicados por conteúdo, obter excertos de documentos, c
 
 Para repetir, escolhe um intervalo a partir de 15 minutos, uma hora diária ou uma data semanal. A condição de texto filtra os resultados. **Só novidades** compara com a verificação anterior. A autorização abrange as execuções previstas, incluindo novas entradas na pasta indicada. Revoga a regra para parar. Após três erros consecutivos a regra fica em pausa. O histórico mantém até dez execuções por regra.
 
-Os agendamentos precisam do computador ligado, do Orchard em execução e do cofre desbloqueado. Para fechar a janela e manter as tarefas, vê **Agentes → Segundo plano e notificações**. Sair da aplicação termina o serviço.
+Os agendamentos precisam do computador ligado, do Orchard em execução e do cofre desbloqueado. Para fechar a janela e manter as tarefas, vê **Automatizações → Segundo plano e notificações**. Sair da aplicação termina o serviço.
 
 ## Atividade e permissões
 

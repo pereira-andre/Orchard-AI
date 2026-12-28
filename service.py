@@ -245,7 +245,7 @@ class Orchard:
             # Nunca confundir um erro num agente com uma resposta do modelo.
             self.scheduler.close()
             self.scheduler=None
-            emit(event='routineError',error='Os agentes pararam. Verifica o armazenamento e reabre a app.')
+            emit(event='routineError',error='As automatizações pararam. Verifica o armazenamento e reabre a app.')
 
     def rows(self, sql, *params):
         return [dict(row) for row in self.db.execute(sql,params)]
@@ -409,7 +409,7 @@ class Orchard:
         self.proc.stdin.flush()
         self.last=time.monotonic()
 
-    def build_context(self, project, cid, agent, query, *, remote=False):
+    def build_context(self, project, cid, agent, query, *, remote=False, history=None):
         system=BASE_PROMPT+'\nHoje é '+date.today().isoformat()+'.\n'+(AGENT if agent else CHAT)
         if remote:
             system+='\nSessão isolada. Responde apenas a partir do texto fornecido. Não há ferramentas.'
@@ -421,7 +421,8 @@ class Orchard:
             system+='\nInstruções deste projeto: '+project['notes']
         if not remote and self.prefs['memoryEnabled']:
             system+=library_local.memory_context(self.db,project['id'])
-        history=self.turns(cid)
+        if history is None:
+            history=self.turns(cid)
         msgs=[]
         for t in history[-22:]:
             if t['text'] and not t['meta'].get('error'):
@@ -495,12 +496,13 @@ class Orchard:
         focus=d.get('book')
         use_library=False if remote else d.get('useLibrary',True)
         require(type(use_library) is bool,'Escolhe se queres consultar a biblioteca.')
+        previous=None
         if d.get('retry'):
             turns=self.turns(cid)
             if turns and turns[-1]['role']=='assistant':
                 old=turns.pop()
                 require(not old['meta'].get('written') and not old['meta'].get('terminal') and not old['meta'].get('installed'), 'A operação já foi executada.')
-                self.db.execute('DELETE FROM turns WHERE id=?',(old['id'],))
+                previous=old['id']
             require(turns and turns[-1]['role']=='user','Sem mensagem para repetir.')
             text=turns[-1]['text']
             entry=turns[-1]['meta'].get('entry','')
@@ -509,7 +511,12 @@ class Orchard:
                     'Volta ao modo Conversa para repetir.')
             focus=turns[-1]['meta'].get('book')
             use_library=turns[-1]['meta'].get('useLibrary',True)
-            require(bool(turns[-1]['meta'].get('programmer'))==programming,'Usa o modo original para repetir o pedido.')
+            original=turns[-1]['meta']
+            require(bool(original.get('programmer'))==programming and bool(original.get('agent') or programming)==agent,
+                    'Usa o modo original para repetir o pedido.')
+            if previous:
+                require(d.get('retryId',previous)==previous,'A conversa mudou. Abre-a novamente antes de repetir.')
+                self.db.execute('DELETE FROM turns WHERE id=?',(previous,))
         else:
             require(text or data,'Escreve uma mensagem ou anexa um documento.')
             if self.prefs.get('saveDrafts') and not remote:
@@ -557,7 +564,9 @@ class Orchard:
             candidates=bookshelf.retrieve(self.db,pid,text,book=focus)
             if focus:
                 require(candidates,'A página indicada não está disponível ou não tem texto legível.')
-        msgs,notes=self.build_context(project,cid,agent,text,remote=remote)
+        if not d.get('retry'):
+            turns=self.turns(cid)
+        msgs,notes=self.build_context(project,cid,agent,text,remote=remote,history=turns)
         if direct or remote:
             pictures=[]
         elif self.manager.mac and not automatic and model.startswith(model_manager.PREFIX):
@@ -611,7 +620,14 @@ class Orchard:
             self.inbox.put(('load',cid,model))
         if selection:
             self.active['records']['selection']=selection
-        return dict(cid=cid,model=model,selection=selection,state=self.snapshot(),turns=self.turns(cid))
+        result=dict(cid=cid,model=model,selection=selection,state=self.snapshot())
+        # A janela já tem a parte imutável. Se a conversa mudou, sincronizar tudo.
+        if (d.get('knownCount')==len(turns)-1 and
+                d.get('knownLast')==(turns[-2]['id'] if len(turns)>1 else None)):
+            result['appendTurn']=turns[-1]
+        else:
+            result['turns']=turns
+        return result
 
     def finish(self,text=None,**meta):
         a=self.active
@@ -907,9 +923,9 @@ class Orchard:
             self.get('projects',pid)
             return routine_draft.parse(checked(d.get('text'),600,True),pid)
         if op.startswith('routine'):
-            require(self.scheduler is not None,'Reabre a app para retomar os agentes.')
+            require(self.scheduler is not None,'Reabre a app para retomar as automatizações.')
             require(self.window_visible or op in ('routinePause','routinePauseAll','routineDiscard','routineList'),
-                    'Abre a janela para gerir os agentes.')
+                    'Abre a janela para gerir as automatizações.')
             return self.scheduler.action(d)
         if op=='init':
             if d.get('newWindow'):
@@ -1004,7 +1020,7 @@ class Orchard:
                 elif k=='idleMinutes':
                     require(type(v) is int and v in (1,5,10,15),'Intervalo de inatividade inválido.')
                 elif k in ('routineBackground','routineNotifications'):
-                    require(type(v) is bool and self.window_visible,'Confirma a opção na janela dos agentes.')
+                    require(type(v) is bool and self.window_visible,'Confirma a opção na janela das automatizações.')
                 elif k in ('sidebar','thinking'):
                     v=bool(v)
                 elif k=='saveDrafts':

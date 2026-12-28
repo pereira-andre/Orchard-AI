@@ -397,7 +397,7 @@ private final class Recording: @unchecked Sendable {
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
             let menu = NSMenu()
             menu.addItem(withTitle: "Abrir Orchard AI", action: #selector(showWindow), keyEquivalent: "").target = self
-            menu.addItem(withTitle: "Agentes", action: #selector(openAgents), keyEquivalent: "").target = self
+            menu.addItem(withTitle: "Automatizações", action: #selector(openAgents), keyEquivalent: "").target = self
             menu.addItem(withTitle: "Segundo plano e notificações…", action: #selector(agentSettings), keyEquivalent: "").target = self
             menu.addItem(.separator())
             menu.addItem(withTitle: "Sair do Orchard AI", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "").target = NSApp
@@ -408,7 +408,7 @@ private final class Recording: @unchecked Sendable {
         }
         let unread = NSApp.dockTile.badgeLabel
         statusItem?.button?.title = unread.map { " " + $0 } ?? ""
-        statusItem?.button?.toolTip = unread.map { "Orchard AI · Por ler · " + $0 } ?? "Orchard AI · Agentes"
+        statusItem?.button?.toolTip = unread.map { "Orchard AI · Por ler · " + $0 } ?? "Orchard AI · Automatizações"
     }
 
     private func notificationPermission(_ id: Any) {
@@ -427,7 +427,7 @@ private final class Recording: @unchecked Sendable {
                 let message = granted ? "" : "Ativa o Orchard AI em Definições do Sistema → Notificações."
                 ok(id, ["allowed": granted, "message": message])
             } catch {
-                ok(id, ["allowed": false, "message": "O macOS não permitiu as notificações. Os avisos continuam disponíveis em Agentes."])
+                ok(id, ["allowed": false, "message": "O macOS não permitiu as notificações. Os avisos continuam disponíveis em Automatizações."])
             }
         }
     }
@@ -442,7 +442,7 @@ private final class Recording: @unchecked Sendable {
         // Um único aviso, sem nome do agente, lembrete, endereço ou excertos privados.
         let content = UNMutableNotificationContent()
         content.title = "Orchard AI"
-        content.body = "Tens novos avisos em Agentes."
+        content.body = "Tens novos avisos em Automatizações."
         let request = UNNotificationRequest(identifier: Self.routineNotice, content: content, trigger: nil)
         center.add(request) { [weak self] error in
             DispatchQueue.main.async {
@@ -450,7 +450,7 @@ private final class Recording: @unchecked Sendable {
                 if self.vaultLocked || !self.routineNotifications || NSApp.dockTile.badgeLabel == nil {
                     self.clearNotice()
                 } else if error != nil {
-                    self.emit(["event": "notificationError", "message": "O aviso ficou em Agentes. Verifica as notificações do Orchard AI nas Definições do Sistema."])
+                    self.emit(["event": "notificationError", "message": "O aviso ficou em Automatizações. Verifica as notificações do Orchard AI nas Definições do Sistema."])
                 }
             }
         }

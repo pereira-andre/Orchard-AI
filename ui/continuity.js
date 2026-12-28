@@ -38,7 +38,7 @@ const continuityPanel=(()=>{
       'Escolhe uma palavra-passe para cada cópia ou ativa o cofre para agendar entre sessões.'
     return `<section class="careBox">
       <strong>Cópias encriptadas do histórico</strong>
-      <small>Inclui conversas, anexos guardados, imagens, biblioteca e agentes. Os modelos e ficheiros das pastas associadas ficam de fora. ${warning}</small>
+      <small>Inclui conversas, anexos guardados, imagens, biblioteca e automatizações. Os modelos e ficheiros das pastas associadas ficam de fora. ${warning}</small>
       <div class="careActions">${button('manual','Criar cópia','primary',data.available?'':'disabled')}
         ${button('folder','Abrir pasta de cópias')}${button('copies','Atualizar lista')}</div>
     </section>
@@ -166,8 +166,8 @@ const continuityPanel=(()=>{
         if(!active())return
         const c=review.counts
         return screen(`<strong>Substituir o histórico deste computador?</strong>
-          <p>${esc(review.name)} · ${c.projects} projetos · ${c.chats} conversas · ${c.routines} agentes</p>
-          <p>O Orchard guarda primeiro uma cópia encriptada do histórico atual. Desassocia pastas, deixa os agentes em pausa e exclui fluxos, autorizações, ações de desfazer e rascunhos. Revê os projetos antes de os voltar a ligar.</p>
+          <p>${esc(review.name)} · ${c.projects} projetos · ${c.chats} conversas · ${c.routines} automatizações</p>
+          <p>O Orchard guarda primeiro uma cópia encriptada do histórico atual. Desassocia pastas, deixa as automatizações em pausa e exclui regras do projeto, autorizações, ações de desfazer e rascunhos. Revê os projetos antes de os voltar a ligar.</p>
           <p>${data.encrypted?'O histórico restaurado e a cópia de recuperação usam a palavra-passe atual do cofre neste computador.':
             'Ativa também o cofre. O histórico e a cópia de recuperação ficarão protegidos pela palavra-passe da cópia importada.'} O Orchard fica bloqueado até voltares a abrir o cofre.</p>
           ${pass('Confirma com a palavra-passe da cópia importada')}${actions('restore','Substituir e bloquear','danger')}`)

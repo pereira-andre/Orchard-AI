@@ -60,7 +60,13 @@
   check(shown()&&$$('.changes details').length===2&&$$('.checks details').length===2,'O resumo está incompleto')
   check([spec.goal,spec.criteria,spec.verification,review].every(t=>modal.textContent.includes(t)),'Faltam os critérios ou a revisão')
   check(!modal.querySelector('h1,script')&&modal.querySelector('.review .add').textContent.includes('<h1>'),'O código deve ser mostrado como texto')
+  const analysis=$('.programReview .modelNotes')
+  check(analysis&&!analysis.open,'A análise deve começar recolhida')
+  for(const section of ['.changes','.checks'])
+    check(!!($('.programReview '+section).compareDocumentPosition(analysis)&Node.DOCUMENT_POSITION_FOLLOWING),'A análise está a esconder as alterações ou verificações')
   await shot('programmer-changes')
+  click('.programReview .modelNotes summary')
+  check(analysis.open&&analysis.innerText.includes(review),'A análise completa não está acessível')
   click('.changes details:nth-child(2) summary')
   check($$('.changes details[open]').length===2,'Falta a diferença do segundo ficheiro')
   const originalRpc=rpc

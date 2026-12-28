@@ -142,12 +142,12 @@ def parse(text, pid, *, now=None):
             raise ValueError('Indica o caminho de um ficheiro de texto dentro do projeto.')
         item.update(kind='file',name=('Vigiar '+parts[-1])[:64],path='/'.join(parts))
     elif re.search(r'\b(?:resumo|relatório)\b',rest,re.I) and not re.match(r'^(lembra|recorda)',rest,re.I):
-        item.update(kind='digest',name='Resumo dos agentes')
+        item.update(kind='digest',name='Resumo das automatizações')
     elif re.search(r'\b(?:lembra|lembrete|recorda|avisa)\b',rest,re.I):
         note=_note(text)
         item.update(kind='reminder',name=note[:64],note=note)
     else:
-        raise ValueError('Descreve um lembrete, um site HTTPS, um ficheiro de texto ou um resumo dos agentes.')
+        raise ValueError('Descreve um lembrete, um site HTTPS, um ficheiro de texto ou um resumo das automatizações.')
     item.update(_schedule(_PRICE.sub(' ',rest),item['kind'],now or datetime.now()))
     if item['kind']=='digest' and item['schedule'] not in ('daily','weekly'):
         raise ValueError('Pede um resumo diário ou semanal e indica uma hora.')

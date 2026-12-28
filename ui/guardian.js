@@ -45,7 +45,7 @@ function guardianDraw(target,info){
       row('cpu','Programas em execução','Nomes dos executáveis visíveis ao utilizador, sem argumentos.')+
       row('globe','Atividade TCP','Contagem de ligações e portas locais em escuta. Os endereços são descartados.')+
       row('clock','Itens de arranque','Nomes e metadados de entradas nas pastas habituais e, no Windows, alterações às chaves de arranque.')+
-      '<small>A referência e as últimas 20 verificações com alterações ficam em memória. Ao desativar, bloquear o cofre ou sair, os dados são descartados. Com a janela fechada, são necessárias as permissões de segundo plano dos agentes.</small>'+
+      '<small>A referência e as últimas 20 verificações com alterações ficam em memória. Ao desativar, bloquear o cofre ou sair, os dados são descartados. Com a janela fechada, são necessárias as permissões de segundo plano das automatizações.</small>'+
       '<div class="bar">'+button('Start','Rever e ativar','primary')+'</div>'
     return
   }

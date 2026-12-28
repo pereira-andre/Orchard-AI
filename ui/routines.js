@@ -1,11 +1,11 @@
 'use strict'
 
-// Agentes agendados. Só a revisão da regra permite obter um token para a ativar.
+// Automatizações. Só a revisão da regra permite obter um token para a ativar.
 const routineKinds={
   site:['globe','Vigiar um site','Segue um preço, uma expressão ou o texto de uma página.'],
   reminder:['clock','Criar lembrete','Recebe um aviso uma vez ou com a frequência que escolheres.'],
   file:['doc','Vigiar um ficheiro','Acompanha alterações num ficheiro de texto ou código do projeto.'],
-  digest:['book','Resumir atividade','Recebe um resumo diário ou semanal dos agentes de um projeto.']
+  digest:['book','Resumir atividade','Recebe um resumo diário ou semanal das automatizações de um projeto.']
 }
 const routineExamples=[
   'Lembra-me de rever as despesas amanhã às 09:00',
@@ -33,12 +33,12 @@ function routineBadge(summary){
   badge.hidden=!unread&&!active
   badge.classList.toggle('hasAlerts',!!unread)
   badge.textContent=unread||active||''
-  badge.title=unread?(unread===1?'1 aviso por ler':unread+' avisos por ler'):(active===1?'1 agente ativo':active+' agentes ativos')
+  badge.title=unread?(unread===1?'1 aviso por ler':unread+' avisos por ler'):(active===1?'1 automatização ativa':active+' automatizações ativas')
   badge.setAttribute('aria-label',badge.title)
 }
 function routineEvent(e){
   if(e.summary&&state)routineBadge(state.routines=e.summary)
-  if(e.alert&&!modal.open)showToast('Agentes · Há um novo aviso para consultar.')
+  if(e.alert&&!modal.open)showToast('Automatizações · Há um novo aviso para consultar.')
   if(modal.open)$('#routinePanel')?.refresh()
 }
 function routineAction(a,id,el){
@@ -47,7 +47,7 @@ function routineAction(a,id,el){
 }
 
 function openRoutines(initial='list'){
-  dialog('Agentes','<div id="routinePanel"><div class="progress">A carregar agentes…</div></div>','routines',true)
+  dialog('Automatizações','<div id="routinePanel"><div class="progress">A carregar automatizações…</div></div>','routines',true)
   const panel=$('#routinePanel')
   const active=()=>panel.isConnected&&modal.open
   let view='list', rows=[], summary={}, selected='', waiting=false, dirty=false, preview=null, confirmation='', filter='all'
@@ -60,9 +60,9 @@ function openRoutines(initial='list'){
   const mark=r=>`<span class="routineMark">${icon(routineKinds[r.kind][0],18)}</span>`
   const unread=n=>n?`<span class="routineUnread">${n===1?'1 aviso':n+' avisos'}</span>`:''
   const completed=r=>!r.enabled&&!r.next&&r.schedule==='once'
-  const status=r=>r.running?'Em curso':completed(r)?(r.status==='error'?'Falhou':'Concluído'):!r.enabled?'Em pausa':r.status==='error'?'Erro':'Ativo'
+  const status=r=>r.running?'Em curso':completed(r)?(r.status==='error'?'Falhou':'Concluída'):!r.enabled?'Em pausa':r.status==='error'?'Erro':'Ativa'
   const pause=r=>completed(r)?'':r.enabled?button('Pause','Pausar',r.rid):button('Resume','Retomar',r.rid)
-  const guide=()=>'<div class="consentNote">'+icon('safety',17)+'O computador tem de estar acordado e o Orchard em execução, com o cofre desbloqueado. Os agentes não usam o modelo nem executam comandos.</div>'
+  const guide=()=>'<div class="consentNote">'+icon('safety',17)+'O computador tem de estar acordado e o Orchard em execução, com o cofre desbloqueado. As automatizações não usam o modelo nem executam comandos.</div>'
   function preferencesLink(){
     const bg=state.prefs.routineBackground, alerts=state.prefs.routineNotifications
     return `<button class="routineSettings" data-a="routineSettings">${icon('settings',17)}
@@ -91,7 +91,7 @@ function openRoutines(initial='list'){
       `<button class="routineTemplate" data-a="routineCreate" data-id="${kind}">
         <span class="routineMark">${icon(i,19)}</span><span><strong>${title}</strong><small>${detail}</small></span>
       </button>`).join('')
-    show('templates',rows.length?'Novo agente':'Agentes',`
+    show('templates',rows.length?'Nova automatização':'Automatizações',`
       <button data-a="routineDescribe" class="routineDescribe">${icon('wand',21)}
         <span><strong>Descrever tarefa</strong><small>Escreve o que queres fazer e revê a proposta antes de autorizar.</small></span>${icon('arrow',17)}
       </button>
@@ -119,7 +119,7 @@ function openRoutines(initial='list'){
     show('settings','Segundo plano e notificações',`
       <p>Estas opções aplicam-se a todos os projetos assim que as alterares.</p>
       ${toggle('routineBackground','Continuar ao fechar a janela',
-        'O Orchard continua em execução e os agentes autorizados mantêm os horários e acessos. '+exit)}
+        'O Orchard continua em execução e as automatizações autorizadas mantêm os horários e acessos. '+exit)}
       ${toggle('routineNotifications','Notificações do sistema',
         'O sistema mostra apenas um aviso genérico. Abre o Orchard para consultar a atividade.')}
       <small id="routinePermissionStatus" role="status"></small>
@@ -150,7 +150,7 @@ function openRoutines(initial='list'){
     selected=''
     if(!rows.length)return templates()
     const {active,unread:count}=summary
-    const tabs=[['all','Todos',rows.length],['active','Ativos',active],['unread','Por ler',count]]
+    const tabs=[['all','Todas',rows.length],['active','Ativas',active],['unread','Por ler',count]]
     const entries=rows.filter(r=>filter==='active'?r.enabled:filter==='unread'?r.unread:true)
     const shown=entries.map(r=>{
       const next=r.enabled&&r.next&&!r.running?'Próxima · '+routineDate(r.next):routineFrequency(r)
@@ -166,22 +166,22 @@ function openRoutines(initial='list'){
         ${pause(r)}
       </div>`
     }).join('')
-    show('list','Agentes',`
+    show('list','Automatizações',`
       <div class="routineTools">
         <div class="libraryFilters">${tabs.map(([v,label,n])=>`<button data-a="routineFilter" data-id="${v}" aria-pressed="${v===filter}">${label} ${n}</button>`).join('')}</div>
-        <div class="fill"></div>${button('New','Novo agente','','primary','plus')}
+        <div class="fill"></div>${button('New','Nova automatização','','primary','plus')}
       </div>
-      <div id="routineScroll">${shown||'<p class="placeholder">Sem agentes neste filtro.</p>'}</div>
+      <div id="routineScroll">${shown||'<p class="placeholder">Sem automatizações neste filtro.</p>'}</div>
       ${preferencesLink()}
-      ${active||count?`<div class="bar">${count?button('ReadAll','Marcar avisos como lidos'):''}<div class="fill"></div>${active?button('PauseAll','Pausar todos'):''}</div>`:''}`)
+      ${active||count?`<div class="bar">${count?button('ReadAll','Marcar avisos como lidos'):''}<div class="fill"></div>${active?button('PauseAll','Pausar todas'):''}</div>`:''}`)
   }
   function info(r,permission=''){
     const folder=project(r.pid)?.folder
     const target=folder?folder+(/[\\/]$/.test(folder)?'':folder.includes('\\')?'\\':'/')+r.path:r.path
     const fields=[
-      ['Projeto',projectName(r)],['Agente',r.name],
+      ['Projeto',projectName(r)],['Automatização',r.name],
       r.kind==='site'?['Página',r.url]:r.kind==='file'?['Ficheiro',target]:
-        r.kind==='digest'?['Resumo','Atividade dos agentes deste projeto']:['Lembrete',r.note||r.name],
+        r.kind==='digest'?['Resumo','Atividade das automatizações deste projeto']:['Lembrete',r.note||r.name],
       r.kind==='site'?['Aviso',r.priceBelow?'Preço abaixo de '+routineEUR(r.priceBelow)+(r.term?' após «'+r.term+'»':''):
         r.term?'Aparece ou desaparece «'+r.term+'»':'Alteração no texto da página']:null,
       r.keepDiff?['Excertos','Guardar e comparar o texto neste computador']:null,
@@ -212,7 +212,7 @@ function openRoutines(initial='list'){
         <div class="routineRecord">${price?`<strong class="routinePrice">${esc(price)}</strong>`:''}
         <div class="value${h.status==='error'?' red':''}">${esc(text)}</div>${difference(h)}</div></div>`
     }).join('')
-    show('detail','Atividade do agente',`
+    show('detail','Atividade da automatização',`
       <div class="routineTools">${back()}<div class="fill"></div>${pause(r)}
         ${!r.running&&(r.enabled||completed(r))?button('Run','Executar agora',r.rid,'primary'):''}
       </div>
@@ -255,10 +255,10 @@ function openRoutines(initial='list'){
       <label for="routinePath">Ficheiro de texto ou código</label>
       <input id="routinePath" spellcheck="false" maxlength="512" placeholder="Ex. Notas/ideias.md" value="${esc(r.path)}">
       <small>Indica o caminho a partir de <span id="routineFolder"></span>. O ficheiro é consultado apenas para detetar alterações.</small>`:digest?`
-      <small>Inclui a atividade dos agentes deste projeto desde a ativação ou o último resumo.</small>`:`
+      <small>Inclui a atividade das automatizações deste projeto desde a ativação ou o último resumo.</small>`:`
       <label for="routineNote">Mensagem · opcional</label>
       <textarea id="routineNote" rows="3" maxlength="320" placeholder="O que queres recordar?">${esc(r.note)}</textarea>`
-    show('editor',r.rid?'Editar agente':routineKinds[kind][1],`
+    show('editor',r.rid?'Editar automatização':routineKinds[kind][1],`
       <div class="routineFields" data-kind="${kind}" data-rid="${esc(r.rid)}">
         <div class="routineColumns">
           <div><label for="routineName">Nome</label><input autofocus id="routineName" maxlength="64" placeholder="${site?'Ex. Novidades do festival':file?'Ex. Alterações nas notas':digest?'Ex. Resumo da semana':'Ex. Rever as despesas'}" value="${esc(r.name)}"></div>
@@ -281,7 +281,7 @@ function openRoutines(initial='list'){
         ${site||file?`<details class="routineOptions" ${r.keepDiff||r.followMinutes?'open':''}>
           <summary>Comparar texto e voltar a avisar</summary>
           <label><input id="routineKeepDiff" type="checkbox" ${r.keepDiff?'checked':''}>
-            <span>Guardar excertos para ver alterações<small>Pode incluir texto privado. Os excertos ficam no histórico local do agente.</small></span></label>
+            <span>Guardar excertos para ver alterações<small>Pode incluir texto privado. Os excertos ficam no histórico local da automatização.</small></span></label>
           <div id="routineFollow">
             <label for="routineFollowMinutes">Voltar a avisar após</label>
             <input id="routineFollowMinutes" type="number" step="1" min="15" max="10080" placeholder="Nunca" value="${Number(r.followMinutes)||''}">
@@ -301,10 +301,10 @@ function openRoutines(initial='list'){
       const price=$('#routinePrice'),term=$('#routineTerm')
       price.oninput=term.oninput=()=>{
         $('#routineCondition').textContent=price.value.trim()?
-          'O agente avisa se o preço inicial for inferior ao limite ou se descer abaixo dele. A página deve ter um preço em euros inequívoco'+
+          'A automatização avisa se o preço inicial for inferior ao limite ou se descer abaixo dele. A página deve ter um preço em euros inequívoco'+
             (term.value.trim()?' até 80 caracteres após a expressão.':'. Se houver vários, indica uma expressão antes do preço.'):
-          term.value.trim()?'O agente avisa quando a expressão aparece ou desaparece.':
-            'Sem filtros, o agente avisa quando o texto da página muda. A leitura é feita sem JavaScript.'
+          term.value.trim()?'A automatização avisa quando a expressão aparece ou desaparece.':
+            'Sem filtros, a automatização avisa quando o texto da página muda. A leitura é feita sem JavaScript.'
       }
       price.oninput()
     }
@@ -321,7 +321,7 @@ function openRoutines(initial='list'){
     const val=name=>$('#routine'+name).value.trim()
     const {kind,rid}=panel.querySelector('.routineFields').dataset
     const item={pid:val('Project'),kind,name:val('Name'),schedule:val('Schedule')}
-    if(!item.name)throw Error('Dá um nome ao agente.')
+    if(!item.name)throw Error('Dá um nome à automatização.')
     if(rid)item.rid=rid
     if(kind==='site'){
       const price=val('Price')
@@ -366,19 +366,19 @@ function openRoutines(initial='list'){
   function reviewRule(data){
     preview=data
     const r=data.item
-    show('review','Autorizar este agente?',`
+    show('review','Autorizar esta automatização?',`
       ${info(r,data.permission)}
       <div class="routinePermission"><strong>${esc(data.when)}</strong><div class="value">${esc(data.permission)}</div></div>
-      ${(r.kind==='file'||r.kind==='site'&&!r.term&&!r.priceBelow)?'<small>A primeira leitura estabelece uma referência. '+(r.schedule==='once'?'Para comparar, volta a executar o agente manualmente.':'Recebes um aviso se o conteúdo mudar depois disso.')+'</small>':''}
-      ${r.rid?'<small>Ao guardar, o agente volta a ficar ativo. O histórico e a referência anteriores serão apagados.</small>':''}
+      ${(r.kind==='file'||r.kind==='site'&&!r.term&&!r.priceBelow)?'<small>A primeira leitura estabelece uma referência. '+(r.schedule==='once'?'Para comparar, volta a executar a automatização manualmente.':'Recebes um aviso se o conteúdo mudar depois disso.')+'</small>':''}
+      ${r.rid?'<small>Ao guardar, a automatização volta a ficar ativa. O histórico e a referência anteriores serão apagados.</small>':''}
       ${guide()}
       <div class="bar">${back()}${button('Approve','Autorizar e ativar','','primary','check')}</div>`)
   }
   function confirm(r,operation){
     const [title,note,label]={
-      Run:['Executar agora?',r.schedule==='once'&&r.enabled?'Esta execução substitui a que estava agendada.':'O agente fará uma execução adicional agora.','Executar agora'],
-      Resume:['Retomar o agente?','A autorização volta a estar ativa para esta tarefa.','Retomar'],
-      Delete:['Revogar e apagar?','O agente deixa de executar esta tarefa. O histórico de verificações e os avisos serão apagados.','Revogar e apagar']
+      Run:['Executar agora?',r.schedule==='once'&&r.enabled?'Esta execução substitui a que estava agendada.':'A automatização fará uma execução adicional agora.','Executar agora'],
+      Resume:['Retomar a automatização?','A autorização volta a estar ativa para esta tarefa.','Retomar'],
+      Delete:['Revogar e apagar?','A automatização deixa de executar esta tarefa. O histórico de verificações e os avisos serão apagados.','Revogar e apagar']
     }[operation]
     confirmation={operation,rid:r.rid,from:view}
     show('confirm',title,`<p>${note}</p>${info(r)}

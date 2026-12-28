@@ -1,4 +1,10 @@
-# Orchard AI 3.1.0 para Windows e Linux
+# Orchard AI 3.2.0 para Windows e Linux
+
+## Conversas e modos
+
+Usa as setas no menu **Conversa**, **Agente** e **Programador**. Enter seleciona e Esc fecha. As sugestões de modo são opcionais. A pasta só é usada depois de escolheres o modo. Ao retomar uma conversa, confirma a mudança de modo se quiseres repetir o pedido com as ferramentas originais. Cancelar mantém a resposta anterior.
+
+O Programador mostra as diferenças e as verificações antes da análise detalhada. Em conversas longas o Orchard reutiliza as mensagens já apresentadas. A barra lateral reúne os agendamentos em **Automatizações**. Os fluxos de ficheiros e pesquisas ficam em **Ferramentas → Regras do projeto**.
 
 O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, ditar e trabalhar com ficheiros sem abrir um navegador. Quando escolhes uma ligação externa, o Orchard pede ao sistema que a abra no navegador habitual.
 
@@ -6,8 +12,8 @@ O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, d
 
 Em [versões publicadas no GitHub](https://github.com/pereira-andre/Orchard-AI/releases), confirma o número da versão, descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executável precisa dos recursos e bibliotecas que o acompanham. O pacote inclui a janela Electron e o serviço Python. Para usar a aplicação distribuída, não precisas de instalar Python ou Node.js.
 
-- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.1.0/Orchard-AI-3.1.0-Windows-x64.zip) e abre `OrchardAI.exe`.
-- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.1.0/Orchard-AI-3.1.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
+- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.2.0/Orchard-AI-3.2.0-Windows-x64.zip) e abre `OrchardAI.exe`.
+- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.2.0/Orchard-AI-3.2.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
 
 Antes de atualizar, sai do Orchard com **Ctrl+Q** e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
 
@@ -17,7 +23,7 @@ A partir da 3.0.0, também podes procurar versões em [Ferramentas → Manutenç
 
 Em **[Gerir modelos](../Guia-Modelos.md)**, escolhe um modelo instalado ou abre **Catálogo**. Escreve uma etiqueta do Ollama, revê a proposta e confirma a transferência. A pesquisa, os favoritos e os filtros permitem reduzir a lista no menu. Escolhe **Usar** para mudar de modelo. As funções de visão, ferramentas e raciocínio dependem do modelo instalado.
 
-## Conversas e programação na edição 3.1.0
+## Conversas e programação na edição 3.2.0
 
 Nas conversas normais, o Ollama pode manter o modelo na memória até 90 segundos entre pedidos. Se escolheres um minuto de inatividade, o intervalo desce para 60 segundos. As conversas temporárias e os testes de desempenho continuam a pedir a libertação imediata do modelo.
 
@@ -109,18 +115,18 @@ A pasta de dados é `%LOCALAPPDATA%\Orchard AI` no Windows e `$XDG_DATA_HOME/orc
 
 **Antes de ativar o cofre ou migrar o histórico**, fecha a aplicação e guarda uma cópia privada da pasta de dados. Por predefinição a base `Orchard.sqlite` fica sem encriptação adicional. Em **Definições → Privacidade → Cofre local**, podes protegê-la com uma palavra-passe de pelo menos 12 caracteres. A ativação admite bases até 128 MiB. Guarda a palavra-passe num local seguro. O Orchard não a recupera. Os ficheiros exportados, as pastas dos projetos, os modelos e as cópias manuais da pasta de dados ficam fora do cofre. Os ficheiros de cópia criados em **Manutenção → Cópias** têm encriptação própria. Ao migrar, transfere também os documentos originais em separado. O restauro substitui o histórico do destino e deixa os agentes em pausa. Volta a associar as pastas dos projetos e revê os acessos.
 
-Em **Agentes**, escolhe **Descrever tarefa** ou um formulário. Se já tiveres agentes, começa por **Novo agente**. Revê o projeto, os destinos e os horários antes de autorizar. Podes criar lembretes, vigiar sites HTTPS públicos e ficheiros de texto ou resumir a atividade dos agentes de um projeto. Consulta o [guia de tarefas](../Começar.md#agentes-e-agendamentos) para configurar preços em euros, excertos opcionais e lembretes adicionais. Se voltares à 2.5.0, pausa primeiro os agentes. Essa versão trata estas regras avançadas e os resumos como lembretes locais.
+Em **Automatizações**, escolhe **Descrever tarefa** ou um formulário. Se já tiveres automatizações, começa por **Nova automatização**. Revê o projeto, os destinos e os horários antes de autorizar. Podes criar lembretes, vigiar sites HTTPS públicos e ficheiros de texto ou resumir a atividade das automatizações de um projeto. Consulta o [guia de tarefas](../Começar.md#automatizações-e-agendamentos) para configurar preços em euros, excertos opcionais e lembretes adicionais. Se voltares à 2.5.0, pausa primeiro os agentes. Essa versão trata estas regras avançadas e os resumos como lembretes locais.
 
 ### Segundo plano e notificações
 
-Em **Agentes → Segundo plano e notificações** tens duas opções independentes, desligadas de origem para todos os projetos.
+Em **Automatizações → Segundo plano e notificações** tens duas opções independentes, desligadas de origem para todos os projetos.
 
-- **Continuar ao fechar a janela** mantém o Orchard e os agentes autorizados em execução. Para voltar, usa o ícone na área de notificação ou abre o Orchard de novo. Se a criação do ícone falhar, a janela fica minimizada. Para terminar a aplicação, escolhe **Sair do Orchard AI** no menu do ícone ou usa **Ctrl+Q** na janela.
+- **Continuar ao fechar a janela** mantém o Orchard e as automatizações autorizadas em execução. Para voltar, usa o ícone na área de notificação ou abre o Orchard de novo. Se a criação do ícone falhar, a janela fica minimizada. Para terminar a aplicação, escolhe **Sair do Orchard AI** no menu do ícone ou usa **Ctrl+Q** na janela.
 - **Notificações do sistema** mostra um aviso genérico quando o sistema o permite. No Windows, se faltar o atalho no menu Iniciar, o Orchard pede autorização para o criar. O atalho aponta para a pasta atual e permanece ao desligares os avisos. Se mudares a aplicação de pasta, verifica o destino do atalho. No Linux, o ícone e os avisos dependem do ambiente gráfico.
 
-Mantém o computador acordado e o cofre desbloqueado. Ao retomar, cada tarefa vencida corre uma única vez. Consulta **Agentes → Por ler** mesmo que não recebas uma notificação.
+Mantém o computador acordado e o cofre desbloqueado. Ao retomar, cada tarefa vencida corre uma única vez. Consulta **Automatizações → Por ler** mesmo que não recebas uma notificação.
 
-As pesquisas na Internet, as verificações de sites e a procura de atualizações fazem pedidos externos. Uma regra autorizada de pesquisa pode repetir a consulta segundo o horário escolhido. Para a interromper, abre **Ferramentas → Automatizações** e escolhe **Parar** na regra. Se configurares o n8n local em `127.0.0.1:5678`, cada envio manual exige confirmação. O destino posterior dos dados depende do fluxo configurado.
+As pesquisas na Internet, as verificações de sites e a procura de atualizações fazem pedidos externos. Uma regra autorizada de pesquisa pode repetir a consulta segundo o horário escolhido. Para a interromper, abre **Ferramentas → Regras do projeto** e escolhe **Parar** na regra. Se configurares o n8n local em `127.0.0.1:5678`, cada envio manual exige confirmação. O destino posterior dos dados depende do fluxo configurado.
 
 Retirar um livro da biblioteca mantém os excertos já guardados nas conversas. Apagar uma conversa também remove as imagens dessa conversa da galeria. Guarda primeiro os PNG que queres conservar.
 

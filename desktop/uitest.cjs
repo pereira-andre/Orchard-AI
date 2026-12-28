@@ -141,6 +141,21 @@ async function test(tmp,binary) {
     await page.waitForFunction(()=>!state.prefs.autoModel)
     assert.equal(await loc('#model').innerText(),chosen)
 
+    assert.match(await loc('[data-a=routines]').innerText(),/Automatizações/)
+    await loc('#mode').focus()
+    await page.keyboard.press('ArrowDown')
+    await page.waitForFunction(()=>document.activeElement.dataset.a==='chatMode')
+    await page.keyboard.press('End')
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.a),'programMode')
+    await page.keyboard.press('Escape')
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'mode')
+    await loc('#prompt').fill('Corrige a função soma em soma.py e adiciona testes.')
+    await loc('#modeSuggestion [data-a=tryMode]').waitFor()
+    assert.equal(await page.evaluate(()=>!agent&&!programmer&&!busy),true)
+    await loc('#prompt').fill('')
+    await loc('#modeSuggestion').waitFor({state:'hidden'})
+    console.log('PASS Modos, teclado e sugestão sem permissões automáticas')
+
     // O segundo modelo só existe no servidor de teste do window_test.py.
     const extra='gemma3:1b'
     const manage=async()=>{

@@ -6,7 +6,7 @@ const os = require('node:os')
 const appId = 'pt.orchard.ai'
 const activator = '{A4398E8B-64AD-4232-9014-65A6D62403CB}'
 const denied = message => ({allowed:false,message})
-const unavailable = 'O sistema não conseguiu mostrar o aviso. Consulta Agentes → Por ler.'
+const unavailable = 'O sistema não conseguiu mostrar o aviso. Consulta Automatizações → Por ler.'
 const icon = path.join(__dirname,'icon.png')
 
 async function shortcut({app,shell,dialog},win) {
@@ -73,7 +73,7 @@ function agents(api,send,platform=process.platform) {
     const fail=()=>send({event:'notificationError',message:unavailable})
     try{
       if(!Notification.isSupported())return fail()
-      const n=new Notification({title:'Orchard AI',body:'Tens atividade nova nos agentes. Abre o Orchard para consultar.',icon,silent:true})
+      const n=new Notification({title:'Orchard AI',body:'Tens atividade nova nas automatizações. Abre o Orchard para consultar.',icon,silent:true})
       notice=n
       n.on('failed',()=>{if(notice===n){notice=null;fail()}})
       n.on('close',()=>{if(notice===n)notice=null})
@@ -93,7 +93,7 @@ function agents(api,send,platform=process.platform) {
         tray.on('click',()=>restore())
         tray.setContextMenu(Menu.buildFromTemplate([
           {label:'Abrir Orchard AI',click:()=>restore()},
-          {label:'Agentes',click:()=>restore('openRoutines')},
+          {label:'Automatizações',click:()=>restore('openRoutines')},
           {label:'Segundo plano e notificações',click:()=>restore('showRoutineSettings')},
           {type:'separator'},{label:'Sair do Orchard AI',click:()=>app.quit()}
         ]))

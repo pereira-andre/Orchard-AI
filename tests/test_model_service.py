@@ -159,3 +159,29 @@ class ModelService(unittest.TestCase):
         result=job.save(self.app.db,self.catalog,*task[2:])
         self.assertFalse(result['performance'])
         self.assertIn(self.small,result['errors'])
+
+    def test_incremental_history_and_retry_mode(self):
+        self.app.db.execute("UPDATE projects SET folder=? WHERE id='personal'",(str(self.base),))
+        req=dict(pid='personal',model=self.small,agent=True,text='Consulta o projeto')
+        with patch.object(self.app,'turns',wraps=self.app.turns) as read:
+            first=self.action('send',knownCount=0,**req)
+            self.assertEqual(read.call_count,1)
+        cid=first['cid']
+        self.assertNotIn('turns',first)
+        self.app.finish('Texto original')
+        original=self.app.turns(cid)
+        self.assertEqual(original[0],first['appendTurn'])
+        retry=dict(req,cid=cid,retry=True,knownCount=0,retryId=original[-1]['id'])
+        for bad in [dict(agent=False),dict(programmer=True),dict(retryId='obsoleto')]:
+            self.assertRaises(ValueError,self.action,'send',**(retry|bad))
+            self.assertEqual(self.app.turns(cid),original)
+        with patch.object(self.app,'turns',wraps=self.app.turns) as read:
+            again=self.action('send',**retry)
+            self.assertEqual(read.call_count,1)
+        self.assertEqual(again['appendTurn'],original[0])
+        self.assertTrue(self.app.active['agent'])
+        self.app.finish('Resposta revista')
+        full=self.action('send',**req,cid=cid,knownCount=2,knownLast='desatualizado')
+        self.assertEqual(len(full['turns']),3)
+        self.assertEqual(full['turns'][1]['text'],'Resposta revista')
+        self.app.finish('OK')

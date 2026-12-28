@@ -76,7 +76,7 @@ async function update(){
     get('workspace').hidden=false
     get('project').textContent=info.project+' · '+Math.ceil(info.expires/60)+' min restantes'
     if(!view){
-      const labels={chat:'Conversa',books:'Documentos',agents:'Agentes',approve:'Aprovações'}
+      const labels={chat:'Conversa',books:'Documentos',agents:'Automatizações',approve:'Aprovações'}
       for(const key of Object.keys(labels).filter(k=>info.caps.includes(k))){
         const a=button(labels[key],()=>tab(key));a.dataset.key=key;get('nav').append(a)
       }
@@ -102,11 +102,11 @@ async function update(){
     let notice=info.proposal&&info.proposal.token!==old.proposal?.token
     if(info.agents){
       get('activity').replaceChildren()
-      if(!info.agents.length)get('activity').append(row('Sem agentes neste projeto.'))
+      if(!info.agents.length)get('activity').append(row('Sem automatizações neste projeto.'))
       for(const a of info.agents){
-        const r=row(a.name+' · '+(a.enabled?'Ativo':'Parado')+' · '+a.unread+' por ler\n'+a.message+'\n')
+        const r=row(a.name+' · '+(a.enabled?'Ativa':'Em pausa')+' · '+a.unread+' por ler\n'+a.message+'\n')
         if(a.unread>(old.agents?.find(x=>x.rid===a.rid)?.unread||0))notice=true
-        if(a.enabled)r.append(button('Pausar',async()=>{if(confirm('Pausar este agente?')){await request('pause',{rid:a.rid});await update()}}))
+        if(a.enabled)r.append(button('Pausar',async()=>{if(confirm('Pausar esta automatização?')){await request('pause',{rid:a.rid});await update()}}))
         if(a.unread)r.append(button('Marcar como lido',async()=>{await request('read',{rid:a.rid});await update()}))
         get('activity').append(r)
       }

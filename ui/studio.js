@@ -2,7 +2,7 @@
 
 function toolsMenu(el){
   const tools=[
-    ['center','sidebar','Ferramentas','','Documentos, voz e automatizações'],
+    ['center','sidebar','Ferramentas','','Documentos, voz e regras do projeto'],
     ['attach','doc','Anexar ficheiros','','Documentos, dados e código · ⌘O'],
     ['bookshelf','book','Biblioteca','','Fontes deste projeto'],
     ['pickImage','image','Analisar imagem','','Também podes colar com ⌘V']
@@ -62,7 +62,7 @@ function settings(){
     <div data-pane="privacy" hidden>
       ${vaultSettings()}
       <label>Dados neste Mac</label><small>As conversas, as imagens e o conteúdo dos anexos ficam em ~/Library/Application Support/Orchard AI. Apagar uma conversa remove os respetivos anexos e imagens da galeria. A biblioteca pertence ao projeto. Retirar um documento mantém os excertos já guardados em conversas.</small>
-      <label>Acesso à Internet</label><small>Os modelos, a leitura de texto e a criação de imagens funcionam localmente. Podes rever os termos antes de pesquisar. Um agente autorizado pode visitar a página aprovada enquanto estiver ativo.</small>
+      <label>Acesso à Internet</label><small>Os modelos, a leitura de texto e a criação de imagens funcionam localmente. Podes rever os termos antes de pesquisar. Uma automatização autorizada pode visitar a página aprovada enquanto estiver ativa.</small>
       <label>Projetos</label><small>O Agente lê a pasta associada. O Programador trabalha numa cópia. A app pede confirmação antes de aplicar alterações.</small>
     </div>
     <div data-pane="advanced" hidden>
@@ -73,7 +73,7 @@ function settings(){
       <label>Orchard AI · Orchard Works</label>
       <small>© 2026 André Pereira. Todos os direitos reservados. Os componentes de terceiros mantêm as respetivas licenças.</small>
     </div>
-    ${bar('submit','Guardar',false,'<small>Orchard AI 3.1.0</small><div class="fill"></div>')}`,
+    ${bar('submit','Guardar',false,'<small>Orchard AI 3.2.0</small><div class="fill"></div>')}`,
     async()=>{
       const fields={theme:$('#theme').value,fontSize:$('#fontSize').value,webhook:$('#hook').value,instructions:$('#instructions').value}
       const auto=$('#autoModel').checked

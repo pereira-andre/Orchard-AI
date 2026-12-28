@@ -1,4 +1,10 @@
-# Orchard AI 3.1.0 para Mac
+# Orchard AI 3.2.0 para Mac
+
+## Conversas e modos
+
+Usa as setas no menu **Conversa**, **Agente** e **Programador**. Enter seleciona e Esc fecha. As sugestões de modo são opcionais. A pasta só é usada depois de escolheres o modo. Ao retomar uma conversa, confirma a mudança de modo se quiseres repetir o pedido com as ferramentas originais. Cancelar mantém a resposta anterior.
+
+O Programador mostra as diferenças e as verificações antes da análise detalhada. Em conversas longas o Orchard reutiliza as mensagens já apresentadas. A barra lateral reúne os agendamentos em **Automatizações**. Os fluxos de ficheiros e pesquisas ficam em **Ferramentas → Regras do projeto**.
 
 Se já usas uma versão compatível, incluindo a 2.6.0, segue os passos para [atualizar o Mac](README.md#atualizar-o-mac-para-a-versão-300). Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.md).
 
@@ -10,7 +16,7 @@ Abre **Ferramentas** na barra lateral ou em **+** junto à mensagem. As opções
 
 - **[Área de trabalho](Guia-Ferramentas.md)**. Em modo **Conversa**, pede uma lista de compras e escolhe **Abrir na área de trabalho** sob a resposta. Edita o texto, compara com o original, escolhe **PDF** e usa **Guardar como…**. Confere o destino na pasta do projeto. Se o projeto não tiver pasta associada, escolhe o destino na janela do sistema. Para localizar um ficheiro enviado anteriormente, usa **Ferramentas → Pesquisar nos anexos**.
 - **[Conversas e equipa](Guia-Conversas.md)**. Experimenta uma versão diferente de um pedido com o lápis junto à tua mensagem. A conversa original mantém-se. Para uma pergunta de texto fora do histórico, abre **Conversa temporária**. A **Equipa local** trabalha em quatro etapas consecutivas e permite rever cada contribuição.
-- **[Automatizações](Guia-Ferramentas.md)**. Escolhe **Nova regra** para analisar documentos numa pasta, encontrar duplicados ou comparar resultados de uma pesquisa. Confere a frequência e as permissões. Uma regra de pesquisa autorizada pode repetir o pedido à Internet sem nova pergunta a cada execução. Para um lembrete simples, usa [Agentes](#agentes-e-agendamentos).
+- **[Regras do projeto](Guia-Ferramentas.md)**. Escolhe **Nova regra** para analisar documentos numa pasta, encontrar duplicados ou comparar resultados de uma pesquisa. Confere a frequência e as permissões. Uma regra de pesquisa autorizada pode repetir o pedido à Internet sem nova pergunta a cada execução. Para um lembrete simples, usa [Automatizações](#automatizações-e-agendamentos).
 - **[Atividade e permissões](Guia-Ferramentas.md)**. Consulta as ações registadas no projeto. **Desfazer** aparece apenas nas operações compatíveis. O terminal e o envio para o Lixo ficam de fora.
 - **[Voz e atalhos](Guia-Acessos.md)**. Ativa **Atalho global** para preparar uma pergunta com **⌥ Espaço** durante a sessão. Também podes capturar uma região, transcrever uma gravação ou autorizar a criação de uma nota ou de um evento no Mac.
 - **[Guardian](Guia-Conversas.md#guardian)**. Se o ativares, acompanha alterações visíveis nos programas, nas ligações TCP e no arranque. A observação é parcial e termina ao sair ou bloquear o cofre.
@@ -29,15 +35,15 @@ Abre **Ferramentas** na barra lateral ou em **+** junto à mensagem. As opções
 
 ### O que fica no Mac
 
-A biblioteca guarda o texto e um índice comprimido na base local de cada instalação. O cofre opcional abrange ambos. A importação é uma cópia do texto naquele momento. Se o original mudar, retira o documento e adiciona-o novamente. Os anexos de uma conversa continuam separados. A biblioteca funciona sem Internet nem modelos adicionais. Para vigiar uma pasta em separado, cria uma regra em [Automatizações](Guia-Ferramentas.md).
+A biblioteca guarda o texto e um índice comprimido na base local de cada instalação. O cofre opcional abrange ambos. A importação é uma cópia do texto naquele momento. Se o original mudar, retira o documento e adiciona-o novamente. Os anexos de uma conversa continuam separados. A biblioteca funciona sem Internet nem modelos adicionais. Para vigiar uma pasta em separado, cria uma regra em [Regras do projeto](Guia-Ferramentas.md).
 
 A pesquisa dá peso a termos distintivos e palavras próximas. Usa palavras do documento para obter melhores resultados. O modelo recebe até quatro excertos completos por pergunta, conforme o espaço disponível. Para documentos longos, pede uma página ou secção de cada vez. Um resumo pode deixar de fora pormenores.
 
 Cada projeto admite até 128 documentos e oito milhões de caracteres. Aplicam-se os [formatos e limites por ficheiro](#trabalhar-com-documentos), incluindo 20 MiB e 600 000 caracteres. Um PDF deve permitir cópia e ter até 600 páginas, com até 32 páginas a precisar de reconhecimento de texto. Nas imagens, a biblioteca guarda só o texto reconhecido. Para analisar os píxeis, anexa a imagem à conversa.
 
-## Agentes e agendamentos
+## Automatizações e agendamentos
 
-Abre **Agentes** na barra lateral. Se já tiveres agentes, escolhe **Novo agente**. Podes preencher o formulário de uma das quatro tarefas ou usar **Descrever tarefa**. Experimenta «Resumo semanal à sexta-feira às 18:00» e clica em **Preparar proposta**. O Orchard interpreta frases simples em português neste computador, sem usar o modelo nem consultar o destino.
+Abre **Automatizações** na barra lateral. Se já tiveres automatizações, escolhe **Nova automatização**. Podes preencher o formulário de uma das quatro tarefas ou usar **Descrever tarefa**. Experimenta «Resumo semanal à sexta-feira às 18:00» e clica em **Preparar proposta**. O Orchard interpreta frases simples em português neste computador, sem usar o modelo nem consultar o destino.
 
 Confere o projeto, o horário, as condições e os acessos. Corrige o formulário se necessário. Só **Rever autorização → Autorizar e ativar** inicia a tarefa. Cada autorização vale para um agente. A proposta expira em três minutos e só pode ser usada uma vez.
 
@@ -46,23 +52,23 @@ Confere o projeto, o horário, as condições e os acessos. Corrige o formulári
 | Vigiar um site | Avisar quando aparecer «Inscrições abertas» | A expressão é procurada no Mac. Recebes um aviso se já existir na primeira leitura, se aparecer mais tarde ou se desaparecer. |
 | Vigiar um ficheiro | Acompanhar `Notas/agenda.md` na pasta do projeto | Compara o conteúdo de um ficheiro de texto ou código com a última leitura concluída. |
 | Criar lembrete | Rever as despesas às sextas-feiras às 18h | Mostra um aviso local com a mensagem escolhida. |
-| Resumir atividade | Receber um balanço diário às 19h | Conta verificações, avisos, falhas e lembretes dos outros agentes do projeto desde a ativação ou o último resumo. |
+| Resumir atividade | Receber um balanço diário às 19h | Conta verificações, avisos, falhas e lembretes das outras automatizações do projeto desde a ativação ou o último resumo. |
 
-**Experimentar sem rede.** Cria um lembrete para amanhã. Confirma o horário, abre a atividade do agente e escolhe **Executar agora**. Uma execução manual substitui o disparo de uma tarefa pontual. Verifica o aviso e escolhe **Revogar e apagar** para remover o teste.
+**Experimentar sem rede.** Cria um lembrete para amanhã. Confirma o horário, abre a atividade da automatização e escolhe **Executar agora**. Uma execução manual substitui o disparo de uma tarefa pontual. Verifica o aviso e escolhe **Revogar e apagar** para remover o teste.
 
 ### Segundo plano e notificações
 
-Em **Agentes → Segundo plano e notificações** tens duas opções independentes. Ambas vêm desligadas e aplicam-se a todos os projetos.
+Em **Automatizações → Segundo plano e notificações** tens duas opções independentes. Ambas vêm desligadas e aplicam-se a todos os projetos.
 
-- **Continuar ao fechar a janela** mantém os agentes autorizados em execução. Usa a folha na barra de menus ou o ícone da Dock para voltar. Com a opção desligada, fechar a janela suspende novas execuções até voltares a abri-la. Podes minimizar a janela sem interromper os agentes.
-- **Notificações do sistema** pede permissão ao macOS para mostrar um aviso genérico quando a janela está em segundo plano. A entrega depende das definições do sistema. Consulta **Agentes → Por ler** mesmo que não recebas uma notificação. A Dock e a barra lateral também indicam avisos.
+- **Continuar ao fechar a janela** mantém as automatizações autorizadas em execução. Usa a folha na barra de menus ou o ícone da Dock para voltar. Com a opção desligada, fechar a janela suspende novas execuções até voltares a abri-la. Podes minimizar a janela sem interromper os agentes.
+- **Notificações do sistema** pede permissão ao macOS para mostrar um aviso genérico quando a janela está em segundo plano. A entrega depende das definições do sistema. Consulta **Automatizações → Por ler** mesmo que não recebas uma notificação. A Dock e a barra lateral também indicam avisos.
 
 O Mac tem de estar acordado e o cofre desbloqueado. Sair com **⌘Q** interrompe os agentes. O Orchard não inicia automaticamente com o Mac. Ao retomar, uma tarefa vencida corre uma vez, mesmo que já tenham passado vários intervalos. Evita usar lembretes como alarme crítico.
 
 ### Horários e atividade
 
 - Podes escolher uma data e hora, um horário diário ou semanal, ou um intervalo de 15 a 10 080 minutos. Os intervalos começam logo após a autorização. Os horários usam a hora local. Os resumos são diários ou semanais.
-- Podes ter até 32 agentes. O Orchard mantém as últimas 20 entradas por agente e faz uma verificação de cada vez. Os lembretes podem surgir durante uma consulta. Em caso de erro, aumenta a espera entre verificações por intervalo. Após três falhas seguidas numa tarefa recorrente, o agente fica em pausa.
+- Podes ter até 32 automatizações. O Orchard mantém as últimas 20 entradas por automatização e faz uma verificação de cada vez. Os lembretes podem surgir durante uma consulta. Em caso de erro, aumenta a espera entre verificações por intervalo. Após três falhas seguidas numa tarefa recorrente, o agente fica em pausa.
 - Escolhe **Pausar** ou **Pausar todos** para impedir novas verificações e interromper as que estão em curso. Um pedido já enviado pode chegar ao site. O Orchard descarta o resultado de uma tarefa cancelada. **Retomar** pede confirmação.
 - **Editar** pede uma nova autorização e reinicia a referência e o histórico. **Revogar e apagar** remove a tarefa e os registos. Apagar o projeto apaga também os seus agentes. Mudar ou retirar a pasta suspende as respetivas verificações de ficheiros.
 
@@ -87,7 +93,7 @@ Nenhum destes agendamentos usa o Qwen, executa comandos, grava nos ficheiros do 
 
 A encriptação é opcional. A atualização não escolhe uma palavra-passe nem altera a proteção por iniciativa própria.
 
-1. Confirma que o Orchard 3.1.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
+1. Confirma que o Orchard 3.2.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
 2. Em **Definições → Privacidade → Ativar encriptação**, escolhe uma palavra-passe única de pelo menos 12 caracteres. Guarda-a num local seguro. **Não existe recuperação da palavra-passe.**
 3. Usa **⇧⌘L** ou o cadeado para bloquear. Guarda primeiro o trabalho pendente. O bloqueio descarta os anexos por enviar e o texto ainda por guardar. A opção [Retomar sessão](Guia-Conversas.md#retomar-a-sessão-ou-conversar-temporariamente) permite guardar rascunhos de texto e a posição de leitura. Vem desligada. Os agentes só retomam ao desbloquear. Minimizar ou fechar a janela não equivale a bloquear o cofre.
 4. Para mudar a palavra-passe ou desativar a encriptação, confirma a palavra-passe atual em **Definições → Privacidade**. Desativa o cofre antes de voltares a uma versão anterior sem suporte para o formato.

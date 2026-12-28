@@ -37,7 +37,7 @@ Em **Conversa temporária**, o Orchard usa o modelo local escolhido e até seis 
 
 ## Guardian
 
-Em **Ferramentas → Guardian**, escolhe **Rever e ativar** e confirma **Ativar nesta sessão**. A primeira leitura cria uma referência. O Guardian volta a verificar a cada cinco minutos enquanto o computador estiver acordado e a app ativa. Para continuar com a janela fechada, ativa também **Agentes → Segundo plano e notificações → Continuar ao fechar a janela**.
+Em **Ferramentas → Guardian**, escolhe **Rever e ativar** e confirma **Ativar nesta sessão**. A primeira leitura cria uma referência. O Guardian volta a verificar a cada cinco minutos enquanto o computador estiver acordado e a app ativa. Para continuar com a janela fechada, ativa também **Automatizações → Segundo plano e notificações → Continuar ao fechar a janela**.
 
 | Observação | O que consultar |
 |---|---|

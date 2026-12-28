@@ -35,7 +35,7 @@ function orchardCenter(){
   const items=[
     ['work','pen','Área de trabalho','Editar, pré-visualizar e exportar'],
     ['smart','brain','Conversas e equipa','Prompts, memória e subagentes'],
-    ['flows','clock','Automatizações','Pastas, faturas e pesquisas'],
+    ['flows','clock','Regras do projeto','Pastas, faturas e pesquisas'],
     ['activity','retry','Atividade e permissões','Ver acessos e desfazer ações'],
     ['access','mic','Voz e atalhos','Ditar, transcrever e ligar aplicações'],
     ['guardian','safety','Guardian','Alterações neste computador'],
@@ -50,8 +50,8 @@ async function hubActivity(){
   if(!state||mine!==pid||nonce!==hubNonce)return
   const perm=(id,text,note)=>hubButton(id,'<span>'+text+'<small>'+esc(note)+'</small></span>'+icon('arrow',15),'hubCard')
   hubDialog('Atividade e permissões','<p>'+esc(project().name)+' · Os pedidos de terminal e Internet têm autorização de utilização única.</p><div class="hubGrid">'+
-    perm('agents','Agentes',routines.items.filter(x=>x.pid===pid&&x.enabled).length+' ativos neste projeto')+
-    perm('flows','Automatizações',flows.filter(x=>x.enabled).length+' ativas neste projeto')+
+    perm('agents','Automatizações',routines.items.filter(x=>x.pid===pid&&x.enabled).length+' ativas neste projeto')+
+    perm('flows','Regras do projeto',flows.filter(x=>x.enabled).length+' ativas neste projeto')+
     perm('phone','Remote',link.running?'Ligação aberta · rever acessos':'Desligado')+
     perm('guardian','Guardian',guard.enabled?'Observação ativa':'Desligado')+
     perm('care','Manutenção','Ver cópias e atualizações')+perm('access','Voz e atalhos','Rever integrações desta sessão')+
@@ -97,7 +97,7 @@ function hubReview(r,kind){
   }
 }
 function hubFlowsForm(){
-  hubDialog('Nova automatização','<small>'+esc(project().name)+' · '+esc(project().folder||'Associa uma pasta ao projeto antes de autorizar.')+'</small>'+
+  hubDialog('Nova regra do projeto','<small>'+esc(project().name)+' · '+esc(project().folder||'Associa uma pasta ao projeto antes de autorizar.')+'</small>'+
     '<label for="flowKind">Origem e tarefa</label><select id="flowKind"><option value="folder">Resumir documentos de uma pasta</option><option value="invoices">Extrair valores de faturas</option><option value="news">Pesquisar na Internet e comparar resultados</option><option value="site">Ler texto de uma página HTTPS</option><option value="duplicates">Procurar documentos duplicados</option></select>'+
     '<label for="flowInput" id="flowLabel">Pasta relativa ao projeto</label><input id="flowInput" maxlength="400" value=".">'+
     '<label for="flowCondition">Condição opcional</label><input id="flowCondition" maxlength="100" placeholder="Só se contiver esta expressão">'+
@@ -128,8 +128,8 @@ function hubFlowsForm(){
 async function hubFlows(){
   const nonce=hubNonce, list=await rpc('flowList',{pid})
   if(!state||nonce!==hubNonce)return
-  hubDialog('Automatizações','<div class="hubRow"><small>'+esc(project().name)+' · Regras deste projeto</small>'+hubButton('newFlow','Nova regra','primary')+'</div>'+
-    '<p>Os relatórios e avisos aparecem aqui. As regras usam o segundo plano autorizado em Agentes. O computador tem de estar acordado e o cofre desbloqueado.</p>'+
+  hubDialog('Regras do projeto','<div class="hubRow"><small>'+esc(project().name)+' · Regras deste projeto</small>'+hubButton('newFlow','Nova regra','primary')+'</div>'+
+    '<p>Os relatórios e avisos aparecem aqui. As regras usam o segundo plano autorizado em Automatizações. O computador tem de estar acordado e o cofre desbloqueado.</p>'+
     (list.map(r=>'<details class="hubRule"><summary>'+esc(r.label)+(r.history.some(h=>h.unread)?' · Por ler':'')+
       '<small>'+esc(r.source)+' · '+(r.running?'Em execução':r.enabled?'Próxima · '+hubDate(r.due):'Inativa')+'</small></summary>'+
       '<small>'+esc(r.format==='notice'?'Aviso no Orchard':r.format.toUpperCase())+(r.condition?' · Contém «'+esc(r.condition)+'»':'')+(r.organize?' · Cópias mensais':'')+'</small>'+
@@ -147,7 +147,7 @@ async function hubPhone(){
       '<small>Abre no telemóvel</small><pre class="review">'+esc(status.address)+'</pre>'+
       (!status.paired?'<small>Código de utilização única · expira em 5 minutos</small><div class="hubCode">'+esc(status.code.match(/.{4}/g).join(' '))+'</div>':'<p>Dispositivo emparelhado</p>')+
       '<p>Confirma o certificado HTTPS antes de introduzir o código. Se não conseguires verificar a impressão digital de um certificado local, termina a sessão e usa uma ligação com certificado de confiança.</p><small>SHA-256</small><pre class="review">'+esc(status.fingerprint)+'</pre>'+
-      '<small>'+status.caps.map(k=>({chat:'Conversa',books:'Documentos ativos',agents:'Agentes',approve:'Aprovações'})[k]).join(' · ')+'</small>'+
+      '<small>'+status.caps.map(k=>({chat:'Conversa',books:'Documentos ativos',agents:'Automatizações',approve:'Aprovações'})[k]).join(' · ')+'</small>'+
       '<div class="bar">'+hubBack()+hubButton('endPhone','Terminar ligação','danger')+'</div>')
     const opened=hubNonce
     const refresh=async()=>{
@@ -165,7 +165,7 @@ async function hubPhone(){
   hubDialog('Orchard Remote','<p>Partilha apenas o projeto <b>'+esc(project().name)+'</b> com um telemóvel. A sessão termina ao bloquear o cofre, sair ou após oito horas.</p>'+
     '<label for="phoneMode">Ligação HTTPS privada</label><select id="phoneMode">'+(support.tailscale?'<option value="tailscale">Tailscale · rede privada</option>':'')+'<option value="local">Rede privada · certificado temporário</option><option value="certificate">Certificado próprio</option></select>'+
     '<div id="phoneAddr"><label for="phoneIP">Endereço IPv4 deste computador</label><input id="phoneIP" list="addresses" value="'+esc(support.addresses[0]||'')+'"><datalist id="addresses">'+support.addresses.map(ip=>'<option value="'+esc(ip)+'">').join('')+'</datalist></div><small id="phoneHint"></small>'+
-    [['chat','Conversar · a nova conversa fica no projeto'],['books','Ler os documentos ativos da biblioteca'],['agents','Consultar avisos, marcar como lido e pausar agentes'],['approve','Rever e aprovar pesquisas, gravações e organização de ficheiros neste projeto']].map(([key,title])=>'<label class="hubCheck"><input type="checkbox" name="remoteCap" value="'+key+'" '+(key==='chat'?'checked':'')+'>'+title+'</label>').join('')+
+    [['chat','Conversar · a nova conversa fica no projeto'],['books','Ler os documentos ativos da biblioteca'],['agents','Consultar avisos, marcar como lido e pausar automatizações'],['approve','Rever e aprovar pesquisas, gravações e organização de ficheiros neste projeto']].map(([key,title])=>'<label class="hubCheck"><input type="checkbox" name="remoteCap" value="'+key+'" '+(key==='chat'?'checked':'')+'>'+title+'</label>').join('')+
     '<small>Abre a porta 8443 apenas na interface escolhida. Mantém a aplicação aberta. Sem terminal, instalações ou acesso a outras conversas.</small>'+
     '<div class="bar">'+hubBack()+hubButton('startPhone','Autorizar e ligar','primary')+'</div>')
   function hint(){
