@@ -21,15 +21,22 @@ import service
 os.umask(0o077)
 data = Path(sys.argv[2])
 service.files.BACKUPS = data / "Backups"
+if sys.argv[3:] == ['test-inventory']:
+    # As verificações locais e propostas rejeitadas consultam o catálogo
+    # antes da autorização. Não precisam de pesos nem podem executar o MLX.
+    service.catalog.installed = lambda model: model == '4'
+    def unexpected_model(*args, **kwargs):
+        raise AssertionError('Este ensaio não pode carregar um modelo.')
+    service.Orchard.start_model = unexpected_model
 service.Orchard(data).run()
 """
 
 
 class Client:
-    def __init__(self, base):
+    def __init__(self, base, *, test_inventory=False):
         self.p = subprocess.Popen(
             [str(PYTHON) if PYTHON.is_file() else sys.executable, "-I", "-B", "-u",
-             "-c", LAUNCH, str(SOURCE), str(base)],
+             "-c", LAUNCH, str(SOURCE), str(base), *(['test-inventory'] if test_inventory else [])],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8", bufsize=1)
         self.index = 0
         self.queue = queue.Queue()

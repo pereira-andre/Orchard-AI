@@ -109,7 +109,7 @@ class Project(unittest.TestCase):
         self.assertEqual(self.code.read_text(),'alteração posterior')
 
     def test_reject_stale_token_and_external_tools(self):
-        c=Client(self.data)
+        c=Client(self.data,test_inventory=True)
         self.addCleanup(c.close)
         pid=c.call('project',name='Ensaio',folder=str(self.root),notes='')['prefs']['project']
         req=dict(model='4',pid=pid,agent=True,programmer=True,text='/web exemplo')
@@ -124,7 +124,7 @@ class Project(unittest.TestCase):
         self.assertIsNone(c.call('init')['loaded'])
 
     def test_run_existing_tests_no_ai_or_writes(self):
-        c=Client(self.data)
+        c=Client(self.data,test_inventory=True)
         self.addCleanup(c.close)
         pid=c.call('project',name='Ensaio',folder=str(self.root),notes='')['prefs']['project']
         cid=c.call('send',pid=pid,model='4',programmer=True,text='/testar')['cid']
