@@ -495,7 +495,17 @@ async function test(tmp,binary) {
     await hub('grant')
     await loc('.hubRule > summary').first().click()
     await loc('[data-oaction="removeFlow"]').waitFor()
-    await page.waitForFunction(async()=>!!(await rpc('flowList',{pid}))[0]?.history[0]?.report.includes('Origem.txt'))
+    // waitForFunction treats the Promise returned by an async predicate as
+    // truthy, even when the value inside it is still false. Read the report.
+    async function folderReport(count){
+      for(let i=0;i<100;i++){
+        const history=await page.evaluate(async()=>(await rpc('flowList',{pid}))[0]?.history)
+        if(history?.length>=count)return history[0].report
+        await page.waitForTimeout(100)
+      }
+      throw Error('A regra da pasta não terminou.')
+    }
+    assert.match(await folderReport(1),/Origem[.]txt/)
     await close()
     assert.equal(await page.evaluate(async()=>(await rpc('remoteStatus')).running),false)
     console.log('PASS Ferramentas, Excel, manutenção, automatizações e Remote desligado')

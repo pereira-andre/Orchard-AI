@@ -129,6 +129,23 @@ class Rules(unittest.TestCase):
         item.write_text('Tema azul e laranja',encoding='utf-8')
         self.assertIn('um.md · Alterado',self.step(rid))
 
+    def test_windows_path_entries_are_read_without_following_links(self):
+        from contextlib import nullcontext
+        item=self.incoming/'Origem.txt'
+        item.write_text('Teste local',encoding='utf-8')
+        link=self.incoming/'Atalho.txt'
+        link.symlink_to(item)
+        directory=self.incoming/'Subpasta.txt'
+        directory.mkdir()
+        # The Windows adapter yields paths, unlike POSIX DirEntry objects.
+        entries=[SimpleNamespace(name=p.name,stat=p.stat) for p in (item,link,directory)]
+        self.create(condition='Teste local')
+        with patch.object(flows.files.os,'scandir',return_value=nullcontext(entries)):
+            report=self.step()
+        self.assertIn('Origem.txt',report)
+        self.assertNotIn('Atalho.txt',report)
+        self.assertNotIn('Subpasta.txt',report)
+
     def test_unmodified_document_label(self):
         (self.incoming/'fixo.txt').write_text('Texto',encoding='utf-8')
         rid=self.create(onlyNew=False)

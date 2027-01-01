@@ -163,8 +163,9 @@ def _read(cfg,previous,cancel):
             for i,entry in enumerate(directory):
                 check(i<4096,tr('Pasta demasiado grande. Escolhe uma subpasta.', 'Folder too large. Choose a subfolder.'))
                 name=entry.name
-                if (not files._permitted(name) or name.startswith('Orchard-relatorio-') or files._kind(name) not in EXTS
-                        or not entry.is_file(follow_symlinks=False)):continue
+                if not files._permitted(name) or name.startswith('Orchard-relatorio-') or files._kind(name) not in EXTS:
+                    continue
+                # Windows supplies pathlib.Path. Use one non-following stat on every platform.
                 info=entry.stat(follow_symlinks=False)
                 if info.st_nlink!=1 or files._hidden(info) or not stat.S_ISREG(info.st_mode):continue
                 entries.append(name)
