@@ -46,6 +46,26 @@ class SearchRecovery(unittest.TestCase):
         self.app.engine(self.app.proc,dict(type='done',id=rid,tokens=4))
         return rid
 
+    def test_subject_from_literal_source_when_intro_was_rejected(self):
+        self.rows.append(dict(title='Torre de Belém',snippet='Fica em Lisboa.',url='https://example.org/t'))
+        result=self.begin('Torre de Belém')
+        self.reply('A Torre de Belém abriu em 2027 [9]\nFica em Lisboa [2]')
+        answer=self.app.turns(result['cid'])[-1]['text']
+        self.assertIn('[2] · Torre de Belém',answer)
+        self.assertTrue(answer.endswith('Fica em Lisboa [2]'))
+        self.assertNotIn('2027',answer)
+        self.app.request_engine.assert_called_once()
+        self.invoke.assert_called_once()
+
+    def test_title_is_escaped_and_unverified_query_is_not_used(self):
+        summary='Em Lisboa [1]'
+        rows=[dict(title='**Belém** [7]',snippet='Lisboa')]
+        self.assertEqual(operations.attributed_summary(summary,rows,'Unknown topic'),summary)
+        self.assertEqual(operations.attributed_summary(summary,rows,'Lisboa'),summary)
+        text=operations.attributed_summary(summary,rows,'belém')
+        self.assertIn(r'\*\*Belém\*\* \[7\]',text)
+        self.assertTrue(text.endswith(summary))
+
     def test_bad_output_reuses_sources_without_external_action(self):
         result=self.begin()
         old=self.reply('Sem referência.')

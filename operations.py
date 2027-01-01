@@ -194,6 +194,28 @@ def checked_summary(text,rows):
     return summary
 
 
+def _source_text(value):
+    line=' '.join(value.split())
+    return re.sub(r'([\\*_\[\]<>#|~])',r'\\\1',line)
+
+
+def attributed_summary(summary, rows, query):
+    """Keep short topical summaries intelligible if a filtered line held the subject."""
+    if not summary:
+        return source_preview(rows)
+    subject=' '.join(query.split()).casefold()
+    if not subject or subject in summary.casefold():
+        return summary
+    # Quote a matching title, never promote the search terms to evidence.
+    titles=sorted(enumerate(rows,1),key=lambda pair:len(pair[1]['title']))
+    for number,row in titles:
+        title=' '.join(row['title'].split())
+        if subject in title.casefold() and '://' not in title:
+            label=tr('Título da fonte','Source title')
+            return f"{label} [{number}] · {_source_text(title)}\n\n{summary}"
+    return summary
+
+
 def source_preview(rows):
     # Quote a literal source rather than inventing a citation for rejected prose.
     if not rows:
@@ -201,7 +223,4 @@ def source_preview(rows):
     heading=tr('Não consegui validar a síntese. Excerto da primeira fonte',
                'I could not verify a summary. Excerpt from the first source')
     row=rows[0]
-    def safe(value):
-        line=' '.join(value.split())
-        return re.sub(r'([\\*_\[\]<>#|~])',r'\\\1',line)
-    return f"{heading} [1]\n\n> {safe(row['title'])}\n>\n> {safe(row['snippet'])}"
+    return f"{heading} [1]\n\n> {_source_text(row['title'])}\n>\n> {_source_text(row['snippet'])}"

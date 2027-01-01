@@ -1008,7 +1008,7 @@ class Orchard:
                                          'Retried the summary locally using the same sources.'))
                     self.submit()
                     return
-                a['text']=checked_text or ops.source_preview(rows)
+                a['text']=ops.attributed_summary(checked_text,rows,a['records'].get('query',''))
             if not a['text'].strip():
                 self.finish(error=tr('O modelo devolveu uma resposta vazia. Tenta reformular.', 'The model returned an empty response. Try rephrasing.'))
             else:
