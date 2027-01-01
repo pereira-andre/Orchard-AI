@@ -30,7 +30,7 @@ ALLOWED = frozenset("""
     routineList routinePreview routineApprove routineDiscard routinePause routinePauseAll
     routineRead routineReadAll routineRun routineDelete routineResume
     routineDraft routineWindow smartList smartSavePrompt smartRemovePrompt smartStar smartBranch
-    smartSaveSession smartResume smartForget smartPrivate
+    smartSaveSession smartResume smartForget smartPrivate smartSaveWorkspace smartWorkspace
 """.split()) | service.continuity.ACTIONS | service.guardian.ACTIONS | service.orchard_hub.ACTIONS | service.orchard_remote.ACTIONS | service.orchard_flows.ACTIONS | MODEL_ACTIONS | service.mesa_run.ACTIONS
 
 

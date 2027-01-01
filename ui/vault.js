@@ -74,6 +74,11 @@ function askVault(op){
   const field=(id,label,focus=false)=>`<label for="${id}">${label}</label><input id="${id}" type="password" autocomplete="off" spellcheck="false" maxlength="1024" ${focus?'autofocus':''}>`
   const creatingKey=op==='vaultEnable'||op==='vaultChange'
   const hasDraft=[...drafts.values()].some(d=>d.text||d.docs.length)
+  const pendingWork=op==='vaultLock'&&workspacePending().length>0
+  const workWarning=pendingWork?uiText(
+    ' Há texto por guardar na área de trabalho. O texto que não ficar guardado será descartado ao bloquear. Cancela para o guardar primeiro.',
+    ' You have unsaved workspace drafts. Locking will discard any unsaved text. Cancel to save it first.'):''
+  const discard=pendingWork&&(!state.prefs.saveDrafts||workspacePending().some(f=>f.problem))
   const info={
     vaultEnable:uiText('Protege conversas, anexos guardados, imagens, definições e automatizações. Fecha outras versões do Orchard e guarda uma cópia segura antes de continuar. Os originais, as cópias anteriores e as exportações ficam fora do cofre.','Protects chats, saved attachments, images, settings and automations. Close any other copies of Orchard and make a secure backup before continuing. Original files, earlier backups and exports stay outside the vault.'),
     vaultChange:uiText('A nova palavra-passe protege a base de dados atual. Cópias anteriores continuam a usar a proteção que tinham.','Your new password protects the current database. Existing backups keep their previous protection.'),
@@ -81,12 +86,12 @@ function askVault(op){
     vaultLock:uiText('As automatizações ficam suspensas até voltares a abrir o cofre.','Automations will pause until you unlock the vault.')+(hasDraft?(state.prefs.saveDrafts?uiText(' Os rascunhos de texto guardados ficam no cofre. Os anexos pendentes e os pedidos de ferramentas serão descartados.',' Saved text drafts will remain in the vault. Pending attachments and tool requests will be discarded.'):uiText(' Tens rascunhos por enviar. Ao bloquear, o texto e os anexos desses rascunhos serão descartados.',' You have unsent drafts. Locking the vault will discard their text and attachments.')):'')
   }
   const old=op==='vaultChange'||op==='vaultDisable'
-  dialog(title,`<p>${info[op]}</p>
+  dialog(title,`<p>${info[op]}${workWarning}</p>
     ${old?field('vaultCurrent',uiText('Palavra-passe atual','Current password'),true):''}
     ${creatingKey?field('vaultNew',uiText('Nova palavra-passe · mínimo de 12 caracteres','New password · at least 12 characters'),!old)+field('vaultRepeat',uiText('Repetir palavra-passe','Repeat password'))+
       `<p class="vaultNotice">${uiText('Se perderes a palavra-passe, não há recuperação. Guarda-a em segurança. O cofre usa memória adicional e admite até','Store your password securely. If you lose it, there is no recovery. The vault uses extra memory and can hold up to')} `+vaultSize(state.vault.limit)+` ${uiText('de dados.','of data.')}</p>`:''}
     <div class="bar"><button class="secondary" data-a="close">${uiText('Cancelar','Cancel')}</button>
-    <button class="${op==='vaultDisable'||op==='vaultLock'&&hasDraft?'danger':'primary'}" data-a="vaultConfirm" data-id="${op}">${confirm}</button></div>`,'vault')
+    <button class="${op==='vaultDisable'||op==='vaultLock'&&(hasDraft||pendingWork)?'danger':'primary'}" data-a="vaultConfirm" data-id="${op}" data-discard-work="${!!discard}">${discard?uiText('Bloquear e descartar','Lock and discard'):confirm}</button></div>`,'vault')
 }
 modal.addEventListener('close',()=>{
   if(modal.dataset.kind==='vault')for(const el of $$('#modal input[type=password]'))el.value=''
@@ -121,7 +126,18 @@ async function vaultAction(a,el){
   if(!Object.hasOwn(vaultForms,op))return
   const newPassword=$('#vaultNew')?.value,password=$('#vaultCurrent')?.value
   if(newPassword!==$('#vaultRepeat')?.value)throw Error(uiText('As palavras-passe não coincidem.','The passwords do not match.'))
-  if(op==='vaultLock')await smartFlush()
+  if(op==='vaultLock'){
+    if(vaultBusy)return
+    vaultBusy=true
+    try{
+      const [,savedWork]=await Promise.all([smartFlush(),workspaceFlushAll()])
+      if(!savedWork&&el.dataset.discardWork!=='true'){
+        askVault(op)
+        return
+      }
+    }finally{vaultBusy=false}
+    if(!modal.open||!el.isConnected||!state)return
+  }
   if(op==='vaultLock'&&pending.size)throw Error(uiText('Há operações em curso. Aguarda um momento.','Some operations are still running. Wait a moment.'))
   vaultBusy=true
   for(const b of $$('#modal button, #modal input'))b.disabled=true

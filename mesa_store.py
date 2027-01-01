@@ -1,5 +1,7 @@
 """Circuitos da Mesa. Só a fila do serviço acede ao cofre e altera autorizações."""
 import json
+import os
+import stat
 from pathlib import Path
 import secrets
 import time
@@ -116,6 +118,30 @@ def _find(app, pid, cid):
     return row
 
 
+def _ready_models(graph, app, catalog):
+    """Check all agents in the requested run before a website, model or file can be read."""
+    for node in graph['nodes']:
+        if node['type'] != 'agent':
+            continue
+        model = node['config']['model'] or app.prefs.get('model')
+        if not (model and getattr(catalog, 'installed', None) and catalog.installed(model)):
+            raise mesa_engine.StepError(node, tr('Escolhe um modelo instalado.', 'Choose an installed model.'))
+
+
+def _check_file(fd, filename, node):
+    """Metadata only. Windows locks the containing path and POSIX keeps a directory fd."""
+    try:
+        info = ((fd / filename).lstat() if isinstance(fd, Path)
+                else os.stat(filename, dir_fd=fd, follow_symlinks=False))
+    except FileNotFoundError:
+        raise mesa_engine.StepError(node, tr('Não encontrei o ficheiro no projeto.', 'File not found in the project.')) from None
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or files._hidden(info)
+            or info.st_dev != (fd.lstat().st_dev if isinstance(fd, Path) else os.fstat(fd).st_dev)):
+        raise mesa_engine.StepError(node, tr('Escolhe um ficheiro visível sem ligações.', 'Choose a visible file without links.'))
+    if info.st_size > files.MAX_INPUT:
+        raise mesa_engine.StepError(node, tr('O ficheiro é demasiado grande.', 'The file is too large.'))
+
+
 def _access(project, graph):
     """Autoriza caminhos relativos, sem ler conteúdo nem resolver endereços de rede."""
     scope = dict(root=project['folder'], chains={}, sites=[])
@@ -127,7 +153,8 @@ def _access(project, graph):
             check(scope['root'], tr('Associa uma pasta local ao projeto antes de ler ficheiros.', 'Link a local folder to the project before reading files.'))
             check(scope['root'].isprintable(), tr('Escolhe uma pasta sem caracteres ocultos.', 'Choose a folder without hidden characters.'))
             check(files._kind(parts[-1]) in files.READABLE, tr('Escolhe um formato de ficheiro suportado.', 'Choose a supported file format.'))
-            with files._directory(scope['root'], parts[:-1]) as (_, chain):
+            with files._directory(scope['root'], parts[:-1]) as (fd, chain):
+                _check_file(fd, parts[-1], node)
                 scope['chains'][path] = chain
         elif node['type'] == 'site':
             scope['sites'].append(monitor.validate_url(cfg['url']))
@@ -184,13 +211,14 @@ def _confirm(app, token, plan):
     check(pending and pending[0] == token and time.monotonic() < pending[1] and pending[2] == plan, tr(*_EXPIRED))
 
 
-def _manual(app, d, review):
+def _manual(app, d, review, catalog):
     app.mesa_access = None
     if review:
         app.mesa_pending = None
     pid, target = d['pid'], d.get('target', '')
     project = app.get('projects', pid)
     graph = mesa_engine.validate(d.get('graph'), strict=True, target=target)
+    _ready_models(graph, app, catalog)
     scope = _access(project, graph)
     needs_access = any(n['type'] in ('site', 'file') for n in graph['nodes'])
     plan = ('manual', pid, target, graph, scope)
@@ -202,8 +230,8 @@ def _manual(app, d, review):
     return graph
 
 
-def approve(app, d):
-    return _manual(app, d, False)
+def approve(app, d, catalog=None):
+    return _manual(app, d, False, catalog)
 
 
 def _cancel(app, pid=None, cid=None):
@@ -218,6 +246,13 @@ def _cancel(app, pid=None, cid=None):
 def suspend(app):
     app.mesa_pending = app.mesa_access = None
     _cancel(app)
+
+
+def pause_all(app):
+    """Revoke all automatic circuit runs and their grants in the caller's transaction."""
+    suspend(app)
+    return app.db.execute("""UPDATE orchard_circuits SET minutes=0, due=0, scope='', failures=0,
+                              revision=lower(hex(randomblob(16))) WHERE minutes>0""").rowcount
 
 
 def project_changed(app, pid):
@@ -247,13 +282,14 @@ def _save(app, d, pid, row=None):
     return dict(item=_item(_find(app, pid, cid)))
 
 
-def _schedule(app, d, project, row):
+def _schedule(app, d, project, row, catalog):
     minutes = d.get('minutes')
     check(type(minutes) is int and (minutes == 0 or minutes in _INTERVALS), tr('Escolhe um intervalo válido.', 'Choose a valid interval.'))
     pid, cid = row['pid'], row['id']
     due, saved = 0, ''
     if minutes:
         graph = _decode(row['spec'], strict=True)
+        _ready_models(graph, app, catalog)
         scope = _access(project, graph)
         plan = ('schedule', pid, cid, row['revision'], minutes, graph, scope)
         if not d.get('token'):
@@ -270,10 +306,10 @@ def _schedule(app, d, project, row):
     return dict(item=_item(_find(app, pid, cid)))
 
 
-def handle(app, op, d):
+def handle(app, op, d, catalog=None):
     check(op in ACTIONS, tr('Pedido desconhecido.', 'Unknown request.'))
     if op == 'mesaReview':
-        return _manual(app, d, True)
+        return _manual(app, d, True, catalog)
     pid, cid = d['pid'], d.get('circuit', '')
     project = app.get('projects', pid)
     if op == 'mesaImport':
@@ -295,7 +331,7 @@ def handle(app, op, d):
     if op == 'mesaSave':
         return _save(app, d, pid, row)
     if op == 'mesaSchedule':
-        return _schedule(app, d, project, row)
+        return _schedule(app, d, project, row, catalog)
     _cancel(app, pid, cid)
     app.mesa_pending = None
     app.db.execute('DELETE FROM orchard_circuits WHERE pid=? AND id=?', (pid, cid))
@@ -310,7 +346,7 @@ def _pause(app, row, message, failures=0):
         hub.event(app, row['pid'], tr('Mesa · ', 'Agent Canvas · ') + row['name'], message, tr('Pausada', 'Paused'))
 
 
-def tick(app, start):
+def tick(app, start, catalog=None):
     """No máximo um circuito. Adiantar o prazo antes de arrancar evita repetir após repouso."""
     if (app.db is None or getattr(app, 'mesa_running', None) or getattr(app, 'mesa_job', None)
             or not app.window_visible and not app.prefs.get('routineBackground')):
@@ -324,11 +360,15 @@ def tick(app, start):
     try:
         check(row['minutes'] in _INTERVALS, tr(*_INCOMPATIBLE))
         graph = _decode(row['spec'], strict=True)
+        _ready_models(graph, app, catalog)
         scope = _access(app.get('projects', pid), graph)
         check(scope == json.loads(row['scope']), tr(*_FOLDER))
-    except (OSError, ValueError, TypeError, RecursionError):
-        _pause(app, row, tr('Agendamento em pausa. Revê o circuito e os acessos.', 'Schedule paused. Review the circuit and its permissions.'))
-        app.notice_extension('mesa', state='scheduled', pid=pid, error=tr('Agendamento em pausa. Revê os acessos.', 'Schedule paused. Review access.'))
+    except (OSError, ValueError, TypeError, RecursionError) as exc:
+        reason = str(exc) if isinstance(exc, mesa_engine.StepError) else tr(
+            'Revê o circuito e os acessos.', 'Review the circuit and its permissions.')
+        message = tr('Agendamento em pausa. ', 'Schedule paused. ') + reason
+        _pause(app, row, message)
+        app.notice_extension('mesa', state='scheduled', pid=pid, error=message)
         return
 
     with app.db:
@@ -337,7 +377,7 @@ def tick(app, start):
     running = app.mesa_running = (pid, cid)
     app.mesa_access = scope
 
-    def done(text, error):
+    def done(text, error, *, stopped=False):
         # A fila do serviço chama esta função mesmo quando o utilizador cancelou.
         if getattr(app, 'mesa_running', None) is not running:
             return
@@ -351,6 +391,11 @@ def tick(app, start):
             check(_access(app.get('projects', pid), graph) == scope, tr(*_FOLDER))
         except (ValueError, OSError):
             _pause(app, row, tr(*_FOLDER))
+            return
+        if stopped:
+            with app.db:
+                hub.event(app, pid, tr('Mesa · ', 'Agent Canvas · ') + row['name'],
+                          tr('Execução agendada', 'Scheduled run'), tr('Interrompida', 'Stopped'))
             return
         failures = row['failures'] + 1 if error else 0
         message = _clip(tr('Erro · ', 'Error · ') + error if error else text, 12000)

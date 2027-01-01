@@ -210,6 +210,49 @@ class StepError(ValueError):
         self.node_id = node['id']
 
 
+# Restrict automatic checks to single-field extraction roles. Translation, calculations
+# and free-form summaries need their own review, not a literal comparison.
+_DAYS = re.compile(r'\b(?:(?:segunda|terça|terca|quarta|quinta|sexta)(?:[- ‑]feira)?|s[áa]bado|domingo|'
+                   r'monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b', re.I)
+_DAY_ROLE = re.compile(r'\b(?:dia da semana|weekday|day of the week|day of week)\b', re.I)
+_LITERAL_ROLE = re.compile(r'\b(?:só|somente|apenas|unicamente|only|just)\b', re.I)
+_FIELDS = re.compile(r'\b(?:nome|name|data|date|valor|amount|número|number|preço|price|e-?mail)\b', re.I)
+_NO_EXTRACTION = re.compile(r'\b(?:traduz\w*|calcul\w*|convert\w*|translate\w*|invent\w*|guess|infer\w*)\b', re.I)
+
+
+def check_agent(node, source, answer):
+    """Check a literal response before it becomes available to downstream nodes."""
+    if not answer.strip():
+        raise StepError(node, tr('O agente não devolveu um resultado.', 'The agent returned no result.'))
+    role = node['config']['role']
+    if _NO_EXTRACTION.search(role) or not _LITERAL_ROLE.search(role):
+        return answer, ''
+    if _DAY_ROLE.search(role) and not _FIELDS.search(role):
+        days = {m.group().casefold(): m.group() for m in _DAYS.finditer(source)}
+        # A single weekday in the actual input is unambiguous. Never guess from a date
+        # or choose between two competing days.
+        if len(days) != 1:
+            raise StepError(node, tr('Não há um único dia da semana na entrada. Revê o texto antes de continuar.',
+                                     'The input has no unambiguous weekday. Review it before continuing.'))
+        day = next(iter(days.values()))
+        if day.casefold() != answer.strip().casefold():
+            return day, tr('Foi usado o único dia da semana presente na entrada em vez da resposta do modelo.',
+                           'Used the only weekday in the input in place of the model response.')
+        return day, tr('Dia da semana confirmado na entrada.', 'Weekday matched the input.')
+    if re.search(r'\b(?:extract|extrai|extrair|responde|responda|reply|return|give|indica)\b', role, re.I) and _FIELDS.search(role):
+        if not re.search(r'\b(?:only|just|só|apenas|somente|unicamente)\s+(?:(?:the|o|a|com)\s+){0,2}'
+                         r'(?:nome|name|data|date|valor|amount|número|number|preço|price|e-?mail)\b'
+                         r'|\b(?:nome|name|data|date|valor|amount|número|number|preço|price|e-?mail)\s+only\b', role, re.I):
+            return answer, ''
+        plain = answer.strip(' \t\r\n"“”«»*\x60.').strip()
+        match = re.search(r'(?<!\w)' + re.escape(plain) + r'(?!\w)', source, re.I) if plain and len(plain)<=500 else None
+        if not match:
+            raise StepError(node, tr('Não encontrei a resposta literal na entrada. Confirma o valor antes de continuar.',
+                                     'The exact answer is missing from the input. Verify the value before continuing.'))
+        return match.group(), tr('Texto confirmado na entrada.', 'Text matched the input.')
+    return answer, ''
+
+
 def steps(graph, target=''):
     """Avança um bloco de cada vez. O chamador fornece só os resultados externos via send()."""
     valid = validate(graph, strict=True, target=target)

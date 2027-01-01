@@ -1,0 +1,56 @@
+  // Disposable WKWebView profile. Both visits exercise the actual local service.
+  const check=(v,m)=>{if(!v)throw Error(m)}
+  const go=k=>click('[data-oaction="'+k+'"]')
+  const workspace=async()=>{
+    a('center');await wait(()=>$('[data-oaction=work]'));go('work')
+    await wait(()=>$('#workText'))
+  }
+  const route=async projectId=>{
+    click('#projects [data-a=project][data-id="'+projectId+'"]')
+    await wait(()=>pid===projectId&&!$('#workText'))
+  }
+  const word='Draft for the first project'
+  if(uiChoice==='en'){
+    await workspace()
+    set('#workName','Price list')
+    set('#workText',word)
+    $('#workFormat').value='txt'
+    $('#workFormat').dispatchEvent(new Event('change'))
+    go('closeWork')
+    check((await rpc('smartWorkspace',{pid}))===null,'Stored without permission')
+    a('settings');set('#uiLanguage','pt');a('submit')
+    await wait(()=>$('#err')?.textContent.includes('workspace'))
+    a('close')
+    await smartPanel();a('smartSession');a('submit')
+    await wait(()=>state.prefs.saveDrafts&&$('[data-a=smartSession]'))
+    a('close')
+    check((await rpc('smartWorkspace',{pid}))?.body===word,'Missing opted-in draft')
+    a('addProject');set('#pname','Beta');a('submit')
+    await wait(()=>!modal.open&&project().name==='Beta')
+    await workspace()
+    check(!$('#workText').value,'Leaked between projects')
+    set('#workText','Second project')
+    await route('personal')
+    await workspace()
+    check($('#workText').value===word,'Lost after changing projects')
+    go('closeWork')
+    a('settings');set('#uiLanguage','pt');a('submit')
+    await sleep(9000)
+    throw Error('Language was not applied')
+  }
+  check(uiChoice==='pt','Wrong restored language')
+  if(pid!=='personal')await route('personal')
+  await workspace()
+  check($('#workText').value===word&&$('#workName').value==='Price list'&&$('#workFormat').value==='txt','Lost after reload')
+  const other=state.projects.find(p=>p.name==='Beta')
+  await route(other.id)
+  await workspace()
+  check($('#workText').value==='Second project','Second draft missing')
+  await hubOpenEditor('Replacement')
+  check(modal.open,'No warning on replace')
+  click('#modal .bar .secondary')
+  check($('#workText').value==='Second project','Cancel lost the draft')
+  await hubOpenEditor('Replacement')
+  a('submit')
+  await wait(()=>!modal.open&&$('#workText').value==='Replacement')
+  check((await rpc('smartWorkspace',{pid}))===null,'Replaced draft survived')

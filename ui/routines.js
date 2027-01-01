@@ -96,7 +96,7 @@ function openRoutines(initial='list'){
         <span><strong>${uiText('Descrever tarefa','Describe a task')}</strong><small>${uiText('Escreve o que queres fazer e revê a proposta antes de autorizar.','Describe what you want to do and review the draft before granting permission.')}</small></span>${icon('arrow',17)}
       </button>
       <div class="routineTemplates">${choices}</div>${preferencesLink()}
-      ${rows.length?'<div class="bar">'+back()+'</div>':''}`)
+      ${rows.length||summary.other?'<div class="bar">'+back()+'</div>':''}`)
   }
   function describe(){
     show('describe',uiText('Descrever tarefa','Describe a task'),`
@@ -148,9 +148,9 @@ function openRoutines(initial='list'){
   }
   function list(){
     selected=''
-    if(!rows.length)return templates()
+    if(!rows.length&&!summary.other)return templates()
     const {active,unread:count}=summary
-    const tabs=[['all',uiText('Todas','All'),rows.length],['active',uiText('Ativas','Active'),active],['unread',uiText('Por ler','Unread'),count]]
+    const tabs=[['all',uiText('Todas','All'),summary.total],['active',uiText('Ativas','Active'),active],['unread',uiText('Por ler','Unread'),count]]
     const entries=rows.filter(r=>filter==='active'?r.enabled:filter==='unread'?r.unread:true)
     const shown=entries.map(r=>{
       const next=r.enabled&&r.next&&!r.running?uiText('Próxima · ','Next · ')+routineDate(r.next):routineFrequency(r)
@@ -166,14 +166,21 @@ function openRoutines(initial='list'){
         ${pause(r)}
       </div>`
     }).join('')
+    const other=summary.other
+    const extra=other&&filter!=='unread'?`<div class="routineOptions">
+      <strong>${uiText('Outras tarefas','Other tasks')}</strong>
+      <small>${uiText('Circuitos agendados','Scheduled circuits')} · ${other.circuits}
+      · ${uiText('Regras ativas','Active rules')} · ${other.flows}
+      · ${uiText('Em execução','Running')} · ${other.running}</small>
+      <small>${uiText('Pausar todas interrompe os agentes e pausa os horários de todos os projetos.','Pause all stops agents and pauses schedules in all projects.')}</small></div>`:''
     show('list',uiText('Automatizações','Automations'),`
       <div class="routineTools">
         <div class="libraryFilters">${tabs.map(([v,label,n])=>`<button data-a="routineFilter" data-id="${v}" aria-pressed="${v===filter}">${label} ${n}</button>`).join('')}</div>
         <div class="fill"></div>${button('New',uiText('Nova automatização','New automation'),'','primary','plus')}
       </div>
-      <div id="routineScroll">${shown||uiText('<p class="placeholder">Sem automatizações neste filtro.</p>','<p class="placeholder">No automations match this filter.</p>')}</div>
+      <div id="routineScroll">${(shown+extra)||uiText('<p class="placeholder">Sem automatizações neste filtro.</p>','<p class="placeholder">No automations match this filter.</p>')}</div>
       ${preferencesLink()}
-      ${active||count?`<div class="bar">${count?button('ReadAll',uiText('Marcar avisos como lidos','Mark alerts as read')):''}<div class="fill"></div>${active?button('PauseAll',uiText('Pausar todas','Pause all')):''}</div>`:''}`)
+      ${active||count||other?.running?`<div class="bar">${count?button('ReadAll',uiText('Marcar avisos como lidos','Mark alerts as read')):''}<div class="fill"></div>${active||other?.running?button('PauseAll',uiText('Pausar todas','Pause all')):''}</div>`:''}`)
   }
   function info(r,permission=''){
     const folder=project(r.pid)?.folder

@@ -217,20 +217,35 @@ async function desktopModels() {
   const button=document.querySelector('[data-a=desktopModels]')
   if (button)button.disabled=true
   try {
-    state=await rpc('refreshModels')
-    refreshDesktopModels()
-    showToast(state.models.length?uiText('Lista atualizada.','List refreshed.'):uiText('Abre o Ollama e instala um modelo local.','Open Ollama and install a local model.'))
+    const updated=await rpc('refreshModels')
+    if(!state)return
+    const field=$('#pmodel'),auto=$('#autoModel')
+    const pending=field&&auto&&modal.open&&modal.dataset.kind==='settings'&&
+      (field.value!==state.prefs.model||auto.checked!==!!state.prefs.autoModel)
+      ?{choice:field.value,automatic:auto.checked}:null
+    state=updated
+    const lostChoice=refreshDesktopModels(pending)
+    if(lostChoice)showToast(uiText('A seleção deixou de estar disponível. Revê o modelo antes de guardar.','Your selection is unavailable. Review the model before saving.'))
+    else showToast(state.models.length?uiText('Lista atualizada.','List refreshed.'):uiText('Abre o Ollama e instala um modelo local.','Open Ollama and install a local model.'))
   } finally {if(button)button.disabled=false}
 }
 
-function refreshDesktopModels(){
+function refreshDesktopModels(pending=null){
   navigation()
+  let lostChoice=false
   const field=$('#pmodel')
   if(field) {
     field.replaceChildren(...state.models.map(m=>new Option(modelLabel(m),m)))
-    if(state.models.length)field.value=state.prefs.model
+    if(state.models.length)field.value=state.models.includes(pending?.choice)?pending.choice:state.prefs.model
     else field.add(new Option(uiText('Sem modelos','No models'),''))
     bindModelSettings()
+    if(pending){
+      const auto=$('#autoModel')
+      if(!auto.disabled)auto.checked=pending.automatic&&canChooseAuto()
+      field.onchange()
+      lostChoice=pending.automatic?!auto.checked:field.value!==pending.choice
+    }
   }
   composer()
+  return lostChoice
 }

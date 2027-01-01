@@ -1,0 +1,55 @@
+  // Never send a web request or execute a command. All proposals are declined.
+  const check=(v,m)=>{if(!v)throw Error(m)}
+  const go=k=>click('[data-oaction="'+k+'"]')
+  const workspace=async()=>{
+    a('center');await wait(()=>$('[data-oaction=work]'));go('work')
+    await wait(()=>$('#workText'))
+  }
+  const tab=k=>click('#modal [data-a=settingsTab][data-id="'+k+'"]')
+  const key='Exemplo de teste temporário'
+  const text='Rascunho do editor'
+  a('settings');tab('personal')
+  set('#instructions','Não perder estas instruções')
+  tab('privacy');a('vaultEnable')
+  check(modal.dataset.kind==='settings'&&$('#err').textContent,'No warning for pending settings')
+  tab('personal');check($('#instructions').value==='Não perder estas instruções','Lost settings')
+  set('#instructions','');tab('privacy');a('vaultEnable')
+  set('#vaultNew',key);set('#vaultRepeat',key);a('vaultConfirm')
+  await wait(()=>!modal.open&&state.vault.encrypted&&!vaultBusy)
+  await workspace();set('#workText',text);go('closeWork')
+  click('#lockNow')
+  check(modal.innerText.includes('área de trabalho'),'No warning for pending workspace')
+  a('close')
+  await workspace();check($('#workText').value===text,'Lost after lock cancel')
+  go('closeWork')
+  await smartPanel();a('smartSession');a('submit')
+  await wait(()=>state.prefs.saveDrafts&&$('[data-a=smartSession]'))
+  a('close')
+  click('#lockNow');a('vaultConfirm')
+  await wait(()=>!state&&!$('#vaultScreen').hidden)
+  check(!hubFile&&!workspaces.size&&!document.body.textContent.includes(text),'Workspace exposed while locked')
+  set('#vaultPass',key);a('vaultUnlock')
+  await wait(()=>state?.vault?.encrypted&&!vaultBusy)
+  await workspace();check($('#workText').value===text,'Lost after unlock')
+  set('#workText','/terminal echo sample');go('closeWork')
+  await workspaceFlushAll()
+  check(!(await rpc('smartWorkspace',{pid})),'Command stored in draft')
+  window.receive({event:'drop',paths:['ROOT_FOLDER/receita.txt']})
+  await wait(()=>draft().docs[0]?.id)
+  const doc=draft().docs[0].id
+  for(const query of ['Lisboa','/search Lisboa','pesquisa na internet Lisboa']){
+    if(query==='Lisboa'){a('tools');a('pickWeb')}
+    set('#prompt',query);a('send')
+    await wait(()=>modal.open&&busy?.proposal?.kind==='web_search')
+    a('decline');await wait(()=>!busy)
+    check(draft().docs[0]?.id===doc&&!draft().entry,'Attachment lost on search')
+    check(!turns.at(-2).meta.docs.length,'Attachment persisted in search')
+  }
+  set('#prompt','/terminal pwd');a('send')
+  await wait(()=>modal.open&&$('#folder'))
+  set('#folder','ROOT_FOLDER');a('submit')
+  await wait(()=>!modal.open&&project().folder)
+  a('send')
+  await wait(()=>modal.open&&busy?.proposal?.kind==='run_command')
+  a('decline');await wait(()=>!busy)
+  check(draft().docs[0]?.id===doc&&!turns.at(-2).meta.docs.length,'Terminal consumed an attachment')

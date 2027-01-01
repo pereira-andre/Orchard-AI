@@ -53,7 +53,7 @@ function smartFlush(){
   if(key===smartLast)return smartWriting
   smartLast=key
   smartWriting=rpc('smartSaveSession',payload).then(res=>{
-    if(!res.saved&&state&&smartLast===key)showToast(uiText('Retira dados de acesso para guardar este rascunho.','Remove credentials before saving this draft.'))
+    if(!res.saved&&state&&smartLast===key)showToast(uiText('Retira comandos ou dados de acesso para guardar este rascunho.','Remove commands or credentials before saving this draft.'))
   }).catch(()=>{
     if(!state||smartLast!==key)return
     smartLast=''
@@ -114,7 +114,7 @@ function smartPanel(){
     smartCard('Private',icon('lock'),uiText('Conversa temporária','Temporary chat'),uiText('Só texto, sem histórico ou memórias.','Text only, without history or memories.'))+
     smartCard('Prompts',icon('doc'),uiText('Instruções guardadas','Saved prompts'),uiText('Reutiliza pedidos neste projeto.','Reuse requests in this project.'))+
     smartCard('Stars',smartStarIcon,uiText('Respostas favoritas','Favorite replies'),uiText('Volta a uma mensagem guardada.','Return to a saved message.'))+
-    `</div><div class="smartSetting"><span><strong>${uiText('Retomar sessão','Resume session')}</strong><small>${uiText('Guarda o texto dos rascunhos, a conversa e a posição de leitura. Os anexos por enviar e os comandos ficam de fora.','Saves text drafts, the chat and reading position. Unsent attachments and commands are excluded.')}</small></span>`+
+    `</div><div class="smartSetting"><span><strong>${uiText('Retomar sessão','Resume session')}</strong><small>${uiText('Guarda os rascunhos de conversa e da área de trabalho por projeto, a conversa e a posição de leitura. Os anexos por enviar e os comandos ficam de fora.','Saves chat and workspace drafts per project, the chat and reading position. Unsent attachments and commands are excluded.')}</small></span>`+
     '<button data-a="smartSession" class="secondary" aria-pressed="'+resume+'">'+(resume?uiText('Desativar','Disable'):uiText('Ativar','Enable'))+'</button></div>'+
     `<div class="smartSetting"><span><strong>${uiText('Contexto longo','Long context')}</strong><small>${uiText('Após 22 mensagens em Conversa, o Orchard acrescenta excertos anteriores relacionados com o pedido.','After 22 messages in Chat, Orchard adds earlier excerpts related to your request.')}</small></span></div>`+
     '<div id="smartSuggestions" aria-live="polite"></div>','smart',true)
@@ -294,17 +294,18 @@ async function smartAction(a,id,el){
     const enabled=state.prefs.saveDrafts
     return confirmAction(enabled?uiText('Desativar e esquecer a sessão?','Turn off and forget session?'):uiText('Retomar a sessão ao abrir?','Resume session at startup?'),
       enabled?uiText('Os rascunhos guardados e a posição de leitura serão removidos. O texto atual continua na janela.','Saved drafts and reading position will be removed. The current text stays in the window.'):
-       uiText('O Orchard guarda localmente os rascunhos de texto, a conversa e a posição de leitura. ','Orchard saves text drafts, the chat and your reading position locally. ')+
+       uiText('O Orchard guarda localmente os rascunhos da conversa e da área de trabalho de cada projeto, a conversa e a posição de leitura. ','Orchard saves chat and workspace drafts per project, your chat and reading position locally. ')+
        (state.vault?.encrypted?uiText('Ficam protegidos pelo cofre.','Protected by the vault.'):uiText('O cofre está desligado. O texto ficará guardado sem encriptação adicional.','The vault is off. Text will be saved without additional encryption.')),
       enabled?uiText('Desativar e esquecer','Disable and forget'):uiText('Ativar','Enable'),async()=>{
         clearTimeout(smartTimer)
         if(enabled){
           await rpc('smartForget')
           state.prefs.saveDrafts=false
+          workspaceForget()
           smartLast=''
         }else{
           await prefs({saveDrafts:true})
-          await smartFlush()
+          await Promise.all([smartFlush(),workspaceFlushAll()])
         }
         await smartPanel()
       },enabled)

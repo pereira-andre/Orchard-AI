@@ -47,6 +47,7 @@ class MesaRun(unittest.TestCase):
         self.app.prefs.update(model='local-a', instructions='Instruções pessoais', thinking=True)
         self.pid = 'teste'
         self.folder = str(base)
+        (base / 'notas.txt').write_text('Documento de ensaio', encoding='utf-8')
         with self.app.db:
             self.app.db.execute('INSERT INTO projects VALUES(?,?,?,?)',
                                 (self.pid, 'Horta', self.folder, 'Couve e maçã'))
@@ -344,3 +345,91 @@ class MesaRun(unittest.TestCase):
         self.assertIn('guardar', self.events()[-1]['error'])
         self.assertNotIn('confidencial', repr(self.events()))
         self.assertNotIn('Couve', repr(self.events()))
+
+    def test_preflight_missing_model_blocks_site_run_and_schedule(self):
+        missing = node('missing', 'agent', role='Resumir', model='not-local')
+        graph = chain(SITE, missing, OUT)
+        with self.assertRaisesRegex(ValueError, 'modelo instalado'):
+            self.call('mesaReview', graph=graph)
+        with self.assertRaisesRegex(ValueError, 'modelo instalado'):
+            self.call('mesaRun', graph=graph)
+        saved = self.call('mesaSave', graph=graph, name='Teste')['item']
+        with self.assertRaisesRegex(ValueError, 'modelo instalado'):
+            self.call('mesaSchedule', circuit=saved['id'], revision=saved['revision'], minutes=60)
+        self.assertEqual(self.call('mesaList')['items'][0]['minutes'], 0)
+        self.fetch.assert_not_called()
+        self.app.start_model.assert_not_called()
+
+    def test_preflight_after_model_removal_blocks_earlier_site(self):
+        graph = chain(SITE, AGENT, OUT)
+        item = self.call('mesaSave', graph=graph, name='Teste')['item']
+        data = dict(circuit=item['id'], revision=item['revision'], minutes=60)
+        p = self.call('mesaSchedule', **data)
+        self.call('mesaSchedule', token=p['token'], **data)
+        with self.app.db:
+            self.app.db.execute('UPDATE orchard_circuits SET due=0')
+        with patch.object(service.catalog, 'installed', return_value=False):
+            mesa_run.tick(self.app, service.catalog)
+        self.assertEqual(self.call('mesaList')['items'][0]['minutes'], 0)
+        self.assertIsNone(getattr(self.app, 'mesa_job', None))
+        self.fetch.assert_not_called()
+
+    def test_preflight_missing_file_rechecked_at_confirmation(self):
+        graph = chain(FILE, OUT)
+        token = self.call('mesaReview', graph=graph)['token']
+        (Path(self.folder) / 'notas.txt').unlink()
+        with self.assertRaisesRegex(ValueError, 'ficheiro'):
+            self.call('mesaRun', graph=graph, token=token)
+        saved = self.call('mesaSave', graph=graph, name='Ficheiro')['item']
+        with self.assertRaisesRegex(ValueError, 'ficheiro'):
+            self.call('mesaSchedule', circuit=saved['id'], revision=saved['revision'], minutes=60)
+        self.read.assert_not_called()
+
+    def test_manual_stop_is_not_a_scheduled_failure(self):
+        item = self.call('mesaSave', graph=chain(TEXT,OUT), name='Rotina')['item']
+        data = dict(circuit=item['id'], revision=item['revision'], minutes=60)
+        p = self.call('mesaSchedule', **data)
+        self.call('mesaSchedule', token=p['token'], **data)
+        for _ in range(3):
+            with self.app.db:
+                self.app.db.execute('UPDATE orchard_circuits SET due=0')
+            self.app.mesa_next=0
+            mesa_run.tick(self.app, service.catalog)
+            self.call('mesaStop', job=self.app.mesa_job.id)
+            self.step()  # A queued step cannot overwrite a cancellation.
+        stored = self.call('mesaList')['items'][0]
+        self.assertEqual((stored['minutes'], stored['failures'], stored['last']), (60, 0, ''))
+
+    def test_weekday_is_constrained_to_input_before_merge(self):
+        graph = chain(node('msg', 'text', text='A reunião foi adiada para domingo.'),
+                      node('agent', 'agent', role='Indica apenas o dia da semana previsto.'), OUT)
+        self.call('mesaRun', graph=graph)
+        self.step()
+        self.step()
+        self.reply(self.model()['id'], 'quarta-feira')
+        done = self.complete()
+        self.assertEqual((done['state'], done['text']), ('done','domingo'))
+        self.assertTrue(any(e.get('check') for e in self.events()))
+        self.assertNotIn('quarta-feira', repr(self.events()))
+
+    def test_missing_literal_and_ambiguous_weekday_block_downstream_step(self):
+        for role, answer in [('Give only the day of the week.', 'Friday'),
+                             ('Reply with the name only.', 'Julia')]:
+            graph = chain(node('msg', 'text', text='Ana will be in Porto from Monday to Thursday.'),
+                          node('agent', 'agent', role=role), OUT)
+            job = self.call('mesaRun', graph=graph)['job']
+            self.step()
+            self.step()
+            self.reply(self.model()['id'], answer)
+            done = self.complete()
+            self.assertEqual((done['state'], done['node']), ('error','agent'))
+            self.assertFalse(any(e.get('node')=='out' and e['job']==job for e in self.events()))
+
+    def test_english_literal_day_and_freeform_summary_are_distinct(self):
+        from mesa_engine import check_agent
+        for weekday in ('Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'):
+            agent = node('a','agent',role='Give only the day of the week.')
+            match, note = check_agent(agent,'We will arrive on '+weekday+'.','an incorrect answer')
+            self.assertEqual(match, weekday)
+            self.assertTrue(note)
+        self.assertEqual(check_agent(AGENT,'Notas','Resumo do mês.'), ('Resumo do mês.', ''))

@@ -33,6 +33,11 @@
     m('save');await ready()
     m('library')
     requireUI(document.querySelectorAll('#ms-sheet [data-item]').length===2,'Substituiu o original')
+    m('duplicate');await ready()
+    requireUI(!sel('#ms-edited').hidden&&sel('#ms-title').value.startsWith('Cópia de '),'Duplicação sem rascunho')
+    m('back')
+    requireUI(sel('#ms-sheet[open] [data-m=accept]'),'A cópia desapareceu sem aviso')
+    m('dismiss');m('library')
     file={text:JSON.stringify({...payload,minutes:60})}
     m('import');await ready()
     requireUI(sel('#ms-notice').textContent.includes('JSON'),'Aceitou um horário externo')

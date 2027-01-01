@@ -422,6 +422,8 @@ async function send(retry=false,operation=''){
   if(!project().folder&&!operation&&!retry&&(d.entry===RUN||(!d.entry&&/^\/(terminal|cmd|lixo|pasta|mover|copiar|trash|folder|move|copy)\s/i.test(d.text.trim()))))return projectDialog(pid,'folder')
   const model=state.prefs.model, old=cid||'new'+pid
   const team=!operation&&!retry&&!agent&&!d.entry?d.team||null:null
+  const keepDocuments=!programming&&!retry&&!operation&&(d.entry===WEB||d.entry===RUN||
+    /^\s*\/(?:web|pesquisar|search|terminal|cmd)(?:\s|$)/i.test(d.text))
   smartFlush()
   sending=true
   box.disabled=true
@@ -429,10 +431,13 @@ async function send(retry=false,operation=''){
     const book=!retry&&!operation&&!agent&&!d.entry?d.book?.id:null
     const knownCount=turns.length-(retry?2:0)
     const knownLast=turns[knownCount-1]?.id||null
-    const res=await rpc('send',{model,cid,pid,team,knownCount,knownLast,retryId:retry?turns.at(-1).id:null,book:book||null,useLibrary:!d.skipBooks,text:operation||d.text,entry:operation||programming?'':(d.entry||''),docs:retry||operation?[]:d.docs.map(f=>f.id),agent:agent||programming,programmer:programming,retry})
+    const res=await rpc('send',{model,cid,pid,team,knownCount,knownLast,retryId:retry?turns.at(-1).id:null,book:book||null,useLibrary:!d.skipBooks,text:operation||d.text,entry:operation||programming?'':(d.entry||''),docs:retry||operation||keepDocuments?[]:d.docs.map(f=>f.id),agent:agent||programming,programmer:programming,retry})
     if(!retry){
       drafts.delete(old)
       if(operation)drafts.set(res.cid,d)
+      else if(d.docs.length&&(keepDocuments||res.unusedDocs)){
+        drafts.set(res.cid,{text:'',docs:d.docs})
+      }
     }
     state=res.state;cid=res.cid
     if(res.appendTurn){
@@ -762,7 +767,7 @@ async function action(a,id,el){
       confirmAction(uiText("Eliminar projeto?","Delete project?"),`${uiText("O projeto «","The project “")}${project(id).name}${uiText("» e as respetivas conversas, imagens, anexos, automatizações, biblioteca e memórias de projeto serão apagados. Os ficheiros da pasta ficam no Mac.","” and its chats, images, attachments, automations, library and project memories will be deleted. Files in the folder will stay on this Mac.")}`, uiText("Eliminar","Delete"),async()=>{
         const chats=state.chats.filter(c=>c.pid===id)
         state=await rpc('deleteProject',{pid:id})
-        chats.forEach(c=>dropDraft(c.id));dropDraft('new'+id)
+        chats.forEach(c=>dropDraft(c.id));dropDraft('new'+id);workspaceDrop(id)
         modal.close()
         if(id===pid)await openChat(null,state.prefs.project)
         else navigation()

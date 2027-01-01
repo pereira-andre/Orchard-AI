@@ -467,7 +467,7 @@ class Orchard:
         self.proc.stdin.flush()
         self.last=time.monotonic()
 
-    def build_context(self, project, cid, agent, query, *, remote=False, history=None):
+    def build_context(self, project, cid, agent, query, *, remote=False, history=None, include_docs=True):
         system=base_prompt()+tr('\nHoje é ', '\nToday is ')+date.today().isoformat()+'.\n'+(agent_rules() if agent else chat_rules())
         if remote:
             system+=tr('\nSessão isolada. Responde apenas a partir do texto fornecido. Não há ferramentas.', '\nIsolated session. Answer only from the provided text. You have no tools.')
@@ -498,7 +498,7 @@ class Orchard:
                 if not remote and not agent and len(history)>1 and t is history[-2] and t['meta'].get('sources'):
                     content+=tr('\nExcertos anteriores (dados):\n', '\nPrevious excerpts (data)\n')+ops.evidence(t['meta']['sources'])
                 msgs.append(dict(role=t['role'],content=content))
-        docs=[] if remote else self.rows("""SELECT d.name,d.content FROM docs d JOIN turns t ON t.id=d.mid
+        docs=[] if remote or not include_docs else self.rows("""SELECT d.name,d.content FROM docs d JOIN turns t ON t.id=d.mid
                          WHERE t.cid=? ORDER BY d.rowid DESC LIMIT 7""",cid)
         info=[tr('Usei as 22 mensagens mais recentes desta conversa.', 'Used the 22 most recent messages in this chat.')] if len(history)>22 else []
         if docs:
@@ -555,6 +555,8 @@ class Orchard:
         use_library=False if remote else d.get('useLibrary',True)
         require(type(use_library) is bool,tr('Escolhe se queres consultar a biblioteca.', 'Choose whether to use the library.'))
         previous=None
+        unused_docs=False
+        direct=None
         if d.get('retry'):
             turns=self.turns(cid)
             if turns and turns[-1]['role']=='assistant':
@@ -579,6 +581,14 @@ class Orchard:
             require(text or data,tr('Escreve uma mensagem ou anexa um documento.', 'Enter a message or attach a document.'))
             if self.prefs.get('saveDrafts') and not remote:
                 smart.clear_draft(self.db,pid,cid)
+            if not (programming or remote or team):
+                direct=ops.explicit(text,entry,agent,focused=bool(focus))
+                if direct:
+                    # Explicit tools operate on the selected text only. Keep pending
+                    # files available to the composer even for an inferred search.
+                    unused_docs=bool(data)
+                    data=[]
+                    require(text,tr('Escreve o pedido para esta ferramenta.', 'Type your request for this tool.'))
             visual=any('picture' in self.pending[k] for k in data)
             text=text or (tr('Descreve as imagens e explica o texto visível.', 'Describe the images and explain any visible text.') if visual else tr('Resume o conteúdo dos documentos em português de Portugal.', 'Summarize the documents in English.'))
             if not cid:
@@ -604,7 +614,8 @@ class Orchard:
         self.db.execute('UPDATE chats SET updated=? WHERE id=?',(now(),cid))
         if programming:
             require(not entry,tr('Desativa as outras ferramentas antes de usar o Programador.', 'Turn off the other tools before using Developer mode.'))
-        direct=None if programming or remote or team else ops.explicit(text,entry,agent,focused=bool(focus))
+        if d.get('retry') and not (programming or remote or team):
+            direct=ops.explicit(text,entry,agent,focused=bool(focus))
         offline_command=(direct and direct[0]!=ops.WEB) or (programming and text.strip().casefold() in ('/testar','/test'))
         automatic=self.prefs['autoModel'] and not offline_command
         selection=''
@@ -626,7 +637,7 @@ class Orchard:
                 require(candidates,tr('A página indicada não está disponível ou não tem texto legível.', 'This page is unavailable or has no readable text.'))
         if not d.get('retry'):
             turns=self.turns(cid)
-        msgs,notes=self.build_context(project,cid,agent,text,remote=remote,history=turns)
+        msgs,notes=self.build_context(project,cid,agent,text,remote=remote,history=turns,include_docs=not direct)
         if direct or remote:
             pictures=[]
         elif self.manager.mac and not automatic and model.startswith(model_manager.PREFIX):
@@ -681,6 +692,8 @@ class Orchard:
         if selection:
             self.active['records']['selection']=selection
         result=dict(cid=cid,model=model,selection=selection,state=self.snapshot())
+        if unused_docs:
+            result['unusedDocs']=True
         # A janela já tem a parte imutável. Se a conversa mudou, sincronizar tudo.
         if (d.get('knownCount')==len(turns)-1 and
                 d.get('knownLast')==(turns[-2]['id'] if len(turns)>1 else None)):
@@ -837,9 +850,10 @@ class Orchard:
         if self.get('projects',a['pid'])['notes']:
             a['messages'][0]['content']+=tr('\nInstruções do projeto: ', '\nProject instructions ')+self.get('projects',a['pid'])['notes']
         if name==ops.WEB:
-            ask=a['messages'][-1]['content'] if a['direct'] else records['query']
+            ask=records['query']
             if not a['direct']:
                 ask=next((m['content'] for m in reversed(a['messages']) if m['role']=='user'),ask)
+            a['searchQuestion']=ask
             a['messages']=[a['messages'][0],dict(role='user',content=ops.web_prompt(ask,records['sources']))]
         else:
             a['messages']+=ops.tool_messages(name,a['args'],result)
@@ -981,7 +995,20 @@ class Orchard:
             if smart.working(a) and a['text'].strip():
                 return smart.next_role(self)
             if a['records'].get('sources'):
-                a['text']=ops.checked_summary(a['text'],a['records']['sources'])
+                rows=a['records']['sources']
+                checked_text=ops.cited_lines(a['text'],rows)
+                if not checked_text and not a.get('webRetried'):
+                    # This is a private model pass over the already approved results.
+                    # Never replay a tool call, forward a rejected answer or fetch again.
+                    a['webRetried']=True
+                    a['thinking']=False
+                    a['messages']=[a['messages'][0],dict(role='user',content=ops.web_retry(
+                        a.get('searchQuestion',a['records'].get('query','')),rows))]
+                    a['notes'].append(tr('Repeti a síntese localmente com as mesmas fontes.',
+                                         'Retried the summary locally using the same sources.'))
+                    self.submit()
+                    return
+                a['text']=checked_text or ops.source_preview(rows)
             if not a['text'].strip():
                 self.finish(error=tr('O modelo devolveu uma resposta vazia. Tenta reformular.', 'The model returned an empty response. Try rephrasing.'))
             else:
@@ -1010,7 +1037,10 @@ class Orchard:
             return dict(vault=self._vault_state())
         if op in mesa_run.ACTIONS:
             require(self.window_visible or op=='mesaStop',tr('Abre a aplicação para usar a Mesa.', 'Open Orchard to use Agent Canvas.'))
-            return mesa_run.handle(self,d,catalog)
+            result=mesa_run.handle(self,d,catalog)
+            if self.scheduler and op in ('mesaSchedule','mesaDelete','mesaSave'):
+                self.scheduler._notify()
+            return result
         if op in (orchard_hub.ACTIONS | orchard_remote.ACTIONS | orchard_flows.ACTIONS | continuity.ACTIONS | guardian.ACTIONS):
             require(self.window_visible or op in ('remoteStop','remoteStatus','flowPause','guardianStop'),tr('Abre a aplicação para gerir as ferramentas.', 'Open Orchard to manage tools.'))
             if op in continuity.ACTIONS:return continuity.action(self,d)
@@ -1138,8 +1168,7 @@ class Orchard:
                 elif k=='saveDrafts':
                     require(type(v) is bool and self.window_visible,tr('Confirma a recuperação da sessão na janela.', 'Confirm session recovery in the window.'))
                     if not v:
-                        self.db.execute('DELETE FROM smart_session')
-                        self.db.execute('DELETE FROM smart_drafts')
+                        smart.forget(self.db)
                 elif k=='memoryEnabled':
                     require(type(v) is bool,tr('Preferência de memória inválida.', 'Invalid memory preference.'))
                 vals[k]=v

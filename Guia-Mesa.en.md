@@ -1,6 +1,6 @@
 # Agent Canvas
 
-[Português](Guia-Mesa.md) · [Orchard AI 3.4.1](README.md)
+[Português](Guia-Mesa.md) · [Orchard AI 3.5.0](README.md)
 
 Connect text sources, agents and processing steps into a circuit you can test one block at a time and run again later. Select a project and open **Agent Canvas** in the sidebar. Choose **Save** to keep a circuit in the project or [export it as JSON](#share-a-circuit-as-json) to share it.
 
@@ -146,3 +146,10 @@ Orchard supports [LocalMaxxer 0.3.0 for Apple Silicon](https://github.com/LocalM
 The external process receives your request and relevant text context, which may include attachment text, instructions and library excerpts. The engine may write usage counters to the model folder. Orchard does not enable auxiliary Turbo weights, computer control, terminal commands or file editing through LocalMaxxer. **Developer** and **Agent** modes with tools require another compatible model. The canvas **Website** and **File** blocks remain subject to Orchard permissions.
 
 LFM may invent values when extracting information from a document. Compare the output with the source before relying on names, dates or amounts. Use **Function** or **Code** for exact, repeatable transformations.
+
+## Reliability and draft recovery
+
+- **Automations → Pause all** stops active agent work and pauses schedules across projects, including Agent Canvas and project rules. Ordinary chats, system monitoring and backups have separate controls. Running a repeating reminder early keeps the next interval in place.
+- **Resume session** is optional. When enabled it also restores local Workspace drafts by project. Save or clear any remaining changes before switching languages. Save AI drafts and duplicate circuits before leaving the canvas.
+- A direct search or terminal request leaves attachments in the composer. If a search summary lacks usable citations, Orchard tries once more with the same local excerpts. If it still cannot verify the summary, you see an attributed excerpt.
+- The canvas checks required models and files before use. For simple extraction tasks it can check literal fields against the input. Review open-ended answers before relying on them.

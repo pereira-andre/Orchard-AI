@@ -33,7 +33,7 @@ def handle(app, d, catalog):
     if op in mesa_store.ACTIONS:
         if job and op in ('mesaSave','mesaDelete','mesaSchedule'):
             raise ValueError(tr('Para primeiro a execução da Mesa.', 'Stop the canvas run first.'))
-        return mesa_store.handle(app, op, d)
+        return mesa_store.handle(app, op, d, catalog)
     if not available(app):
         raise ValueError(tr('Já há uma tarefa em curso. Aguarda que termine.', 'A task is already running. Wait for it to finish.'))
     pid = d['pid']
@@ -41,7 +41,7 @@ def handle(app, d, catalog):
         prompt = mesa_engine.plan_prompt(d.get('description'), mesa_engine.validate(d['graph']))
         task = Run(app, pid, catalog, prompt=prompt)
     else:
-        task = Run(app, pid, catalog, graph=mesa_store.approve(app, d), target=d.get('target',''))
+        task = Run(app, pid, catalog, graph=mesa_store.approve(app, d, catalog), target=d.get('target',''))
     return task.begin()
 
 
@@ -53,7 +53,7 @@ def tick(app, catalog):
     def start(pid, graph, done):
         return Run(app, pid, catalog, graph=graph, done=done).begin()
 
-    mesa_store.tick(app, start)
+    mesa_store.tick(app, start, catalog)
 
 
 def suspend(app):
@@ -110,7 +110,10 @@ class Run:
         text = '\n\n'.join(self.output)
         if self.automatic:
             try:
-                self.done(text, error)
+                if stopped:
+                    self.done(text, error, stopped=True)
+                else:
+                    self.done(text, error)
             except Exception:
                 app.notice_extension('mesa', state='scheduled', pid=self.pid,
                                      error=tr('Não consegui guardar o resultado da execução agendada.', 'Could not save the result of the scheduled run.'))
@@ -158,7 +161,10 @@ class Run:
                 node = self.step['node']
                 if not self.step['skipped']:
                     mesa_engine.checked_value(value)
-                    self.event('node', node=node['id'], status='done', text=value)
+                    check = ''
+                    if node['type'] == 'agent':
+                        value, check = mesa_engine.check_agent(node, self.step['input'], value)
+                    self.event('node', node=node['id'], status='done', text=value, check=check)
                     if node['type'] == 'output' or node['id'] == self.target:
                         self.output.append(value)
                 if 'result' in self.step:

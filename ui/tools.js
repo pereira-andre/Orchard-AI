@@ -21,7 +21,7 @@ function toolState(d){
   $('#compose').classList.toggle('shell',cmd)
   box.placeholder=web?uiText('O que queres pesquisar na Internet?','What would you like to search the web for?'):cmd?(state.platform==='desktop'?uiText('Comando, por exemplo, ls -lh','Command, e.g. ls -lh'):uiText('Comando zsh, por exemplo, ls -lh','zsh command, e.g. ls -lh')):uiText('Escreve uma mensagem ou arrasta um ficheiro…','Type a message or drop a file…')
   const note=web?uiText('Vais rever a pesquisa antes do envio.','Review your search before sending it.'):cmd?uiText('Confirma o comando antes de executar.','Confirm the command before running it.'):''
-  $('#toolsNote').textContent=note+(note&&d.docs.length?uiText(' Esta ação não usa os anexos.',' This action does not use attachments.'):'')
+  $('#toolsNote').textContent=note+(note&&d.docs.length?uiText(' Os anexos ficam no rascunho para a próxima mensagem.',' Attachments will stay in the draft for your next message.'):'')
   $('#toolsNote').hidden=!note
   if(note)$('#hint').textContent=cmd?uiText('Terminal · Sem rede · ','Terminal · No network · ')+(project().folder||uiText('Escolhe uma pasta','Choose a folder')):uiText('O Qwen usa os excertos da pesquisa para responder.','The model uses search snippets to answer.')
   if(mic)$('#compose').classList.add('speaking')

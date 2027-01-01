@@ -7,6 +7,7 @@ import uuid
 import citations
 import files
 import library_local
+import orchard_docs
 
 from orchard_language import tr
 
@@ -21,6 +22,10 @@ CREATE TABLE IF NOT EXISTS smart_stars(
 CREATE TABLE IF NOT EXISTS smart_drafts(
     key TEXT PRIMARY KEY, pid TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     cid TEXT REFERENCES chats(id) ON DELETE CASCADE, body TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS smart_workspace(
+    pid TEXT PRIMARY KEY NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name TEXT NOT NULL, format TEXT NOT NULL, body TEXT NOT NULL, original TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS smart_session(
     slot INTEGER PRIMARY KEY CHECK(slot=1), pid TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -254,13 +259,57 @@ def clear_draft(db,pid,cid):
     db.execute('DELETE FROM smart_drafts WHERE key=?',(cid or 'new'+pid,))
 
 
+_DRAFT_COMMAND = re.compile(
+    r"(?:^|[\r\n])[^\S\r\n]*/(?:web|pesquisar|search|terminal|cmd|lixo|pasta|mover|copiar|trash|folder|move|copy|test|build|testar|compilar)\b",
+    re.I)
+_DRAFT_SECRET = re.compile(
+    r"\b(?:password|passphrase|palavra[- ]passe|senha|api[ _-]?key|(?:access[ _-]?)?token|secret|authorization)"
+    r"""["']?\s*[:=]\s*\S|\bbearer\s+\S{8,}|\b\w+://[^\s/:@]+:[^\s/@]+@""",re.I)
+
+
+def _draft_allowed(text):
+    return _safe(text) and not (_DRAFT_COMMAND.search(text) or _DRAFT_SECRET.search(text))
+
+
+def forget(db):
+    db.execute('DELETE FROM smart_session')
+    db.execute('DELETE FROM smart_drafts')
+    db.execute('DELETE FROM smart_workspace')
+
+
+def _workspace(app, d):
+    """One local draft per project. Opening it never grants write or file access."""
+    pid=d['pid']
+    if d['action']=='smartWorkspace':
+        if app.prefs.get('saveDrafts') is not True:
+            return None
+        row=app.db.execute('SELECT name,format,body,original FROM smart_workspace WHERE pid=?',(pid,)).fetchone()
+        return dict(row) if row else None
+    _require(app.prefs.get('saveDrafts') is True,tr('Ativa a recuperação de sessão primeiro.', 'Enable session recovery first.'))
+    if d.get('discard') is True:
+        app.db.execute('DELETE FROM smart_workspace WHERE pid=?',(pid,))
+        return dict(saved=True)
+    name=_text(d.get('name'),125,True)
+    body=_text(d.get('body'),120000,True)
+    original=_text(d.get('original'),120000,True)
+    fmt=d.get('format')
+    _require(fmt in orchard_docs.FORMATS, tr('Formato inválido.', 'Invalid format.'))
+    clean=all(_draft_allowed(field) for field in (name,body,original))
+    if not clean:
+        app.db.execute('DELETE FROM smart_workspace WHERE pid=?',(pid,))
+        return dict(saved=False)
+    app.db.execute('INSERT OR REPLACE INTO smart_workspace(pid,name,format,body,original) VALUES(?,?,?,?,?)',
+                   (pid,name,fmt,body,original))
+    return dict(saved=True)
+
+
 def _session(app,d):
     _require(app.prefs.get('saveDrafts') is True,tr('Ativa a recuperação de sessão primeiro.', 'Enable session recovery first.'))
     pid,cid=d['pid'],d.get('cid')
     pos=d.get('position',-1)
     _require(type(pos) is int and -1<=pos<=100000000,tr('Posição de leitura inválida.', 'Invalid reading position.'))
     body=_text(d.get('body',''),12000,True)
-    clean=_safe(body) and not re.match(r"^\s*/(?:web|pesquisar|search|terminal|cmd|lixo|pasta|mover|copiar|trash|folder|move|copy|test|build|testar|compilar)\b",body,re.I)
+    clean=_draft_allowed(body)
     if body and clean:
         app.db.execute('INSERT OR REPLACE INTO smart_drafts VALUES(?,?,?,?)',(cid or 'new'+pid,pid,cid,body))
     else:
@@ -272,8 +321,7 @@ def _session(app,d):
 def action(app,d):
     op,db=d['action'],app.db
     if op=='smartForget':
-        db.execute('DELETE FROM smart_session')
-        db.execute('DELETE FROM smart_drafts')
+        forget(db)
         app.preferences(saveDrafts=False)
         return True
     if op=='smartResume':
@@ -284,6 +332,8 @@ def action(app,d):
                     drafts=app.rows('SELECT key,pid,cid,body FROM smart_drafts'))
     pid,cid=d.get('pid'),d.get('cid')
     _scope(app,pid,cid)
+    if op in ('smartWorkspace','smartSaveWorkspace'):
+        return _workspace(app,d)
     if op=='smartSaveSession':
         return _session(app,d)
     if op=='smartList':

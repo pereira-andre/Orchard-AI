@@ -1,6 +1,6 @@
 # Mesa de agentes
 
-[English](Guia-Mesa.en.md) · [Orchard AI 3.4.1](README.pt.md)
+[English](Guia-Mesa.en.md) · [Orchard AI 3.5.0](README.pt.md)
 
 A Mesa liga fontes de texto, agentes e operações num circuito que podes testar por partes e repetir. Escolhe um projeto e abre **Mesa de agentes** na barra lateral. Usa **Guardar** para conservar o circuito no projeto ou [exporta um ficheiro JSON](#partilhar-um-circuito-em-json) para o partilhares.
 
@@ -146,3 +146,10 @@ O Orchard aceita o [LocalMaxxer 0.3.0 para Apple Silicon](https://github.com/Loc
 O processo externo recebe o pedido e o contexto de texto aplicável, que pode incluir anexos, instruções e excertos da biblioteca. O motor pode escrever contadores de utilização na pasta do modelo. A ligação não ativa pesos auxiliares Turbo, controlo do computador, comandos de terminal ou edição de ficheiros pelo LocalMaxxer. Os modos **Programador** e **Agente** com ferramentas requerem outro modelo compatível. Na Mesa, **Site** e **Ficheiro** continuam sujeitos às permissões do Orchard.
 
 O LFM pode inventar valores quando extrai informação de um documento. Compara a entrada e a saída antes de confiar em nomes, datas ou montantes. Sempre que a operação for exata e repetível, usa um bloco **Função** ou **Código**.
+
+## Fiabilidade e recuperação de rascunhos
+
+- **Automatizações → Pausar todas** interrompe os agentes e pausa os horários de todos os projetos, incluindo a Mesa e as regras do projeto. As conversas normais, a monitorização do computador e as cópias de segurança têm controlos próprios. Antecipar um lembrete por intervalo mantém a próxima hora prevista.
+- **Retomar sessão** é opcional. Quando ativado, também recupera os rascunhos locais da Área de trabalho por projeto. Guarda ou descarta alterações pendentes antes de mudar de idioma. Guarda as propostas de IA e os circuitos duplicados antes de sair da Mesa.
+- Numa pesquisa direta ou pedido de terminal, os anexos ficam na caixa de mensagem. Se o resumo não tiver citações válidas, o Orchard tenta de novo com os mesmos excertos locais. Se continuar sem conseguir validar a síntese, mostra um excerto identificado.
+- A Mesa verifica modelos e ficheiros necessários antes da execução. Na extração de campos simples, pode comparar valores literais com a entrada. Revê os resultados de tarefas abertas antes de os usar.

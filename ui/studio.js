@@ -75,7 +75,7 @@ function settings(){
       <label>Orchard AI · Orchard Works</label>
       <small>${uiText("© 2026 André Pereira. Todos os direitos reservados. Os componentes de terceiros mantêm as respetivas licenças.","© 2026 André Pereira. All rights reserved. Third-party components retain their own licenses.")}</small>
     </div>
-    ${bar('submit',uiText("Guardar","Save"),false,'<small>Orchard AI 3.4.1</small><div class="fill"></div>')}`,
+    ${bar('submit',uiText("Guardar","Save"),false,'<small>Orchard AI 3.5.0</small><div class="fill"></div>')}`,
     async()=>{
       const fields={theme:$('#theme').value,fontSize:$('#fontSize').value,webhook:$('#hook').value,instructions:$('#instructions').value}
       const auto=$('#autoModel').checked
@@ -96,10 +96,15 @@ function settings(){
   rpc('imageSupport').then(r=>status.textContent=r.available?uiText("DreamShaper v8 · Gerador local disponível.","DreamShaper v8 · Local generator available."):uiText("Gerador opcional ausente. Consulta o guia de instalação.","Optional generator not installed. See the installation guide.")).catch(()=>{})
   const formState=()=>JSON.stringify($$('#modal input,#modal select,#modal textarea').map(el=>el.type==='checkbox'?el.checked:el.value))
   const initial=formState()
-  modal.querySelector('[data-a=memories]').onclick=e=>{
-    if(formState()===initial)return
-    e.stopPropagation()
-    showToast(uiText("Guarda ou cancela as alterações às definições antes de gerir as memórias.","Save or discard settings changes before managing memories."))
+  // These dialogs replace Settings. Keep the form intact until it is saved
+  // or explicitly cancelled, just as when managing memories.
+  for(const button of $$('#modal [data-a]')){
+    if(!['memories','restoreApp','restoreCode','vaultLock','vaultEnable','vaultDisable','vaultChange'].includes(button.dataset.a))continue
+    button.onclick=e=>{
+      if(formState()===initial)return
+      e.stopPropagation()
+      showToast(uiText("Guarda ou cancela as alterações às definições antes de continuar.","Save or discard settings changes before continuing."))
+    }
   }
 }
 
@@ -110,7 +115,7 @@ function thumbnail(jpeg){
 function attachmentView(doc){
   const name=`<span class="ell">${esc(doc.name)}</span>`
   if(doc.thumb)return `<button class="file" data-a="preview" data-id="${esc(doc.id)}" title="${uiText("Ver imagem","View image")}">${thumbnail(doc.thumb)}${name}${doc.ocr?' · OCR':''}</button>`
-  return `<span class="file" title="${Number(doc.chars)} caracteres">${icon('doc',15)}${name}${doc.ocr?' · OCR':''}</span>`
+  return `<span class="file" title="${Number(doc.chars)} ${uiText("caracteres","characters")}">${icon('doc',15)}${name}${doc.ocr?' · OCR':''}</span>`
 }
 
 function artView(art){

@@ -223,6 +223,9 @@ class Scheduler:
         self.fetch = fetch or monitor.fetch
         self.pending = self.job = None
         self.closed = False
+        # The scheduler also runs standalone with only the routines schema.
+        self.tables = {r[0] for r in self.db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('orchard_circuits','orchard_rules')")}
 
     @property
     def db(self):
@@ -398,13 +401,54 @@ class Scheduler:
                     message=tr('A verificar…', 'Checking…') if running else row['message'],
                     unread=sum(h['unread'] for h in history))
 
+    def _active_agent(self):
+        active = getattr(self.host, 'active', None) or {}
+        return bool(active.get('agent') or active.get('team') or active.get('program'))
+
+    def _others(self):
+        host = self.host
+        circuits = flows = 0
+        if 'orchard_circuits' in self.tables:
+            circuits = self.db.execute('SELECT count(*) FROM orchard_circuits WHERE minutes>0').fetchone()[0]
+        if 'orchard_rules' in self.tables:
+            flows = self.db.execute('SELECT count(*) FROM orchard_rules WHERE enabled=1').fetchone()[0]
+        job = getattr(host, 'flow_job', None)
+        flow_running = bool(job and not job[1].is_set())
+        if flow_running and self.db.execute('SELECT 1 FROM orchard_rules WHERE id=? AND enabled=0',(job[0],)).fetchone():
+            flows += 1  # A single run reserves its slot before doing any work.
+        canvas = getattr(host, 'mesa_job', None)
+        running = int(flow_running) + int(bool(canvas)) + int(self._active_agent())
+        return dict(circuits=circuits, flows=flows, running=running)
+
+    def pause_all(self):
+        """One queue and one transaction for schedules, approvals and in-flight work."""
+        self.reset_preview()
+        for row in self.db.execute('SELECT * FROM routines').fetchall():
+            self._pause(row)
+        if 'orchard_rules' in self.tables:
+            import orchard_flows
+            orchard_flows.pause_all(self.host)
+        if 'orchard_circuits' in self.tables:
+            import mesa_store, mesa_run
+            mesa_store.pause_all(self.host)
+            if getattr(self.host, 'mesa_job', None):
+                mesa_run.suspend(self.host)
+        # A plain conversation, background monitoring and backups are independent.
+        if self._active_agent():
+            self.host.stop()
+
     def summary(self):
         total, active = self.db.execute('SELECT count(*),coalesce(sum(enabled),0) FROM routines').fetchone()
         unread = self.db.execute('SELECT count(*) FROM routine_history WHERE unread=1').fetchone()[0]
         running = int(self._running())
         if running and self.job['config']['schedule'] == 'once':
             active += 1
-        return dict(total=total, active=active, running=running, unread=unread)
+        other = self._others()
+        scheduled = other['flows'] + other['circuits']
+        result = dict(total=total+scheduled, active=active+scheduled, running=running+other['running'], unread=unread)
+        if scheduled or other['running']:
+            result['other'] = other
+        return result
 
     def _list(self):
         rows = self.db.execute('SELECT * FROM routines ORDER BY rowid DESC')
@@ -468,15 +512,13 @@ class Scheduler:
             _check(row['enabled'] or row['due'] == 0, tr('Retoma primeiro a tarefa.', 'Resume the task first.'))
             _check(not self.job or _config(row)['kind'] in ('reminder','digest'),
                    tr('Espera que a verificação em curso termine.', 'Wait for the current check to finish.'))
-            self._start(row, self.now())
+            self._start(row, self.now(), manual=True)
             return self._list()
         with self.db:
             if op == 'routineApprove':
                 self._approve(d)
             elif op == 'routinePauseAll':
-                self.reset_preview()
-                for row in self.db.execute('SELECT * FROM routines').fetchall():
-                    self._pause(row)
+                self.pause_all()
             elif op == 'routineReadAll':
                 self.db.execute('UPDATE routine_history SET unread=0 WHERE unread=1')
             else:
@@ -515,7 +557,7 @@ class Scheduler:
         if due and not self.job:
             self._start(due[0], now)
 
-    def _start(self, row, now):
+    def _start(self, row, now, manual=False):
         config = _config(row)
         rid = row['rid']
         if config['kind'] == 'file' and self._folder(row['pid']) != config['_scope']['folder']:
@@ -525,7 +567,8 @@ class Scheduler:
             self._notify()
             return
         revision = _stamp()
-        due = _following(config, now)
+        extra = manual and config['schedule'] != 'once' and row['due'] > now
+        due = row['due'] if extra else _following(config, now)
         # Reservar a execução antes de tocar na rede. Uma reabertura não repete o mesmo pedido.
         with self.db:
             claimed = self.db.execute("""UPDATE routines SET last=?,due=?,enabled=?,revision=?,
@@ -543,7 +586,7 @@ class Scheduler:
             return
         cancel = threading.Event()
         self.job = dict(revision=revision, rid=rid, pid=row['pid'], config=config,
-                        cancel=cancel, deadline=self.monotonic()+TIMEOUT)
+                        cancel=cancel, deadline=self.monotonic()+TIMEOUT, extra=extra)
         thread = threading.Thread(target=_worker, daemon=True,
                                   args=(config, cancel, self.fetch, self.host.inbox, revision))
         self.job['thread'] = thread
@@ -569,7 +612,7 @@ class Scheduler:
                                   (rid, revision)).fetchone()
             if not row:
                 return
-            alert = self._record(row, config, marker)
+            alert = self._record(row, config, marker, extra=job['extra'])
         self._notify(alert)
 
     def _clear_pending(self, rid):
@@ -625,7 +668,7 @@ class Scheduler:
         self._notify(dict(rid=rid,name=config['name'],message=message,status='alert'))
         return True
 
-    def _record(self, row, config, marker):
+    def _record(self, row, config, marker, *, extra=False):
         rid = row['rid']
         value = marker.marker if isinstance(marker,details.Observation) else marker
         if config['kind']=='digest':
@@ -654,7 +697,7 @@ class Scheduler:
             enabled, result = 0, 'paused'
             message += tr(' Tarefa em pausa após três falhas.', ' Task paused after three failures.')
             self._clear_pending(rid)
-        elif failures and config['schedule'] == 'interval':
+        elif failures and config['schedule'] == 'interval' and not extra:
             due = self.now() + config['minutes'] * MINUTE * (2 ** failures)
         self.db.execute('''UPDATE routines SET enabled=?,due=?,marker=?,failures=?,status=?,message=?
                            WHERE rid=?''', (enabled, due, value or row['marker'], failures,

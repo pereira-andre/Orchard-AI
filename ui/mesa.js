@@ -278,13 +278,13 @@ const mesa=(()=>{
         ${result?.error?`<div class="ms-error">${esc(result.error)}</div>`:''}
         ${result?.state==='done'?desc(uiText('Resultado','Result'),result.text||uiText('Nenhum ramo produziu uma saída.','No branch produced a result.')) : ''}
         <div class="ms-small">${uiText('Passos','Steps')}</div>${graph.nodes.filter(b=>run[b.id]).map(b=>
-          `<button data-focus-node="${esc(b.id)}">${icon(types[b.type][1],16)}<span>${esc(b.name)}</span><small>${labels[run[b.id].state]}</small></button>`).join('')}</div>`
+          `<button data-focus-node="${esc(b.id)}">${icon(types[b.type][1],16)}<span>${esc(b.name)}</span><small>${run[b.id].check?uiText('Conferido','Checked'):labels[run[b.id].state]}</small></button>`).join('')}</div>`
       }else if(n){
         const r=run[n.id], [label,symbol]=types[n.type]
         side.innerHTML=head(symbol,label)+`<div class="ms-scroll">
           <fieldset ${locked()?'disabled':''}>${fields(n)}</fieldset>
           <div class="ms-actions">${btn('test','play',uiText('Testar até aqui','Test to here'),uiText('Executar este bloco e as suas entradas','Run this block and its inputs'),'ms-outline')}${btn('remove','trash','',uiText('Remover bloco','Remove block'))}</div>
-          <div id="ms-io">${r?`<div class="ms-state">${labels[r.state]}</div>${r.input?desc(uiText('Entrada','Input'),r.input):''}${r.text!==undefined?desc(uiText('Saída','Output'),r.text):''}`:''}</div>
+          <div id="ms-io">${r?`<div class="ms-state">${labels[r.state]}</div>${r.check?'<p>'+esc(r.check)+'</p>':''}${r.input?desc(uiText('Entrada','Input'),r.input):''}${r.text!==undefined?desc(uiText('Saída','Output'),r.text):''}`:''}</div>
           </div>`
         button('test').disabled=button('remove').disabled=locked()
       }else side.replaceChildren()
@@ -405,7 +405,7 @@ const mesa=(()=>{
         const route=edges.filter(e=>e.from===b.id).map(e=>(e.port==='yes'?uiText('Sim → ','Yes → '):e.port==='no'?uiText('Não → ','No → '):'→ ')+nodes.find(n=>n.id===e.to).name)
         return `<div class="ms-row">${icon(types[b.type][1])}<span>${esc(b.name)} · ${esc(types[b.type][0])}<small>${esc(describe(b).subtitle)}</small><small>${esc(route.join(' · '))}</small></span></div>`
       }).join('')
-      ask(uiText('Proposta · ','Draft · ')+p.name,body,uiText('Abrir na Mesa','Open on canvas'),()=>change(p))
+      ask(uiText('Proposta · ','Draft · ')+p.name,body,uiText('Abrir na Mesa','Open on canvas'),()=>change(p,true))
     }
     async function execute(target=''){
       const data={graph,target}
@@ -452,7 +452,7 @@ const mesa=(()=>{
       }
       if(!job||e.job!==job)return
       if(e.state==='node'){
-        run[e.node]={...run[e.node],state:e.status,...(e.input!==undefined?{input:e.input}:{}),...(e.text!==undefined?{text:e.text}:{})}
+        run[e.node]={...run[e.node],state:e.status,check:e.check,...(e.input!==undefined?{input:e.input}:{}),...(e.text!==undefined?{text:e.text}:{})}
         return paint()
       }
       job=''
@@ -504,7 +504,7 @@ const mesa=(()=>{
           if(!result||result.plan)return
           report=!report;selected=null;paint();canvas.fit();return
         case 'new':return change({name:uiText('Novo circuito','New circuit'),graph:{nodes:[],edges:[]}})
-        case 'duplicate':return change({name:(uiText('Cópia de ','Copy of ')+title.value).slice(0,80),graph:clone(graph)})
+        case 'duplicate':return change({name:(uiText('Cópia de ','Copy of ')+title.value).slice(0,80),graph:clone(graph)},true)
         case 'library':return library()
         case 'export':return ask(uiText('Exportar «'+title.value+'»?','Export “'+title.value+'”?'),
           uiText('<p>O JSON contém o desenho atual em texto simples, mesmo com o cofre ativo. Confirma os textos, instruções, modelos, caminhos e endereços antes de partilhar.</p><p>As permissões, os agendamentos e os resultados ficam de fora.</p>','<p>The JSON file contains your current circuit in plain text, even when the vault is enabled. Review all text, instructions, models, paths and URLs before sharing.</p><p>Permissions, schedules and results are excluded.</p>'),

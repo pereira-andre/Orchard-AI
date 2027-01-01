@@ -110,6 +110,7 @@ def activate(app,pid,cfg):
     rid=secrets.token_hex(16)
     app.db.execute("INSERT INTO orchard_rules VALUES(?,?,?,1,?,'{}',0)",(rid,pid,json.dumps(cfg),cfg.get('at',now())))
     hub.event(app,pid,tr('Autorização concedida', 'Permission granted'),tr(*KINDS[cfg['kind']]))
+    notify(app)
     return dict(message=tr('Automatização autorizada.', 'Automation authorized.'),rid=rid)
 
 
@@ -208,6 +209,20 @@ def _worker(inbox,rid,cfg,previous,cancel):
     inbox.put(('flow',rid,cancel,*reply))
 
 
+def notify(app):
+    scheduler=getattr(app,'scheduler',None)
+    if scheduler and not scheduler.closed:
+        scheduler._notify()
+
+
+def pause_all(app):
+    pending=getattr(app,'hub_pending',None)
+    if pending and pending[3]=='flow':
+        app.hub_pending=None
+    stop(app)
+    app.db.execute('UPDATE orchard_rules SET enabled=0 WHERE enabled=1')
+
+
 def stop(app,rid=None):
     job=getattr(app,'flow_job',None)
     if job and (not rid or job[0]==rid):job[1].set()
@@ -221,20 +236,32 @@ def project_changed(app,pid):
 def tick(app):
     if getattr(app,'flow_job',None) or getattr(app,'setup_job',None):return
     row=app.db.execute('SELECT * FROM orchard_rules WHERE enabled=1 AND due<=? ORDER BY due LIMIT 1',(now(),)).fetchone()
-    if not row:return
+    if row:_start(app,row)
+
+
+def _start(app,row,manual=False):
     cfg=json.loads(row['spec'])
     try:scope(app,row['pid'],cfg)
     except (OSError,ValueError):
         with app.db:
             project_changed(app,row['pid'])
             hub.event(app,row['pid'],tr('Automatização suspensa', 'Automation suspended'),files.CHANGED,tr('Pausada', 'Paused'))
+        notify(app)
+        if manual:raise ValueError(tr('A pasta mudou. Revê a autorização.', 'The folder changed. Review access.'))
         return
     rid=row['id']
     cancel=threading.Event()
-    following=routines._following(cfg,now())
+    started=now()
+    extra=manual and row['due']>started and cfg['schedule']!='once'
+    following=row['due'] if extra else routines._following(cfg,started)
     with app.db:app.db.execute('UPDATE orchard_rules SET due=?,enabled=? WHERE id=?',(following,int(bool(following)),rid))
     app.flow_job=(rid,cancel)
-    threading.Thread(target=_worker,daemon=True,args=(app.inbox,rid,cfg,json.loads(row['previous']),cancel)).start()
+    try:
+        threading.Thread(target=_worker,daemon=True,args=(app.inbox,rid,cfg,json.loads(row['previous']),cancel)).start()
+    except RuntimeError:
+        completed(app,rid,cancel,None,tr('Falha ao iniciar a regra.', 'Could not start the rule.'))
+        return
+    notify(app)
 
 
 def _output(app,pid,cfg,rows,copies):
@@ -300,8 +327,9 @@ def completed(app,rid,cancel,data,error):
         app.db.execute('INSERT INTO orchard_jobs(rule,created,report,unread) VALUES(?,?,?,?)',(rid,now(),report[:24000],unread))
         app.db.execute('DELETE FROM orchard_jobs WHERE rule=? AND id NOT IN (SELECT id FROM orchard_jobs WHERE rule=? ORDER BY id DESC LIMIT 10)',(rid,rid))
         hub.event(app,pid,tr(*KINDS[cfg['kind']]),report.splitlines()[0],tr('Erro', 'Error') if error else tr('Concluída', 'Completed'))
-    if unread:app.notice_extension('flowNotice',message=tr('Há novidades em Ferramentas → Automatizações.',
-                                     'Updates are available in Tools → Automations.'))
+    notify(app)
+    if unread:app.notice_extension('flowNotice',message=tr('Há novidades em Ferramentas → Regras do projeto.',
+                                     'Updates are available in Tools → Project rules.'))
 
 
 def action(app,d):
@@ -316,7 +344,7 @@ def action(app,d):
             history=app.rows('SELECT created,report,unread FROM orchard_jobs WHERE rule=? ORDER BY id DESC',row['id'])
             result.append(dict(rid=row['id'],label=tr(*KINDS[cfg['kind']]),enabled=bool(row['enabled']),due=row['due'],
                 source=source,format=cfg['format'],condition=cfg['condition'],organize=cfg['organize'],history=history,
-                running=bool(getattr(app,'flow_job',None) and app.flow_job[0]==row['id'])))
+                running=bool(getattr(app,'flow_job',None) and app.flow_job[0]==row['id'] and not app.flow_job[1].is_set())))
         return result
     rid=d['rid']
     row=app.db.execute('SELECT * FROM orchard_rules WHERE id=? AND pid=?',(rid,pid)).fetchone()
@@ -325,10 +353,13 @@ def action(app,d):
     elif op=='flowRun':
         check(row['enabled'],tr('Cria uma nova autorização para retomar esta regra.',
                                 'Grant permission again to resume this rule.'))
-        app.db.execute('UPDATE orchard_rules SET due=? WHERE id=?',(now(),rid))
+        check(not getattr(app,'flow_job',None) and not getattr(app,'setup_job',None),
+              tr('Aguarda a conclusão da regra ou da instalação.', 'Wait for the current rule or setup to finish.'))
+        _start(app,row,manual=True)
     else:
         stop(app,rid)
         if op=='flowRemove':app.db.execute('DELETE FROM orchard_rules WHERE id=?',(rid,))
         elif op=='flowPause':app.db.execute('UPDATE orchard_rules SET enabled=0 WHERE id=?',(rid,))
         hub.event(app,pid,tr('Revogar automatização', 'Revoke automation'),tr(*KINDS[json.loads(row['spec'])['kind']]))
+        notify(app)
     return True

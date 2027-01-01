@@ -21,7 +21,12 @@ async function checkLanguageChange(value){
   if(busy||sending||creating||mic||smartVolatile)throw Error(uiText(
     'Termina a tarefa ou a conversa temporária antes de mudar de idioma.',
     'Finish your task or temporary chat before switching languages.'))
-  // A reload can only restore plain text confirmed by the local store.
+  // A reload can only restore drafts confirmed by the local store.
+  if(!await workspaceFlushAll()){
+    const projects=workspacePending().map(f=>project(f.pid)?.name).filter(Boolean).join(', ')
+    throw Error(uiText('Guarda ou repõe o texto da área de trabalho antes de mudar de idioma. Projetos pendentes · ',
+      'Save or reset workspace drafts before changing languages. Pending projects · ')+projects)
+  }
   if(state.prefs.saveDrafts)await smartFlush()
   const saved=state.prefs.saveDrafts?(await rpc('smartResume')).drafts:[]
   const stored=new Map(saved.map(d=>[d.key,d.body]))

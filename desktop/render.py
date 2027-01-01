@@ -7,7 +7,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 PC = ROOT / 'desktop'
-VERSION = '3.4.1'
+VERSION = '3.5.0'
 
 
 def render(target):
@@ -54,7 +54,7 @@ def render(target):
         ("model.hidden=state.prefs.autoModel||!state.models.includes('9')||state.prefs.model.startsWith('9')","model.hidden=true"))
     data = r'%LOCALAPPDATA%\Orchard AI' if sys.platform=='win32' else '$XDG_DATA_HOME/orchard-ai (por omissão ~/.local/share/orchard-ai)'
     english_data = data.replace('por omissão', 'default')
-    replace('studio.js', ('Orchard AI 3.4.1','Orchard AI '+VERSION),
+    replace('studio.js', ('Orchard AI 3.5.0','Orchard AI '+VERSION),
         ('stored in ~/Library/Application Support/Orchard AI','stored in '+english_data.replace('\\','\\\\')),
         ('~/Library/Application Support/Orchard AI',data.replace('\\','\\\\')),
         ('<div class="modelTools">', '''<div class="modelTools">

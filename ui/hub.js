@@ -3,9 +3,80 @@ let hubFile=null, hubTimer=null, hubNonce=0
 const hubButton=(name,label,css='secondary',id='')=>'<button class="'+css+'" data-oaction="'+name+'" data-ref="'+esc(id)+'">'+label+'</button>'
 const hubBack=()=>hubButton('home',uiText('Ferramentas','Tools'))
 const hubDate=stamp=>new Date(stamp).toLocaleString(uiLocale(),{dateStyle:'short',timeStyle:'short'})
+// The workspace lives in memory per project. Only opted-in edits go to the
+// history database. No project folder or destination path is restored here.
+const workspaces=new Map()
+function workspaceDirty(f){return !!f&&f.text!==f.original}
+function workspacePending(){
+  return [...workspaces.values()].filter(f=>workspaceDirty(f)&&(!state?.prefs?.saveDrafts||f.stored!==f.version))
+}
+function workspaceStatus(f){
+  const line=$('#workSaveState')
+  if(!line||f!==hubFile)return
+  line.textContent=!workspaceDirty(f)?'':
+    !state?.prefs?.saveDrafts?uiText('Só nesta sessão · guarda antes de sair','This session only · save before quitting'):
+    f.stored===f.version?uiText('Rascunho local guardado','Local draft saved'):
+    f.problem||uiText('A guardar rascunho…','Saving draft…')
+}
+function workspaceForget(){
+  for(const f of workspaces.values()){
+    clearTimeout(f.timer)
+    f.stored=-1
+    f.problem=''
+    workspaceStatus(f)
+  }
+}
+function workspaceDrop(id){
+  const f=workspaces.get(id)
+  if(f)clearTimeout(f.timer)
+  workspaces.delete(id)
+  if(hubFile===f){
+    hubFile=null
+    $('#workPane')?.remove()
+    document.body.classList.remove('hasWork')
+  }
+}
+function workspaceFlush(f){
+  clearTimeout(f.timer)
+  if(!state?.prefs?.saveDrafts||workspaces.get(f.pid)!==f||f.stored===f.version)return
+  if(f.writing===f.version)return f.write
+  const version=f.writing=f.version
+  const data=workspaceDirty(f)?{pid:f.pid,body:f.text,original:f.original,name:f.name,format:f.format}:{pid:f.pid,discard:true}
+  f.write=rpc('smartSaveWorkspace',data).then(result=>{
+    if(workspaces.get(f.pid)!==f||f.version!==version||!state?.prefs?.saveDrafts)return
+    if(result.saved)f.stored=version
+    else f.problem=uiText('Só nesta sessão · retira os comandos ou dados de acesso.','This session only · remove commands or credentials.')
+  }).catch(()=>{
+    if(workspaces.get(f.pid)===f&&f.version===version)
+      f.problem=uiText('Rascunho por guardar · verifica o espaço disponível.','Draft not saved · check available space.')
+  }).finally(()=>{
+    if(f.writing===version){f.writing=null;f.write=null}
+    if(workspaces.get(f.pid)===f)workspaceStatus(f)
+  })
+  return f.write
+}
+async function workspaceFlushAll(){
+  await Promise.all([...workspaces.values()].map(workspaceFlush))
+  return workspacePending().length===0
+}
+function workspaceEdited(f,immediate=false){
+  clearTimeout(f.timer)
+  f.version++
+  f.problem=''
+  workspaceStatus(f)
+  if(state?.prefs?.saveDrafts){
+    if(immediate)return workspaceFlush(f)
+    f.timer=setTimeout(()=>workspaceFlush(f),400)
+  }
+}
+window.addEventListener('pagehide',workspaceFlushAll)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)workspaceFlushAll()})
+
 function hubReset(){
   ++hubNonce
   clearTimeout(hubTimer)
+  workspaceForget()
+  workspaces.clear()
   hubFile=null
   $('#hubBadge').hidden=true
   $('#workPane')?.remove()
@@ -91,6 +162,7 @@ function hubReview(r,kind){
       else if(kind==='undo')await hubActivity()
       else{
         hubFile.original=hubFile.text
+        await workspaceEdited(hubFile,true)
         modal.close();showToast(result.message)
       }
     })
@@ -176,17 +248,37 @@ async function hubPhone(){
   $('#phoneMode').onchange=hint;hint()
 }
 const hubFormats={docx:'Word',xlsx:'Excel',pptx:'PowerPoint',pdf:'PDF',md:'Markdown',html:'HTML',svg:'SVG',mmd:'Mermaid',csv:'CSV',txt:uiText('Texto','Text')}
-function hubOpenEditor(text){
+async function hubOpenEditor(text){
   if(programmer)throw Error(uiText('Muda para Conversa para trabalhar na pasta original.','Switch to Chat to work in the original folder.'))
-  if(hubFile&&hubFile.text!==hubFile.original&&(hubFile.pid!==pid||typeof text==='string')){
-    if(!confirm(uiText('Descartar as alterações não guardadas na área de trabalho?','Discard unsaved changes in the workspace?')))return
+  const scope=pid, nonce=hubNonce
+  if(!workspaces.has(scope)&&state.prefs.saveDrafts){
+    const row=await rpc('smartWorkspace',{pid:scope})
+    if(!state||scope!==pid||nonce!==hubNonce||programmer)return
+    if(row&&!workspaces.has(scope)&&state.prefs.saveDrafts&&Object.hasOwn(hubFormats,row.format)){
+      workspaces.set(scope,{pid:scope,text:row.body,original:row.original,name:row.name,format:row.format,version:0,stored:0})
+    }
   }
+  const previous=workspaces.get(scope)
+  if(typeof text==='string'&&workspaceDirty(previous)){
+    return confirmAction(uiText('Substituir o rascunho?','Replace draft?'),
+      uiText('O texto por guardar na área de trabalho deste projeto será substituído pela resposta.','The reply will replace the unsaved workspace draft in this project.'),
+      uiText('Substituir','Replace'),async()=>{
+        if(!state||scope!==pid||workspaces.get(scope)!==previous)return
+        workspaceDrop(scope)
+        hubEditor(text)
+        await workspaceEdited(hubFile,true)
+      },true)
+  }
+  hubEditor(text)
+}
+function hubEditor(text){
   if(modal.open)modal.close()
-  if(!hubFile||hubFile.pid!==pid||typeof text==='string'){
+  if(!workspaces.has(pid)||typeof text==='string'){
+    workspaceDrop(pid)
     const original=text??''
-    hubFile={pid,text:original,original,format:'docx',name:uiText('Documento','Document')}
+    workspaces.set(pid,{pid,text:original,original,format:'docx',name:uiText('Documento','Document'),version:0,stored:0})
   }
-  const f=hubFile
+  const f=hubFile=workspaces.get(pid)
   $('#workPane')?.remove()
   const pane=document.createElement('section')
   pane.id='workPane'
@@ -197,21 +289,23 @@ function hubOpenEditor(text){
     `<select aria-label="${uiText('Formato do documento','Document format')}" id="workFormat">`+Object.entries(hubFormats).map(([v,n])=>'<option value="'+v+'">'+n+'</option>').join('')+'</select></div>'+
     '<div class="workTabs">'+hubButton('write',uiText('Editar','Edit'),'hubLink')+hubButton('preview',uiText('Pré-visualizar','Preview'),'hubLink')+hubButton('compare',uiText('Comparar','Compare'),'hubLink')+'</div>'+
     `<textarea id="workText" spellcheck="true" maxlength="120000" placeholder="${uiText('Escreve aqui ou abre a área de trabalho sob uma resposta.','Type here or open the workspace from a reply.')}"></textarea>`+
-    '<div id="workPreview" hidden></div><small id="workHint"></small>'+
+    '<div id="workPreview" hidden></div><small id="workHint"></small><small id="workSaveState" role="status"></small>'+
     '<div class="hubRow">'+hubButton('resetWork',uiText('Repor texto','Restore text'),'hubLink')+hubButton('saveWork',uiText('Guardar como…','Save as…'),'primary')+'</div>'
   document.body.append(pane);document.body.classList.add('hasWork')
   $('#workFormat').value=f.format
   $('#workText').value=f.text
-  $('#workName').oninput=e=>{f.name=e.target.value}
-  $('#workText').oninput=e=>{f.text=e.target.value}
+  $('#workName').oninput=e=>{f.name=e.target.value;workspaceEdited(f)}
+  $('#workText').oninput=e=>{f.text=e.target.value;workspaceEdited(f)}
   const change=()=>{
-    f.format=$('#workFormat').value
+    const next=$('#workFormat').value
+    if(f.format!==next){f.format=next;workspaceEdited(f)}
     $('#workHint').textContent=({xlsx:uiText('Uma linha por registo. Separa colunas com ; ou tabulações.','One record per line. Separate columns with semicolons or tabs.'),csv:uiText('Uma linha por registo. Separa colunas com ; ou tabulações.','One record per line. Separate columns with semicolons or tabs.'),
-       pptx:uiText('Separa os diapositivos com --- numa linha ou começa cada um com # Título.','Separate slides with --- on its own line or start each with # Title.'),html:uiText('Pré-visualização estática sem scripts, estilos ou pedidos externos.','Static preview with no scripts, styles or external requests.'),svg:uiText('Pré-visualização estática de formas simples. Sem ligações ou scripts.','Static preview of simple shapes. No links or scripts.'),mmd:uiText('Fluxogramas simples, uma ligação por linha. Ex. A[Receber] --> B[Rever]','Simple flowcharts, one connection per line. Example A[Receive] --> B[Review]'),pdf:uiText('Texto ocidental, até 100 páginas.','Latin text, up to 100 pages.')})[f.format]||uiText('Texto editável · Fechar a aplicação descarta alterações não guardadas.','Editable text · Quitting the app discards unsaved changes.')
+       pptx:uiText('Separa os diapositivos com --- numa linha ou começa cada um com # Título.','Separate slides with --- on its own line or start each with # Title.'),html:uiText('Pré-visualização estática sem scripts, estilos ou pedidos externos.','Static preview with no scripts, styles or external requests.'),svg:uiText('Pré-visualização estática de formas simples. Sem ligações ou scripts.','Static preview of simple shapes. No links or scripts.'),mmd:uiText('Fluxogramas simples, uma ligação por linha. Ex. A[Receber] --> B[Rever]','Simple flowcharts, one connection per line. Example A[Receive] --> B[Review]'),pdf:uiText('Texto ocidental, até 100 páginas.','Latin text, up to 100 pages.')})[f.format]||uiText('Texto editável. Guarda uma cópia para criar o ficheiro.','Editable text. Save a copy to create the file.')
     hubPreview('write')
   }
   $('#workFormat').onchange=change
   change()
+  workspaceStatus(f)
   $('#workText').focus()
 }
 function hubStatic(text,svg){
@@ -319,12 +413,12 @@ async function hubAction(key,id){
       return
     }
     case 'work':return hubOpenEditor()
-    case 'closeWork':$('#workPane')?.remove();document.body.classList.remove('hasWork');return
+    case 'closeWork':workspaceFlush(hubFile);$('#workPane')?.remove();document.body.classList.remove('hasWork');return
     case 'write':case 'compare':case 'preview':return hubPreview(key)
     case 'resetWork':
       if(hubFile.text===hubFile.original)return
       return confirmAction(uiText('Repor o texto inicial?','Restore the original text?'),uiText('As alterações do editor serão descartadas.','Changes in the editor will be discarded.'),uiText('Repor','Restore'),()=>{
-        hubFile.text=hubFile.original;$('#workText').value=hubFile.original;hubPreview('write');modal.close()
+        hubFile.text=hubFile.original;$('#workText').value=hubFile.original;workspaceEdited(hubFile,true);hubPreview('write');modal.close()
       })
     case 'saveWork':{
       if(programmer||hubFile.pid!==pid)throw Error(uiText('Volta ao projeto original em modo Conversa para guardar.','Return to the original project in Chat mode to save.'))

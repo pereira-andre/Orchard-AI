@@ -36,7 +36,7 @@ The [English README](README.md) is now the main project page. Use the links belo
 
 <a id="update-your-mac-to-version-340"></a>
 
-## [Update your Mac to version 3.4.1](README.md#update-your-mac-to-version-341)
+## [Update your Mac to version 3.5.0](README.md#update-your-mac-to-version-350)
 
 ## [Restore an earlier version](README.md#restore-an-earlier-version)
 
