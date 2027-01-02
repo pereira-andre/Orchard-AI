@@ -171,9 +171,14 @@ class TeamRun(unittest.TestCase):
         (Path(self.runner.folder)/'sample.png').write_bytes(sample_png())
         self.app.mesa_retry = None
         graph = chain(node('pic','image',path='sample.png'),linked(self.p),OUT)
-        self.start(graph)
-        self.assertEqual(self.runner.complete()['state'],'error')
+        for automatic in (True,False):
+            issue, = self.call('mesaCheck',graph=graph,automatic=automatic)['issues']
+            self.assertEqual(issue['node'],'agent')
+            self.assertIn('Marta',issue['message'])
+        with self.assertRaises(ValueError):
+            self.start(graph)
         self.assertFalse(self.app.active)
+        self.app.request_engine.assert_not_called()
         self.save(**dict(self.p,vision=True))
         service.catalog.vision = True
         job = self.start(graph)
@@ -182,6 +187,20 @@ class TeamRun(unittest.TestCase):
         self.assertNotIn(req['pictures'][0], str(self.runner.events()))
         self.call('mesaStop',job=job)
         self.assertFalse(self.memory(self.p))
+
+    def test_picture_checked_across_embedded_design_and_stops_before_scheduling(self):
+        (Path(self.runner.folder)/'sample.png').write_bytes(sample_png())
+        pic=node('pic','image',path='sample.png')
+        sub=embed(chain(TEXT,linked(self.p),OUT))
+        graph=chain(pic,sub,OUT)
+        issue,=self.call('mesaCheck',graph=graph)['issues']
+        self.assertEqual(issue['node'],sub['id'])
+        with self.assertRaisesRegex(ValueError,'Marta'):
+            self.schedule(graph)
+        self.assertFalse(self.call('mesaList')['items'][0]['minutes'])
+        self.assertFalse(self.call('mesaCheck',graph=chain(pic,node('trim','fn',op='trim'),sub,OUT))['issues'])
+        self.assertFalse(self.call('mesaCheck',graph=graph,target='pic')['issues'])
+        self.app.request_engine.assert_not_called()
 
     def schedule(self, graph):
         item = self.call('mesaSave',graph=graph,name='Test')['item']

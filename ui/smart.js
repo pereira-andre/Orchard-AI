@@ -43,11 +43,19 @@ function smartSchedule(){
   clearTimeout(smartTimer)
   smartTimer=setTimeout(smartFlush,400)
 }
+// A tool selection can be cleared by switching modes. Keep its text out of
+// session storage until the user empties or discards the draft, even if
+// session saving was off when they typed it.
+function toolDraft(d){
+  if(!d.text)d.toolText=false
+  else if(d.entry||/^\s*\/(web|pesquisar|search|terminal|cmd|lixo|pasta|mover|copiar|trash|folder|move|copy|test|build|testar|compilar)\b/i.test(d.text))d.toolText=true
+  return d.toolText
+}
 function smartFlush(){
   clearTimeout(smartTimer)
   if(!smartReady||!state?.prefs?.saveDrafts||sending||!project()||(cid&&!chat()))return smartWriting
   const d=draft()
-  const body=d.entry||/^\s*\/(web|pesquisar|search|terminal|cmd|lixo|pasta|mover|copiar|trash|folder|move|copy|test|build|testar|compilar)\b/i.test(d.text)?'':d.text
+  const body=toolDraft(d)?'':d.text
   const position=scrolling?-1:Math.max(0,Math.round(thread.scrollTop))
   const payload={pid,cid,body,position}, key=JSON.stringify(payload)
   if(key===smartLast)return smartWriting
@@ -90,6 +98,11 @@ function smartReport(meta){
   return sections.length?`<details class="steps"><summary>${uiText('Equipa local ·','Local team ·')} `+esc(meta.steps.at(-1))+'</summary>'+sections.join('')+'</details>':''
 }
 function smartComposer(d){
+  if(toolDraft(d)&&!d.entry&&!d.team&&state.prefs.saveDrafts&&$('#toolsNote').hidden){
+    $('#toolsNote').hidden=false
+    $('#toolsNote').textContent=uiText('Este rascunho de ferramenta é temporário. Limpa o texto para retomar a gravação.',
+      'This tool draft is temporary. Clear the text to resume saving drafts.')
+  }
   smartSchedule()
   if((agent||programmer||d.entry)&&d.team)delete d.team
   if(d.team){

@@ -9,12 +9,19 @@ EXTRA = SUPPORT / "Orchard AI/Models"
 
 
 def originals():
-    return {
+    models = {
         "4": dict(label="Qwen3.5 4B", detail=tr("Original · Respostas rápidas", 'Original · Quick replies')),
         "9": dict(label="Qwen3.5 9B", detail=tr("Original · Mais detalhe", 'Original · More detail')),
         "4-heretic": dict(label="Qwen3.5 4B Heretic", detail=tr("McG-221 · Menos restrições", 'McG-221 · Fewer restrictions')),
         "9-abliterated": dict(label="Qwen3.5 9B Abliterated", detail=tr("lukey03 · Menos restrições", 'lukey03 · Fewer restrictions')),
     }
+    # The native Qwen chat templates support tools and reasoning. Only the
+    # original 4B and 9B builds receive image pixels through the MLX runner.
+    for model, entry in models.items():
+        entry['capabilities'] = ['completion', 'tools', 'thinking']
+        if model in ('4', '9'):
+            entry['capabilities'].append('vision')
+    return models
 
 
 CATALOG = originals()

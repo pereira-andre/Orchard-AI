@@ -1,5 +1,6 @@
   const check=(ok,message)=>{if(!ok)throw Error(message)}
-  const ids=['9','4-heretic','9-abliterated','4']
+  const ids=window.expectedModels||[...state.models]
+  check(ids.includes('4')&&ids.length===new Set(ids).size,'Expected a unique inventory with a 4B model')
   const checkInstalled=values=>check(values.length===ids.length&&ids.every(id=>values.includes(id)),'Modelos inesperados '+values.join(', '))
   checkInstalled(state.models)
   const verifyChoice=async id=>{

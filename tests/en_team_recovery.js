@@ -1,0 +1,83 @@
+  // Disposable profiles and the same events the native scheduler sends. No live model or network.
+  const q=sel=>document.querySelector('#mesa '+sel)
+  const all=sel=>Array.from(document.querySelectorAll('#mesa '+sel))
+  const check=(v,msg)=>{if(!v)throw Error(msg)}
+  const m=key=>click('#mesa [data-m="'+key+'"]')
+  const s=key=>click('#ms-sheet[open] [data-m="'+key+'"]')
+  const v=key=>q('[data-mt="'+key+'"]')
+  const fill=(key,text)=>set('#ms-sheet [data-mt="'+key+'"]',text)
+  const ready=()=>wait(()=>q('#ms-title')&&!q('#ms-title').disabled)
+  const sheet=async key=>{await ready();await wait(()=>q('#ms-sheet[open] [data-m="'+key+'"]'))}
+  const preset=i=>click('#ms-sheet [data-m=teamPreset][data-index="'+i+'"]')
+  const members=async()=> (await rpc('mesaTeamList',{pid})).items
+  const pause=async()=>{
+    await mesa.event({state:'starting',pid,job:'demo'})
+    check(q('#ms-sheet').open&&q('.mt-running [data-m=stopSchedule]'),'No way to stop the scheduled run')
+  }
+  const finish=async()=>{
+    await mesa.event({state:'scheduled',pid})
+    await ready()
+    check(q('#ms-sheet').open&&!q('.mt-running'),'Lost editor or stale status')
+  }
+  const approve=async()=>{
+    s('teamSave');await sheet('accept');s('accept');await sheet('teamNew')
+  }
+  const part=(type,id,config={})=>({id,type,name:id,config,x:id==='start'?0:id==='end'?564:282,y:0})
+  const wrap=middle=>({nodes:[part('text','start',{text:'Incoming sample'}),middle,part('output','end')],
+    edges:[{from:'start',to:middle.id,port:'out'},{from:middle.id,to:'end',port:'out'}]})
+  const design=JSON.stringify(wrap(part('agent','Research',{member:'unbound'})))
+  await rpc('mesaSave',{pid,name:'Review a delivery',graph:wrap(part('subcircuit','Report',{name:'Report',design}))})
+  a('mesa');await ready();m('team');await sheet('teamBlank');preset(0)
+  const task='Check the monthly report against the delivery notes.'
+  fill('instructions',task)
+  click('#ms-sheet [data-mt=memory]')
+  fill('maxCalls','2')
+  await pause()
+  check(v('instructions').value===task&&q('[data-m=teamSave]').disabled,'Draft lost on start or save still enabled')
+  fill('instructions',task+' Keep the sources.')
+  await shot('en-team-running')
+  await finish()
+  check(v('instructions').value.endsWith('Keep the sources.')&&v('maxCalls').value==='2'&&v('memory').checked,'Draft not preserved')
+  s('teamSave');await sheet('accept')
+  await pause();await finish()
+  check(!q('[data-m=accept]')&&v('instructions').value.startsWith(task)&&!(await members()).length,'Stale approval survived or draft lost')
+  await approve()
+  s('teamNew');preset(0);fill('instructions','Collect the invoices for the delivery.');await approve()
+  s('teamNew');preset(4);await approve()
+  const people=await members()
+  const cards=all('[data-m=teamEdit].mt-person')
+  const faces=all('#ms-team [data-member]')
+  check(cards[0].innerText!==cards[1].innerText&&faces[0].title!==faces[1].title,'Ambiguous profile cards or shortcuts')
+  s('dismiss');click('[data-node=Report] .mc-face')
+  m('teamLinks');await sheet('linkApply')
+  const link=q('select[data-link-index]')
+  check(link.options[1].textContent!==link.options[2].textContent,'Ambiguous selection for a subcircuit')
+  set('select[data-link-index]',people[1].id)
+  await pause()
+  check(q('[data-m=linkApply]').disabled,'Link can change while running')
+  await finish()
+  check(q('select[data-link-index]').value===people[1].id,'Selected profile lost')
+  s('linkApply');await ready();m('hide');m('save');await ready()
+  m('team');await sheet('teamLineup');s('teamLineup')
+  const steps=all('[data-m=teamStep]')
+  check(steps[0].innerText!==steps[1].innerText,'Identical lineup labels')
+  check(steps[0].innerText.includes('Current'),'Current model missing')
+  await pause();await finish()
+  check(q('[data-m=teamBuild]').disabled,'Empty lineup became valid')
+  steps[1].click();steps[2].click()
+  fill('title','Delivery review')
+  const brief='Check which orders are still waiting for delivery.'
+  fill('brief',brief)
+  click('#ms-sheet [data-mt=supervisor]')
+  const route=q('.mt-route').textContent
+  await pause()
+  check(q('[data-m=teamBuild]').disabled,'Can replace the canvas during a scheduled run')
+  await finish()
+  check(v('title').value==='Delivery review'&&v('brief').value===brief&&v('supervisor').checked,'Lost team brief')
+  check(q('.mt-route').textContent===route&&steps[1].getAttribute('aria-pressed')==='true','Sequence changed')
+  await shot('en-team-recovery')
+  s('teamBuild');await ready();m('save');await ready()
+  const graph=(await rpc('mesaList',{pid})).items.find(c=>c.name==='Delivery review').graph
+  check(graph.nodes[1].config.member===people[1].id&&graph.nodes[2].type==='supervisor','Wrong profiles or order')
+  const {text}=await rpc('mesaExport',{pid,graph,name:'Delivery review'})
+  check(JSON.parse(text).graph.nodes[1].name==='Marta','Display reference leaked into exported name')

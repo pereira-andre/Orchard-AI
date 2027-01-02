@@ -536,6 +536,42 @@ def _external_kind(kind, cfg, source):
     return 'text'
 
 
+def image_inputs(graph):
+    """Trace possible intact image references without opening files or running a block."""
+    children = _children(graph)
+    recipients = set()
+
+    def visit(plan, bound=False):
+        nodes = {n['id']:n for n in plan['nodes']}
+        order, incoming, _ = _ordered(plan)
+        paths, variables, outputs = {}, set(), []
+        for ident in order:
+            n = nodes[ident]
+            kind, cfg = n['type'], n['config']
+            src = any(paths[e['from']] for e in incoming[ident])
+            if kind == 'agent' and src:
+                recipients.add(ident)
+            if kind == 'subcircuit' and ident in children:
+                value = visit(children[ident], src)
+            elif kind == 'text':
+                value = bound
+            elif kind == 'variable':
+                if cfg['op'] == 'set' and src:
+                    variables.add(cfg['key'])
+                value = src if cfg['op'] == 'set' else cfg['op'] == 'get' and cfg['key'] in variables
+            elif kind in EXTERNAL:
+                value = kind == 'image' or (src and _external_kind(kind, cfg, data.Value('', 'image')) == 'image')
+            else:
+                value = src and kind in ('condition','merge','output')
+            paths[ident] = value
+            if kind == 'output':
+                outputs.append(value)
+        return any(outputs)
+
+    visit(graph)
+    return recipients
+
+
 def _run(valid, children, pause_before, parent='', bound=None):
     """A fresh variable environment per call. Propagate image references only on intact values."""
     nodes = {n['id']:n for n in valid['nodes']}

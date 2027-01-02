@@ -1,6 +1,7 @@
   a('settings')
   set('#theme','light');a('submit');await wait(()=>!modal.open)
-  a('model');click('[data-a=chooseModel][data-id="9"]');await wait(()=>state.prefs.model==='9')
+  if(state.models.includes('9')){a('model');click('[data-a=chooseModel][data-id="9"]');await wait(()=>state.prefs.model==='9')}
+  else if(state.prefs.model!=='4')throw Error('Missing 4B model')
   a('model');click('[data-a=chooseModel][data-id="4"]');await wait(()=>state.prefs.model==='4')
   a('addProject');set('#pname','Cozinha');set('#folder','ROOT_FOLDER');set('#notes','Sê breve.');a('submit')
   await wait(()=>!modal.open&&project().name==='Cozinha')

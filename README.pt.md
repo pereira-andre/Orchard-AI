@@ -1,6 +1,6 @@
 # Orchard AI
 
-**Português** · [English](README.md) | [Versão 4.0.0 · compilação 25](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.0) | [Guia da Mesa](Guia-Mesa.md)
+**Português** · [English](README.md) | [Versão 4.0.1 · compilação 26](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.1) | [Guia da Mesa](Guia-Mesa.md)
 
 O Orchard é um assistente local para Mac, Windows e Linux. Organiza conversas e documentos por projeto, mostra as passagens usadas nas respostas e ajuda-te a rever alterações ao código antes de as aplicares. Com um modelo instalado, podes conversar e consultar documentos sem Internet.
 
@@ -8,13 +8,21 @@ Na **Mesa de agentes**, podes [criar uma equipa reutilizável](#criar-uma-equipa
 
 | Sistema | Transferência | Primeiros passos |
 |---|---|---|
-| macOS 26 ou posterior · Apple Silicon | [ZIP para Mac](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.0/Orchard-AI-4.0.0-Mac-arm64.zip) | [Requisitos do Mac](#mac) · [Atualizar uma instalação existente](#atualizar-o-mac-para-a-versão-400) |
-| Windows x64 | [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.0/Orchard-AI-4.0.0-Windows-x64.zip) | Extrai a pasta completa e abre `OrchardAI.exe`. |
-| Linux x64 | [TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.0/Orchard-AI-4.0.0-Linux-x64.tar.gz) | Extrai a pasta completa e executa `./OrchardAI/OrchardAI`. |
+| macOS 26 ou posterior · Apple Silicon | [ZIP para Mac](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/Orchard-AI-4.0.1-Mac-arm64.zip) | [Requisitos do Mac](#mac) · [Atualizar uma instalação existente](#atualizar-o-mac-para-a-versão-401) |
+| Windows x64 | [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/Orchard-AI-4.0.1-Windows-x64.zip) | Extrai a pasta completa e abre `OrchardAI.exe`. |
+| Linux x64 | [TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/Orchard-AI-4.0.1-Linux-x64.tar.gz) | Extrai a pasta completa e executa `./OrchardAI/OrchardAI`. |
 
 Os modelos de conversa e de geração de imagens são transferidos à parte. Os pacotes não incluem conversas nem dados pessoais. No Mac, precisas do ambiente Python e MLX do Orchard. Em [Windows e Linux](#windows-e-linux), o assistente de configuração pede autorização para instalar o que falta.
 
 O Orchard usa português quando o sistema está em português e inglês nos restantes casos. Para escolheres o idioma, abre **Definições → Geral → Idioma / Language** ou **Settings → General → Language / Idioma**. Escolhe **Português (Portugal)**, **English** ou **Idioma do sistema** e guarda. Termina a tarefa em curso e guarda os rascunhos antes de mudar de idioma. A janela volta a abrir com os mesmos projetos e conversas.
+
+## Edição e recuperação de horários
+
+Um comando por enviar fica fora de **Retomar sessão**, mesmo ao reabrir uma conversa do Programador. Se começar uma execução agendada durante a edição de um agente, mantém a ficha aberta e retoma a edição depois. Volta a rever qualquer autorização interrompida. Uma referência local distingue perfis com o mesmo nome.
+
+- **Verificar** segue as ligações das imagens antes de executar. Em **Equipa**, abre o perfil indicado e revê a opção Visão.
+- Uma pausa automática cria um aviso na Caixa do projeto. O horário conserva a frequência anterior e fica em pausa até voltares a aprovar. O Centro de controlo separa o estado atual do resultado anterior.
+- Em **Gerir modelos**, procura os Qwen originais por Visão, Ferramentas ou Raciocínio.
 
 ## Criar uma equipa na Mesa
 
@@ -227,6 +235,7 @@ Escolhe **+ → Desenvolver o Orchard AI**. Se a pasta do código estiver noutro
 
 | Release | Destaque | Pacote para Mac |
 |---|---|---|
+| [4.0.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.1) | Proteção de rascunhos, horários e verificação de agentes | [Orchard-AI-4.0.1-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/Orchard-AI-4.0.1-Mac-arm64.zip) |
 | [4.0.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.0) | Equipas permanentes, inspeção dos cabos e atualização de subcircuitos | [Orchard-AI-4.0.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.0/Orchard-AI-4.0.0-Mac-arm64.zip) |
 | [3.9.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.9.0) | Cabos com tipos, memória, eventos, relatórios e subcircuitos reutilizáveis | [Orchard-AI-3.9.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.9.0/Orchard-AI-3.9.0-Mac-arm64.zip) |
 | [3.8.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.8.0) | Edição guiada da Mesa, condições e recuperação de rascunhos | [Orchard-AI-3.8.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.8.0/Orchard-AI-3.8.0-Mac-arm64.zip) |
@@ -252,23 +261,23 @@ Escolhe **+ → Desenvolver o Orchard AI**. Se a pasta do código estiver noutro
 | [1.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.1) | Raciocínio e ferramentas | [Orchard-AI-1.1.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.1/Orchard-AI-1.1.zip) |
 | [1.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.0) | Primeira versão local | [Orchard-AI-1.0.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.0/Orchard-AI-1.0.zip) |
 
-## Atualizar o Mac para a versão 4.0.0
+## Atualizar o Mac para a versão 4.0.1
 
-As compilações compatíveis da 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0, 2.6.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.4.1, 3.5.0, 3.6.0, 3.7.0, 3.8.0 e 3.9.0 podem passar diretamente à 4.0.0. Fecha o Orchard com **⌘Q** e guarda uma cópia privada de `~/Library/Application Support/Orchard AI`.
+As compilações compatíveis da 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0, 2.6.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.4.1, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0 e 4.0.0 podem passar diretamente à 4.0.1. Fecha o Orchard com **⌘Q** e guarda uma cópia privada de `~/Library/Application Support/Orchard AI`.
 
-Na [release 4.0.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.0), descarrega o ZIP **Mac-arm64**, o [instalador .command](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.0/Instalar-Orchard-AI-4.0.0.command) e [SHA256SUMS.txt](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.0/SHA256SUMS.txt) para a mesma pasta. Nessa pasta, verifica as duas somas no Terminal.
+Na [release 4.0.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.1), descarrega o ZIP **Mac-arm64**, o [instalador .command](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/Instalar-Orchard-AI-4.0.1.command) e [SHA256SUMS.txt](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/SHA256SUMS.txt) para a mesma pasta. Nessa pasta, verifica as duas somas no Terminal.
 
 ```sh
 grep -E 'Mac-arm64|[.]command$' SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
-Se ambas estiverem corretas, abre `Instalar-Orchard-AI-4.0.0.command` e escreve `INSTALAR` ou `INSTALL` para confirmar. O instalador guarda a aplicação anterior. Confirma a versão e abre uma conversa anterior.
+Se ambas estiverem corretas, abre `Instalar-Orchard-AI-4.0.1.command` e escreve `INSTALAR` ou `INSTALL` para confirmar. O instalador guarda a aplicação anterior. Confirma a versão e abre uma conversa anterior.
 
 Para as versões seguintes, usa [Ferramentas → Manutenção → Atualizações](Guia-Manutencao.md#atualizar-pelo-github). A consulta integrada usa a GitHub CLI ou um token de leitura. A procura automática é opcional e a instalação exige confirmação.
 
 ## Recuperar uma versão
 
-**Antes de abrir uma versão sem suporte para o cofre, desativa a encriptação na 4.0.0.** Pausa os agentes e as automatizações antes de recuar. A 2.5.0 apresenta os resumos e as tarefas com preço, excertos ou lembrete adicional como lembretes locais. Evita editá-los nessa versão para conservar as regras da 2.6.0.
+**Antes de abrir uma versão sem suporte para o cofre, desativa a encriptação na 4.0.1.** Pausa os agentes e as automatizações antes de recuar. A 2.5.0 apresenta os resumos e as tarefas com preço, excertos ou lembrete adicional como lembretes locais. Evita editá-los nessa versão para conservar as regras da 2.6.0.
 
 1. Fecha o Orchard AI com **⌘Q**. Guarda uma cópia da app atual e da pasta `~/Library/Application Support/Orchard AI` antes de abrir uma versão antiga. As versões partilham a base de dados local.
 2. Escolhe uma versão em [Releases](https://github.com/pereira-andre/Orchard-AI/releases) e descarrega o ZIP para Mac dessa versão e **SHA256SUMS.txt**. Os ficheiros “Source code” contêm o código do projeto. Para usar a aplicação, escolhe o ZIP com o nome Orchard-AI.
@@ -279,7 +288,7 @@ As aplicações têm assinatura local. Se o macOS impedir a abertura de um pacot
 
 ## Código desta versão
 
-A versão 4.0.0 mantém o histórico e reutiliza os modelos já instalados. A pesquisa de documentos usa um índice local de palavras e dispensa modelos adicionais. As novas tabelas são criadas ao abrir o serviço. O gerador opcional é instalado em separado, conforme o [guia de imagens](Começar.md#imagens).
+A versão 4.0.1 mantém o histórico e reutiliza os modelos já instalados. A pesquisa de documentos usa um índice local de palavras e dispensa modelos adicionais. As novas tabelas são criadas ao abrir o serviço. O gerador opcional é instalado em separado, conforme o [guia de imagens](Começar.md#imagens).
 
 Com as ferramentas de compilação do Xcode instaladas, executa `./build.sh` na raiz do projeto. A aplicação compilada fica em `build/Orchard AI.app`.
 

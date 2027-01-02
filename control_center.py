@@ -109,6 +109,7 @@ def _tasks(s):
         yield item, row
     job, running = getattr(app, 'mesa_job', None), getattr(app, 'mesa_running', None)
     for row in s.db.execute("""SELECT id,pid,name,revision,minutes,due,lastAt,failures,
+                               EXISTS(SELECT 1 FROM orchard_mesa_intervals WHERE circuit=c.id) AS had_schedule,
                                (SELECT status FROM orchard_circuit_history WHERE circuit=c.id
                                 ORDER BY id DESC LIMIT 1) AS latest FROM orchard_circuits c"""):
         current = job if running == (row['pid'], row['id']) else None
@@ -119,6 +120,7 @@ def _tasks(s):
                       step=_node(current))
         item['revision'] = row['revision']
         item['rejected'] = row['latest'] == 'rejected'
+        item['paused'] = not row['minutes'] and bool(row['had_schedule'] or row['lastAt'])
         yield item, row
     if job and not job.automatic:
         yield _entry('canvas', job.id, job.pid, tr('Mesa de agentes', 'Agent Canvas'), job.id,

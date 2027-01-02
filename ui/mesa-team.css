@@ -6,6 +6,10 @@
 #ms-team .mt-faces{display:flex;gap:3px;overflow-x:auto;scrollbar-width:thin;padding-inline:2px}
 #ms-team .mt-faces:not(:has(button:not([hidden]))){display:none}
 #ms-team .mt-faces button{min-width:27px;padding:1px;cursor:grab}
+#ms-team .mt-faces button:has(small){flex-direction:column;gap:2px;height:auto;padding-block:4px}
+#ms-team .mt-faces button small{color:var(--sub);font:10px ui-monospace,monospace}
+#mesa .mt-running{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--tint);font-size:13px;line-height:1.45}
+#mesa .mt-running button{margin-left:auto;color:var(--red);flex:none}
 #ms-team .mt-faces button:active{cursor:grabbing}
 #ms-team .mt-faces button:focus-visible{outline-offset:-2px}
 #ms-team .mt-faces button:hover:not(:disabled) .mt-avatar{box-shadow:0 0 0 1px var(--mt-color)}
@@ -73,6 +77,11 @@
 #mesa .mt-bound>small{margin:0 0 6px}
 #mesa .mt-bound>button{min-height:28px;font-size:12px;padding:0 6px}
 #mesa #ms-side .mt-bound [data-m=teamChoose]{width:auto;margin:0}
+@media(max-height:700px){
+  #mesa .mt-pick>button{padding:7px 10px}
+  #mesa .mt-route{padding:7px 10px;margin:9px 0}
+  #mesa .mt-sheet:has(.mt-pick) label{margin-bottom:8px}
+}
 @media(max-width:835px){
   #ms-team>[data-m=team] span,#ms-team>[data-m=team] svg:last-child{display:none}
   #ms-team .mt-faces button{width:100%}

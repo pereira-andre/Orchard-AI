@@ -104,10 +104,12 @@ const modelManager=(()=>{
       return '<button class="'+cls+'" data-mgr="'+action+'" data-model="'+esc(id)+'" title="'+esc(title)+
         '" aria-label="'+esc(title)+'"'+(disabled?' disabled data-static':'')+'>'+body+'</button>'
     }
-    function features(id){
+    const abilityLabels={vision:['Visão','Vision'],tools:['Ferramentas','Tools'],thinking:['Raciocínio','Reasoning']}
+    function features(id,searching=false){
       const item=state.catalog[id],caps=item.capabilities||[]
-      return [item.textOnly?item.family:'',item.textOnly?uiText("Só texto","Text only"):'',item.parameters,item.quantization,caps.includes('vision')?uiText("Visão","Vision"):'',
-        caps.includes('tools')?uiText("Ferramentas","Tools"):'',caps.includes('thinking')?uiText("Raciocínio","Reasoning"):''].filter(Boolean)
+      const abilities=Object.entries(abilityLabels).filter(([key])=>caps.includes(key))
+        .flatMap(([,pair])=>searching?pair:[uiText(...pair)])
+      return [item.textOnly?item.family:'',item.textOnly?uiText("Só texto","Text only"):'',item.parameters,item.quantization,...abilities].filter(Boolean)
     }
     function installed(id){
       const label=modelLabel(id), item=state.catalog[id]
@@ -140,7 +142,7 @@ const modelManager=(()=>{
           if(filter.value==='favorite'&&!data.favorites.includes(id))return false
           if(filter.value==='hidden'&&!data.hidden.includes(id))return false
           if(['MLX','Ollama','LocalMaxxer'].includes(filter.value)&&filter.value!==engine(id))return false
-          return match(modelLabel(id),tag(id),modelDetail(id),engine(id),state.catalog[id].family,...features(id))
+          return match(modelLabel(id),tag(id),modelDetail(id),engine(id),state.catalog[id].family,...features(id,true))
         }).sort((a,b)=>Number(data.favorites.includes(b))-Number(data.favorites.includes(a)))
         list.innerHTML=ids.map(installed).join('')||
           '<div class="mgrEmpty">'+(state.models.length?uiText("Sem resultados. Experimenta outro nome ou filtro.","No results. Try a different name or filter."):uiText("Ainda não há modelos instalados.","No models installed yet."))+

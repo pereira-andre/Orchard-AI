@@ -31,6 +31,11 @@ if scenario in ('bookshelf','citations'):
     (project/'contrato.pdf').write_bytes(pdf.encode('ascii'))
 
 s=Path('tests/window.js').read_text()
+if scenario=='models':
+    import json, os
+    expected=os.getenv('ORCHARD_WINDOW_MODELS')
+    if expected:
+        s='window.expectedModels='+json.dumps(expected.split(','))+';\n'+s
 if scenario:
     s=s.replace('//SCENARIO',Path('tests/'+scenario+'.js').read_text().replace('ROOT_FOLDER',str(Path(base).resolve()/'project')))
 Path(base,'test.js').write_text(s)

@@ -225,18 +225,20 @@ class Run:
         if self.automatic:
             try:
                 if stopped:
-                    self.done(text, error, stopped=True)
+                    outcome = self.done(text, error, stopped=True)
                 elif rejected:
-                    self.done(text, error, rejected=True)
+                    outcome = self.done(text, error, rejected=True)
                 elif not error and effects:
-                    deliver = self.done(text, error, commit=self.commit)
+                    outcome = self.done(text, error, commit=self.commit)
+                    deliver = outcome is True
                 else:
-                    self.done(text, error)
+                    outcome = self.done(text, error)
             except Exception:
                 app.notice_extension('mesa', state='scheduled', pid=self.pid,
                                      error=tr('Não consegui guardar o resultado da execução agendada.', 'Could not save the result of the scheduled run.'))
             else:
-                app.notice_extension('mesa', state='scheduled', pid=self.pid)
+                notice = dict(error=outcome) if isinstance(outcome, str) else {}
+                app.notice_extension('mesa', state='scheduled', pid=self.pid, **notice)
         else:
             if effects and not (error or stopped or rejected):
                 try:

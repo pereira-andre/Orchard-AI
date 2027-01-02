@@ -19,9 +19,9 @@ const controlCenter=(()=>{
     error:t('Erro','Error'),ok:t('Concluída','Completed'),stopped:t('Interrompida','Stopped'),
     rejected:t('Revisão recusada','Review rejected'),changed:t('Alteração','Change'),alert:t('Aviso','Alert')
   })[key]||t('Concluída','Completed')
-  const badge=row=>row.running?t('Em curso','Running'):row.failed?t('Erro','Error'):
-    row.enabled&&row.rejected?feedback('rejected'):row.enabled?t('Ativa','Active'):
-    row.kind==='circuit'?t('Sem horário','Unscheduled'):row.canResume?t('Em pausa','Paused'):t('Terminada','Finished')
+  const badge=row=>row.running?t('Em curso','Running'):row.enabled?t('Ativa','Active'):
+    row.paused||row.canResume?t('Em pausa','Paused'):row.kind==='circuit'?t('Sem horário','Unscheduled'):t('Terminada','Finished')
+  const lastIssue=row=>row.failed?t('A última execução falhou','Last run failed'):row.rejected?feedback('rejected'):''
   const keyOf=row=>({key:row.key,pid:row.pid,version:row.version})
   const heading=row=>`<div class="cc-head">
     <span class="routineMark">${icon(glyph(row),18)}</span><div><strong>${esc(row.name)}</strong>
@@ -48,13 +48,14 @@ const controlCenter=(()=>{
       if(row.step)parts.push(row.step)
       else if(row.due)parts.push(t('Próxima · ','Next · ')+date(row.due))
       else if(row.last)parts.push(routineDate(row.last))
-      const warn=row.failed&&!row.running
+      const issue=lastIssue(row)
       return `<div class="cc-row">
         <button data-cc="details" data-value="${esc(row.key)}">
           <span class="routineMark">${icon(glyph(row),17)}</span>
           <span class="cc-name"><strong class="ell">${esc(row.name)}</strong><small class="ell">${esc(parts.join(' · '))}</small>
-          ${row.detail?`<small class="ell">${esc(row.detail)}</small>`:''}</span>
-          <span class="cc-status ${warn?'red':row.running||row.enabled&&!row.rejected?'cc-on':''}">${row.running?'<i class="spinner"></i>':''}${badge(row)}</span>
+          ${row.detail?`<small class="ell">${esc(row.detail)}</small>`:''}
+          ${issue?`<small class="ell red">${issue}</small>`:''}</span>
+          <span class="cc-status ${row.running||row.enabled?'cc-on':''}">${row.running?'<i class="spinner"></i>':''}${badge(row)}</span>
           ${icon('arrow',15)}
         </button>
         ${row.running?action('cancel',stopTitle,row.key,'secondary red','stop'):
@@ -137,7 +138,7 @@ const controlCenter=(()=>{
     function showDetail(){
       const {item:r,history,access}=detail
       const frequency=r.schedule==='once'&&!r.at?t('Uma vez','Once'):r.schedule&&routineFrequency(r)
-      const timings=[badge(r),r.step,frequency,r.due&&t('Próxima · ','Next · ')+date(r.due)].filter(Boolean)
+      const timings=[badge(r),r.step,frequency,r.due&&t('Próxima · ','Next · ')+date(r.due),lastIssue(r)].filter(Boolean)
       const logs=history.map((h,i)=>`<details ${i===0?'open':''}><summary class="${h.status==='error'?'red':''}">
         ${routineDate(h.at)} · ${esc(feedback(h.status))}</summary>
         <div class="cc-text">${esc(h.message||t('Apenas o resultado mais recente fica guardado.','Only the latest result is kept.'))}</div></details>`).join('')

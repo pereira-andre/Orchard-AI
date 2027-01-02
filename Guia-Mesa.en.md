@@ -1,10 +1,24 @@
 # Agent Canvas
 
-[Português](Guia-Mesa.md) · [Orchard AI 4.0.0](README.md)
+[Português](Guia-Mesa.md) · [Orchard AI 4.0.1](README.md)
 
 Connect text, images, structured data and local agents into a circuit you can test one block at a time and run again later. Select a project and open **Agent Canvas** in the sidebar. Choose **Save** to keep a circuit in the project or [export it as JSON](#share-a-circuit-as-json) to share it.
 
 This guide uses the English interface. To switch, select **English** under **Settings → General → Language / Idioma**. Saved circuits keep their original names and instructions.
+
+## Safer editing and schedule recovery
+
+Tool drafts stay out of **Resume session**, even when you reopen a Developer chat. If a scheduled run starts while you are editing an agent, keep the form open and resume editing after the run. Review any interrupted approval again. Profiles with the same name have a short local reference to tell them apart.
+
+![Team editor during a scheduled run](docs/images/team-running.en.png)
+
+- **Check** traces images through a design before it runs. Select the affected profile in **Team** to review Vision.
+- An automatic pause adds a notice to the project inbox. The schedule remembers the previous interval and stays paused until you approve it. Control Center separates current status from the previous result.
+- In **Manage models**, search for Vision, Tools or Reasoning to find the original Qwen models by capability.
+
+![Resuming a paused daily schedule](docs/images/schedule-recovery.en.png)
+
+![Choosing between agents with the same name](docs/images/team-recovery.en.png)
 
 ## Try it offline without a model
 

@@ -1,6 +1,6 @@
 # Orchard AI
 
-[Português](README.pt.md) · **English** | [Version 4.0.0 · build 25](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.0) | [Agent Canvas guide](Guia-Mesa.en.md)
+[Português](README.pt.md) · **English** | [Version 4.0.1 · build 26](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.1) | [Agent Canvas guide](Guia-Mesa.en.md)
 
 Orchard is a local AI assistant for Mac, Windows and Linux. It groups chats and documents by project, shows the passages behind an answer and lets you review proposed code changes before applying them. With a model installed, you can chat and search your documents offline.
 
@@ -8,15 +8,27 @@ In **Agent Canvas**, [build a reusable team](#build-a-team-in-agent-canvas), [tu
 
 | Platform | Download | Getting started |
 |---|---|---|
-| macOS 26 or later · Apple Silicon | [Mac ZIP](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.0/Orchard-AI-4.0.0-Mac-arm64.zip) | [Mac requirements](#mac) · [Update an existing installation](#update-your-mac-to-version-400) |
-| Windows x64 | [Windows ZIP](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.0/Orchard-AI-4.0.0-Windows-x64.zip) | Extract the entire folder and open `OrchardAI.exe`. |
-| Linux x64 | [Linux TAR.GZ](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.0/Orchard-AI-4.0.0-Linux-x64.tar.gz) | Extract the entire folder and run `./OrchardAI/OrchardAI`. |
+| macOS 26 or later · Apple Silicon | [Mac ZIP](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/Orchard-AI-4.0.1-Mac-arm64.zip) | [Mac requirements](#mac) · [Update an existing installation](#update-your-mac-to-version-401) |
+| Windows x64 | [Windows ZIP](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/Orchard-AI-4.0.1-Windows-x64.zip) | Extract the entire folder and open `OrchardAI.exe`. |
+| Linux x64 | [Linux TAR.GZ](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/Orchard-AI-4.0.1-Linux-x64.tar.gz) | Extract the entire folder and run `./OrchardAI/OrchardAI`. |
 
 Chat models and the optional image generator are separate downloads. The packages contain no chats or personal data. Mac users need Orchard’s Python and MLX environment. On [Windows and Linux](#windows-and-linux), the setup wizard asks for permission to install missing components.
 
 **Choose your language** under **Settings → General → Language / Idioma**. In Portuguese, open **Definições → Geral → Idioma / Language**. Select **English**, **Português (Portugal)** or **System language** and save. The default uses Portuguese on Portuguese-language systems and English elsewhere. Finish your current task and save any drafts first. The window reloads with your existing chats and projects.
 
 The [Agent Canvas guide](Guia-Mesa.en.md) and [Windows and Linux manual](desktop/README.md) are available in English. The other detailed guides are in Portuguese.
+
+## Safer editing and schedule recovery
+
+Tool drafts stay out of **Resume session**, even when you reopen a Developer chat. If a scheduled run starts while you are editing an agent, keep the form open and resume editing after the run. Review any interrupted approval again. Profiles with the same name have a short local reference to tell them apart.
+
+![Team editor during a scheduled run](docs/images/team-running.en.png)
+
+- **Check** traces images through a design before it runs. Select the affected profile in **Team** to review Vision.
+- An automatic pause adds a notice to the project inbox. The schedule remembers the previous interval and stays paused until you approve it. Control Center separates current status from the previous result.
+- In **Manage models**, search for Vision, Tools or Reasoning to find the original Qwen models by capability.
+
+![Resuming a paused daily schedule](docs/images/schedule-recovery.en.png)
 
 ## Build a team in Agent Canvas
 
@@ -157,6 +169,8 @@ Developer mode shows the changes and checks before the detailed review. In long 
 
 ## Manage models
 
+![Search installed models by capability](docs/images/model-features.en.png)
+
 Open the model selector in the top right and choose **[Manage models](Guia-Modelos.md)**. Search installed models, pin favorites, hide entries from the quick menu or select **Use** to switch models.
 
 Under **Catalog**, search by use case or enter an Ollama tag such as `gemma3:1b`. Review the source and estimated size before confirming the download. Removing a model in Ollama affects other apps sharing that engine. Select additional models manually.
@@ -230,6 +244,7 @@ Use **Settings → Advanced → Developer recovery** to restore the code and the
 
 | Release | Highlights | Mac package |
 |---|---|---|
+| [4.0.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.1) | Safer drafts, clearer schedules and agent checks | [Orchard-AI-4.0.1-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/Orchard-AI-4.0.1-Mac-arm64.zip) |
 | [4.0.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.0) | Persistent teams, live wire inspection and subcircuit updates | [Orchard-AI-4.0.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.0/Orchard-AI-4.0.0-Mac-arm64.zip) |
 | [3.9.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.9.0) | Typed wires, memory, events, reports and reusable subcircuits | [Orchard-AI-3.9.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.9.0/Orchard-AI-3.9.0-Mac-arm64.zip) |
 | [3.8.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.8.0) | Guided canvas editing, conditions and draft recovery | [Orchard-AI-3.8.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.8.0/Orchard-AI-3.8.0-Mac-arm64.zip) |
@@ -255,23 +270,23 @@ Use **Settings → Advanced → Developer recovery** to restore the code and the
 | [1.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.1) | Reasoning and tools | [Orchard-AI-1.1.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.1/Orchard-AI-1.1.zip) |
 | [1.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.0) | First local release | [Orchard-AI-1.0.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.0/Orchard-AI-1.0.zip) |
 
-## Update your Mac to version 4.0.0
+## Update your Mac to version 4.0.1
 
-Compatible builds of 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0, 2.6.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.4.1, 3.5.0, 3.6.0, 3.7.0, 3.8.0 and 3.9.0 can upgrade directly to 4.0.0. Quit Orchard with **⌘Q** and make a private backup of `~/Library/Application Support/Orchard AI`.
+Compatible builds of 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0, 2.6.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.4.1, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0 and 4.0.0 can upgrade directly to 4.0.1. Quit Orchard with **⌘Q** and make a private backup of `~/Library/Application Support/Orchard AI`.
 
-From [release 4.0.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.0), download the **Mac-arm64** ZIP, the [.command installer](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.0/Instalar-Orchard-AI-4.0.0.command) and [SHA256SUMS.txt](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.0/SHA256SUMS.txt) into the same folder. In Terminal, verify both checksums from that folder.
+From [release 4.0.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.1), download the **Mac-arm64** ZIP, the [.command installer](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/Instalar-Orchard-AI-4.0.1.command) and [SHA256SUMS.txt](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/SHA256SUMS.txt) into the same folder. In Terminal, verify both checksums from that folder.
 
 ```sh
 grep -E 'Mac-arm64|[.]command$' SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
-If both checks pass, open `Instalar-Orchard-AI-4.0.0.command` and type `INSTALL` or `INSTALAR` to confirm. The installer saves the previous app for recovery. Check the installed version and reopen an existing chat.
+If both checks pass, open `Instalar-Orchard-AI-4.0.1.command` and type `INSTALL` or `INSTALAR` to confirm. The installer saves the previous app for recovery. Check the installed version and reopen an existing chat.
 
 For subsequent updates, use [Tools → Maintenance → Updates](Guia-Manutencao.md#atualizar-pelo-github). The built-in check uses GitHub CLI or a read-only token. Automatic checks are optional and installation requires confirmation.
 
 ## Restore an earlier version
 
-**Before opening a version without vault support, turn off encryption in 4.0.0.** Pause agents and automations before downgrading. Version 2.5.0 presents summaries and tasks involving prices, excerpts or additional reminders as local reminders. Avoid editing them there to preserve their 2.6.0 rules.
+**Before opening a version without vault support, turn off encryption in 4.0.1.** Pause agents and automations before downgrading. Version 2.5.0 presents summaries and tasks involving prices, excerpts or additional reminders as local reminders. Avoid editing them there to preserve their 2.6.0 rules.
 
 1. Quit Orchard AI with **⌘Q**. Save a copy of the current app and `~/Library/Application Support/Orchard AI` before opening an older version. All versions share the local database.
 2. Choose a version under [Releases](https://github.com/pereira-andre/Orchard-AI/releases). Download its Mac ZIP and **SHA256SUMS.txt**. The “Source code” archives contain the project’s source files. Choose the ZIP whose name starts with Orchard-AI to get the app.
@@ -282,7 +297,7 @@ The Mac apps are signed locally. If macOS blocks a downloaded package, use a tru
 
 ## Build from source
 
-Version 4.0.0 keeps your history and reuses installed models. Document search uses a local word index and needs no additional model. The service creates new database tables on startup. Install the optional image generator separately as described in the [image guide](Começar.md#imagens).
+Version 4.0.1 keeps your history and reuses installed models. Document search uses a local word index and needs no additional model. The service creates new database tables on startup. Install the optional image generator separately as described in the [image guide](Começar.md#imagens).
 
 On Mac, install the Xcode build tools and run `./build.sh` from the project root. The resulting app is at `build/Orchard AI.app`.
 

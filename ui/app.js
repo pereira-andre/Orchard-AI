@@ -368,9 +368,9 @@ async function openChat(id=null,folder=pid){
   if(sequence!==gener)return
   if(dest!==pid){agent=false;pid=dest;perform(()=>prefs({project:pid}))}
   cid=id;turns=data
-  programmer=!!(project().folder&&(current()?busy.meta.programmer:turns.at(-1)?.meta.programmer))
+  // A pending tool takes precedence over the last completed turn's mode.
+  programmer=!!(project().folder&&(current()?busy.meta.programmer:!draft().entry&&turns.at(-1)?.meta.programmer))
   agent=programmer||!!(current()&&busy.meta.agent&&project().folder)
-  if(programmer)draft().entry=''
   render(true);box.focus()
   if(current()&&busy.proposal)review()
 }

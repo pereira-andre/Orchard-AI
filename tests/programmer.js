@@ -13,8 +13,10 @@
   check(!$('#popup [data-a=files],#popup [data-a=pickWeb],#popup [data-a=pickTerminal]'),'Operação na pasta original disponível no Programador')
   check(!!$('#popup [data-a=attach]'),'Os anexos devem continuar disponíveis')
   hidePopup()
-  a('programModel')
-  await wait(()=>state.prefs.model==='9'&&$('#programBar button').hidden)
+  if(state.models.includes('9')){
+    a('programModel')
+    await wait(()=>state.prefs.model==='9'&&$('#programBar button').hidden)
+  }else check(state.prefs.model==='4'&&$('#programBar button').hidden,'Modelo recomendado indisponível')
   set('#prompt','Cria um ficheiro exemplo.py com uma função que soma dois números.')
   await shot('programmer')
   a('send')

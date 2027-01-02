@@ -1,4 +1,5 @@
-  a('model');click('[data-a=chooseModel][data-id="9"]');await wait(()=>state.prefs.model==='9')
+  if(state.models.includes('9')){a('model');click('[data-a=chooseModel][data-id="9"]');await wait(()=>state.prefs.model==='9')}
+  else if(state.prefs.model!=='4')throw Error('Missing 4B model')
   a('mode');a('agentMode')
   set('#folder','ROOT_FOLDER')
   a('submit')

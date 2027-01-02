@@ -32,10 +32,31 @@ function mesaTeam({root,call,openSheet,ask,btn,sheet,notice,active,projectId,cur
   const available=p=>!p.model||state.models.includes(p.model)
   const model=p=>p.model?modelLabel(p.model)+(available(p)?'':t(' · indisponível',' · unavailable')):
     t('Atual','Current')+(state.models.length?' · '+modelLabel(state.prefs.model):'')
-  const avatar=name=>{
-    const chars=Array.from(name)
-    const color=['amber','gray','green','purple','blue','red','teal'][chars.reduce((n,ch)=>(4*n+ch.codePointAt(0))%7,0)]
-    return '<span class="mt-avatar mt-'+color+'" aria-hidden="true">'+esc(chars[0]?.toLocaleUpperCase(uiLocale())||'?')+'</span>'
+  // References are display-only. The block name and portable JSON stay unchanged.
+  const refs=new Map()
+  function indexNames(){
+    refs.clear()
+    const groups=new Map()
+    for(const p of members){
+      const key=p.name.normalize().toLocaleLowerCase(uiLocale())
+      if(!groups.has(key))groups.set(key,[])
+      groups.get(key).push(p)
+    }
+    for(const group of groups.values()){
+      if(group.length<2)continue
+      for(const p of group){
+        let size=4
+        while(size<p.id.length&&group.some(o=>o!==p&&o.id.startsWith(p.id.slice(0,size))))size++
+        refs.set(p.id,p.id.slice(0,size).toUpperCase())
+      }
+    }
+  }
+  const display=p=>refs.has(p.id)?p.name+' · '+refs.get(p.id):p.name
+  const choice=p=>display(p)+' · '+p.job+(refs.has(p.id)?' · '+model(p):'')
+  const avatar=(name,ref='')=>{
+    const initial=Array.from(name)[0]
+    const color=['amber','gray','green','purple','blue','red','teal'][Array.from(ref||name).reduce((n,ch)=>(4*n+ch.codePointAt(0))%7,0)]
+    return '<span class="mt-avatar mt-'+color+'" aria-hidden="true">'+esc(initial?.toLocaleUpperCase(uiLocale())||'?')+'</span>'
   }
   function block(p){
     return {type:'agent',name:p.name,config:{member:p.id,model:'',role:''}}
@@ -44,9 +65,10 @@ function mesaTeam({root,call,openSheet,ask,btn,sheet,notice,active,projectId,cur
     home.innerHTML='<button data-m="team" title="'+esc(t('Gerir agentes da equipa','Manage team agents'))+'">'+
       icon('team',17)+'<span>'+labels.team+'</span>'+icon('chev',14)+'</button>'+
       '<div class="mt-faces">'+here().map(p=>{
-        const title=esc(p.name+' · '+p.job+' · '+t('Clica ou arrasta para adicionar','Click or drag to add'))
-        return '<button data-m="teamAdd" data-drag-label="'+esc(p.name)+'" data-block="member-'+esc(p.id)+'" data-member="'+esc(p.id)+'" draggable="'+
-          (state.platform==='desktop')+'" aria-label="'+title+'" title="'+title+'">'+avatar(p.name)+'</button>'
+        const title=esc(choice(p)+' · '+t('Clica ou arrasta para adicionar','Click or drag to add'))
+        return '<button data-m="teamAdd" data-drag-label="'+esc(display(p))+'" data-block="member-'+esc(p.id)+'" data-member="'+esc(p.id)+'" draggable="'+
+          (state.platform==='desktop')+'" aria-label="'+title+'" title="'+title+'">'+avatar(p.name,refs.get(p.id))+
+          (refs.has(p.id)?'<small>'+esc(refs.get(p.id))+'</small>':'')+'</button>'
       }).join('')+'</div>'
   }
   async function refresh(all=false){
@@ -55,16 +77,17 @@ function mesaTeam({root,call,openSheet,ask,btn,sheet,notice,active,projectId,cur
     members=data.items
     projects=data.projects
     showAll=all
+    indexNames()
     shortcuts()
   }
   function action(key,p,label,symbol,visible=false){
     return '<button type="button" data-m="'+key+'" data-profile="'+esc(p.id)+'" title="'+esc(label)+'" aria-label="'+
-      esc(label+' · '+p.name)+'">'+icon(symbol,16)+(visible?'<span>'+esc(label)+'</span>':'')+'</button>'
+      esc(label+' · '+display(p))+'">'+icon(symbol,16)+(visible?'<span>'+esc(label)+'</span>':'')+'</button>'
   }
   function card(p,showMemory=false){
     const tags=[showMemory&&p.memory&&['brain',labels.memory],p.library&&['book',labels.library],p.vision&&['image',labels.vision]]
       .filter(Boolean).map(([symbol,label])=>'<span title="'+label+'" aria-label="'+label+'">'+icon(symbol,14)+'</span>').join('')
-    return avatar(p.name)+'<span class="mt-who"><strong>'+esc(p.name)+'</strong><span>'+esc(p.job)+'</span><small>'+
+    return avatar(p.name,refs.get(p.id))+'<span class="mt-who"><strong>'+esc(display(p))+'</strong><span>'+esc(p.job)+'</span><small>'+
       esc(model(p))+'</small></span><span class="mt-tags">'+tags+'</span>'
   }
   function roster(){
@@ -138,7 +161,7 @@ function mesaTeam({root,call,openSheet,ask,btn,sheet,notice,active,projectId,cur
       p.projects.includes(row.id),row.id)).join('')
     const dataLoss=editing&&p.memory?t('Desativar a memória ou retirar um projeto elimina as respetivas memórias guardadas.',
       'Turning off memory or removing a project clears its saved memory.'):''
-    openSheet(editing?labels.edit:labels.new,'<section class="mt-sheet mt-form">'+
+    openSheet(editing&&refs.has(p.id)?labels.edit+' · '+refs.get(p.id):editing?labels.edit:labels.new,'<section class="mt-sheet mt-form">'+
       '<div class="mt-grid">'+field('name',t('Nome','Name'),p.name,80)+field('job',t('Função','Role'),p.job,160)+'</div>'+
       field('instructions',t('Instruções','Instructions'),p.instructions,2000,3)+
       '<label>'+t('Modelo local','Local model')+'<select data-mt="model">'+option('',model({model:''}),p.model)+
@@ -193,9 +216,14 @@ function mesaTeam({root,call,openSheet,ask,btn,sheet,notice,active,projectId,cur
     if(!checkReady()||!form.isConnected)return
     draft=p
     const returnToPicker=picking&&allowed(p)
-    ask(t('Rever perfil','Review profile'),'<pre>'+esc(review.detail)+'</pre>'+back('teamRevise'),
+    ask(t('Rever perfil','Review profile')+(refs.has(p.id)?' · '+refs.get(p.id):''),'<pre>'+esc(review.detail)+'</pre>'+back('teamRevise'),
       t('Guardar perfil','Save profile'),async()=>{
-        await call('TeamSave',{profile:p,token:review.token})
+        try{await call('TeamSave',{profile:p,token:review.token})}
+        catch(err){
+          // A run can invalidate a review or start just as it is accepted.
+          if(ready()){edit(p);invalid(err.message)}
+          return
+        }
         await openRoster(!allowed(p)||showAll,returnToPicker)
       })
   }
@@ -205,7 +233,7 @@ function mesaTeam({root,call,openSheet,ask,btn,sheet,notice,active,projectId,cur
     if(!p||!allowed(p))return
     const r=await call('TeamRecall',ref(p))
     if(!ready())return
-    openSheet(labels.memory+' · '+p.name,'<div class="ms-small">'+esc(project().name)+'</div>'+
+    openSheet(labels.memory+' · '+display(p),'<div class="ms-small">'+esc(project().name)+'</div>'+
       (r.text?'<pre>'+esc(r.text)+'</pre>':'<p>'+t('Ainda sem memória neste projeto.','No saved memory in this project yet.')+'</p>'),
       back('teamRoster')+(r.text?action('teamForget',p,t('Apagar memória','Clear memory'),'trash',true):''))
   }
@@ -215,7 +243,7 @@ function mesaTeam({root,call,openSheet,ask,btn,sheet,notice,active,projectId,cur
     const review=await call(op,ref(p))
     if(!checkReady())return
     const returnToPicker=picking
-    ask(op==='TeamDelete'?labels.remove:t('Apagar memória','Clear memory'),'<pre>'+esc(review.detail)+'</pre>',
+    ask((op==='TeamDelete'?labels.remove:t('Apagar memória','Clear memory'))+(refs.has(p.id)?' · '+refs.get(p.id):''),'<pre>'+esc(review.detail)+'</pre>',
       t('Apagar','Delete'),async()=>{
         await call(op,{...ref(p),token:review.token})
         await openRoster(showAll,returnToPicker)
@@ -258,8 +286,8 @@ function mesaTeam({root,call,openSheet,ask,btn,sheet,notice,active,projectId,cur
     openSheet(labels.build,'<section class="mt-sheet"><p>'+t('Escolhe os agentes pela ordem de execução. Cada agente recebe a resposta anterior.',
       'Choose agents in order. Each agent receives the previous answer.')+'</p>'+
       '<div class="mt-grid mt-pick">'+here().map(p=>'<button data-m="teamStep" data-profile="'+esc(p.id)+
-        '" aria-pressed="false">'+avatar(p.name)+'<span><strong>'+esc(p.name)+'</strong><small>'+esc(p.job)+
-        '</small></span><b></b></button>').join('')+'</div><div class="mt-route" aria-live="polite"></div>'+
+        '" aria-pressed="false">'+avatar(p.name,refs.get(p.id))+'<span><strong>'+esc(display(p))+'</strong><small>'+esc(p.job)+
+        '</small>'+(refs.has(p.id)?'<small>'+esc(model(p))+'</small>':'')+'</span><b></b></button>').join('')+'</div><div class="mt-route" aria-live="polite"></div>'+
       field('title',t('Nome do circuito','Circuit name'),t('Trabalho em equipa','Team handoff'),80)+
       field('brief',t('Entrada inicial','Initial input'),'',12000,3)+
       toggle('supervisor',t('Último agente como supervisor','Last agent as supervisor'),
@@ -276,7 +304,7 @@ function mesaTeam({root,call,openSheet,ask,btn,sheet,notice,active,projectId,cur
       el.disabled=index<0&&line.length>=30
     }
     find('[data-m=teamBuild]').disabled=!line.length
-    const names=[t('Texto','Text'),...line.map(p=>p.name),t('Resultado','Result')]
+    const names=[t('Texto','Text'),...line.map(display),t('Resultado','Result')]
     find('.mt-route').textContent=names.join(' → ')
   }
   function build(){
@@ -292,7 +320,36 @@ function mesaTeam({root,call,openSheet,ask,btn,sheet,notice,active,projectId,cur
     return change({name:title.value.trim(),graph:{nodes,edges}},true)
   }
   sheet.addEventListener('close',()=>{if(!sheet.open){editing=draft=null;line=[];picking=false}})
-  return {here,refresh,get,block,fields,sync:{
+  function protectDraft(running){
+    if(!sheet.open)return
+    const banner=find('.mt-running')
+    if(!running){
+      if(banner){
+        banner.remove()
+        for(const b of sheet.querySelectorAll('button[data-mt-paused]')){
+          b.disabled=false
+          delete b.dataset.mtPaused
+        }
+      }
+      return
+    }
+    // Never reuse a pending profile authorization after an automatic run.
+    const revise=draft&&find('[data-m=teamRevise]')
+    if(revise)edit(draft)
+    if(!banner&&(find('.mt-sheet,[data-link-index]')||line.length&&find('[data-m=accept]'))){
+      for(const b of sheet.querySelectorAll('button:enabled:not([data-m=dismiss])')){
+        b.dataset.mtPaused=''
+        b.disabled=true
+      }
+      find('.ms-heading').insertAdjacentHTML('afterend',
+        '<div class="mt-running"><span role="status">'+
+        t('Execução agendada em curso. Podes continuar a escrever e guardar no fim.',
+          'A scheduled run is in progress. Keep editing and save when it finishes.')+
+        '</span>'+btn('stopSchedule','stop',t('Parar','Stop'))+'</div>')
+    }
+    return !!revise
+  }
+  return {here,refresh,get,block,fields,display,choice,protectDraft,sync:{
     teamRoster:roster,teamNew:newAgent,teamBlank:()=>preset(-1),teamPreset:el=>preset(Number(el.dataset.index)),
     teamEdit:el=>{const p=profile(el);if(p)edit(p)},teamRevise:()=>{if(draft)edit(draft)},
     teamBind:el=>{const p=profile(el);if(p&&allowed(p))bind(p)},teamUnbind:()=>bind(null),

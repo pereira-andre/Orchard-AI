@@ -171,7 +171,7 @@ const mesa=(()=>{
       const base=describe(n)
       if(!n.config.member)return base
       const p=team.get(n.config.member)
-      base.subtitle=p?(n.config.role||p.job):uiText('Escolhe um agente','Choose an agent')
+      base.subtitle=p?(team.display(p)===p.name?n.config.role||p.job:team.choice(p)):uiText('Escolhe um agente','Choose an agent')
       return base
     }
     const canvas=mesaCanvas(find('#ms-host'),{
@@ -227,7 +227,7 @@ const mesa=(()=>{
         uiText('Cria primeiro um agente para este projeto em Equipa.','Create an agent for this project in Team first.')
       const rows=links.map(({path,member},i)=>'<label>'+esc(path)+'<select data-link-index="'+i+'">'+
         opt('',uiText('Escolhe um agente','Choose an agent'),'')+
-        profiles.map(p=>opt(p.id,p.name+' · '+p.job,member)).join('')+'</select></label>').join('')
+        profiles.map(p=>opt(p.id,team.choice(p),member)).join('')+'</select></label>').join('')
       openSheet(uiText('Ligações à equipa','Team links'),'<p>'+explanation+'</p>'+rows,
         btn('dismiss','x',uiText('Cancelar','Cancel'))+(profiles.length?
         btn('linkApply','check',uiText('Aplicar','Apply'),'','ms-primary'):btn('team','team',uiText('Equipa','Team'))))
@@ -434,6 +434,7 @@ const mesa=(()=>{
       if(!root.open)return
       const block=locked(), unsaved=dirty()
       title.disabled=block
+      if(team.protectDraft(automatic&&job))confirm=null
       for(const b of sheet.querySelectorAll('[data-m=decorate],[data-m=undecorate]'))b.disabled=!!job
       find('#ms-edited').hidden=!unsaved
       for(const b of root.querySelectorAll('.ms-bar [data-m],.ms-palette button,#ms-empty button')){
@@ -524,9 +525,10 @@ const mesa=(()=>{
     function schedule(){
       const scheduled=!!item.minutes
       const detail=scheduled?`<p>${uiText('Próxima execução em ','Next run on ')}${esc(new Date(item.due).toLocaleString(uiLocale()))}.</p>`:''
+      const paused=!scheduled&&item.suggestedMinutes?'<p><strong>'+uiText('Em pausa','Paused')+'</strong> · '+uiText('Mantivemos o intervalo anterior. A execução só recomeça depois de reveres e autorizares o horário.','Your previous interval is selected. Runs resume only after you review and approve the schedule.')+'</p>':''
       const last=item.lastAt?desc((item.lastStatus==='rejected'?labels.rejected+' · ':uiText('Última execução · ','Last run · '))+new Date(item.lastAt).toLocaleString(uiLocale()),item.last):''
       openSheet(uiText('Agendamento','Schedule'),`<p>${uiText('O Orchard tem de estar aberto e o cofre desbloqueado. A execução com a janela fechada segue a preferência das automatizações.','Keep Orchard running and the vault unlocked. To run circuits with the window closed, enable background operation in Automations.')}</p>
-        <label>${uiText('Repetir','Repeat')}<select id="ms-minutes">${Object.entries(intervals).map(([v,k])=>opt(v,k,item.minutes||60)).join('')}</select></label>
+        ${paused}<label>${uiText('Repetir','Repeat')}<select id="ms-minutes">${Object.entries(intervals).map(([v,k])=>opt(v,k,item.minutes||item.suggestedMinutes||60)).join('')}</select></label>
         ${detail}${last}`,btn('dismiss','',uiText('Cancelar','Cancel'))+btn('applySchedule','clock',uiText('Rever horário','Review schedule'),'','ms-primary'))
     }
     async function save(){
@@ -756,6 +758,9 @@ const mesa=(()=>{
       }
       if(e.state==='starting'&&e.pid===projectId){
         if(sheet.open&&!find('#ms-caption')){
+          if(team.protectDraft(true))confirm=null
+        }
+        if(sheet.open&&!find('#ms-caption,.mt-running')){
           if(find('#ms-request'))request=find('#ms-request').value
           sheet.close()
           confirm=null
@@ -810,6 +815,10 @@ const mesa=(()=>{
     }
     async function performAction(key,el){
       if(pending)return
+      if(key==='stopSchedule'){
+        if(automatic&&job)await call('Stop',{job}).catch(err=>notice(err.message))
+        return
+      }
       if(job&&!(waiting&&key==='accept')&&!['dismiss','run','hide','report','fit','plus','minus','focus'].includes(key))return
       if(!locked()&&Object.hasOwn(team.sync,key))return team.sync[key](el)
       if(!locked()&&Object.hasOwn(records.sync,key))return records.sync[key](el)

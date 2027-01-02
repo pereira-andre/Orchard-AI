@@ -1,10 +1,18 @@
 # Mesa de agentes
 
-[English](Guia-Mesa.en.md) · [Orchard AI 4.0.0](README.pt.md)
+[English](Guia-Mesa.en.md) · [Orchard AI 4.0.1](README.pt.md)
 
 A Mesa liga textos, imagens, dados estruturados e agentes locais num circuito que podes testar por partes e repetir. Escolhe um projeto e abre **Mesa de agentes** na barra lateral. Usa **Guardar** para conservar o circuito no projeto ou [exporta um ficheiro JSON](#partilhar-um-circuito-em-json) para o partilhares.
 
 Este guia segue os nomes da interface portuguesa. Podes mudar o idioma em **Definições → Geral → Idioma / Language**. Os circuitos que já guardaste mantêm os nomes e as instruções originais.
+
+## Edição e recuperação de horários
+
+Um comando por enviar fica fora de **Retomar sessão**, mesmo ao reabrir uma conversa do Programador. Se começar uma execução agendada durante a edição de um agente, mantém a ficha aberta e retoma a edição depois. Volta a rever qualquer autorização interrompida. Uma referência local distingue perfis com o mesmo nome.
+
+- **Verificar** segue as ligações das imagens antes de executar. Em **Equipa**, abre o perfil indicado e revê a opção Visão.
+- Uma pausa automática cria um aviso na Caixa do projeto. O horário conserva a frequência anterior e fica em pausa até voltares a aprovar. O Centro de controlo separa o estado atual do resultado anterior.
+- Em **Gerir modelos**, procura os Qwen originais por Visão, Ferramentas ou Raciocínio.
 
 ## Experimentar sem modelo nem Internet
 

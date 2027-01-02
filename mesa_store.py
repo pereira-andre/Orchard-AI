@@ -10,6 +10,7 @@ from orchard_language import tr
 import files
 import mesa_data
 import mesa_engine
+import mesa_delivery
 import mesa_library
 import mesa_state
 import mesa_team
@@ -34,7 +35,8 @@ _EXPIRED = ('A autorização expirou ou o pedido mudou. Volta a rever os acessos
 _INCOMPATIBLE = ('Este circuito é incompatível ou está danificado.', 'This circuit is incompatible or damaged.')
 _FOLDER = ('A pasta mudou. Revê os acessos antes de voltar a agendar.', 'The folder changed. Review access before scheduling again.')
 _INTERVALS = {60: ('de hora a hora', 'every hour'), 360: ('a cada 6 horas', 'every 6 hours'), 1440: ('a cada 24 horas', 'every 24 hours')}
-_CIRCUITS = """SELECT c.*, (SELECT status FROM orchard_circuit_history WHERE circuit=c.id AND status!='stopped'
+_CIRCUITS = """SELECT c.*, (SELECT minutes FROM orchard_mesa_intervals WHERE circuit=c.id) AS suggested,
+                           (SELECT status FROM orchard_circuit_history WHERE circuit=c.id AND status!='stopped'
                            ORDER BY id DESC LIMIT 1) AS lastStatus FROM orchard_circuits c"""
 check = hub.check
 
@@ -48,6 +50,14 @@ def schema(db):
             scope TEXT NOT NULL DEFAULT '', failures INTEGER NOT NULL DEFAULT 0,
             last TEXT NOT NULL DEFAULT '', lastAt INTEGER NOT NULL DEFAULT 0
         )""")
+    # Retain only the suggested frequency, outside grants and portable exports.
+    db.execute("""CREATE TABLE IF NOT EXISTS orchard_mesa_intervals (
+        circuit TEXT PRIMARY KEY NOT NULL REFERENCES orchard_circuits(id) ON DELETE CASCADE,
+        minutes INTEGER NOT NULL CHECK(minutes IN (60,360,1440)))""")
+    db.execute("""INSERT OR REPLACE INTO orchard_mesa_intervals(circuit,minutes)
+                  SELECT id,minutes FROM orchard_circuits WHERE minutes IN (60,360,1440)
+                  AND NOT EXISTS (SELECT 1 FROM orchard_mesa_intervals i
+                                  WHERE i.circuit=orchard_circuits.id AND i.minutes=orchard_circuits.minutes)""")
     mesa_library.schema(db)
     mesa_state.schema(db)
     # Private working copies live only in this vault, outside the portable backup allowlist.
@@ -203,7 +213,7 @@ def last_result(row, status):
 def _item(row):
     status = row['lastStatus'] or (('error' if row['failures'] else 'ok') if row['lastAt'] else '')
     return dict(id=row['id'], name=row['name'], graph=_decode(row['spec']), revision=row['revision'],
-                minutes=row['minutes'], due=row['due'], failures=row['failures'],
+                minutes=row['minutes'], suggestedMinutes=row['suggested'] or 0, due=row['due'], failures=row['failures'],
                 last=last_result(row, status), lastAt=row['lastAt'], lastStatus=status)
 
 
@@ -254,8 +264,12 @@ def _draft(app, op, d, pid):
 def _expanded(graph):
     """Nested snapshots contribute all their capabilities. The original graph remains the run plan."""
     if any(n['type'] == 'subcircuit' for n in graph['nodes']):
-        return mesa_engine.expand(graph)
-    return graph
+        flat = mesa_engine.expand(graph)
+    else:
+        flat = graph
+    if any(n['type'] == 'image' for n in flat['nodes']):
+        return dict(flat, imageInputs=mesa_engine.image_inputs(graph))
+    return flat
 
 
 def _run_scope(graph, app, catalog, project):
@@ -278,6 +292,11 @@ def _run_scope(graph, app, catalog, project):
             team[member] = {key:profile[key] for key in ('name','job','revision','library','vision',
                                                           'memory','maxInput','maxCalls')}
             model = team[member]['model'] = profile['model'] or app.prefs.get('model')
+            if node['id'] in graph.get('imageInputs', ()) and not profile['vision']:
+                name = profile['name']
+                raise mesa_engine.StepError(node, tr(
+                    f'Abre Equipa → {name} e revê a opção Visão antes de enviar uma imagem.',
+                    f'Open Team → {name} and review Vision before sending an image.'))
         else:
             model = cfg['model'] or app.prefs.get('model')
         if not (model and getattr(catalog, 'installed', None) and catalog.installed(model)):
@@ -483,11 +502,15 @@ def _diagnose(app, project, d, catalog):
     graph = mesa_engine.validate(d.get('graph'), target=target)
     problems = list(mesa_engine.issues(graph, target, automatic=d.get('automatic') is True))
     incomplete = {getattr(e, 'node_id', '') for e in problems}
+    flat = _expanded(graph)
+    parents = flat.get('parents', {})
     for node in graph['nodes']:
         if node['id'] in incomplete:
             continue
         try:
-            part = _expanded(dict(nodes=[node], edges=[]))
+            # Keep the IDs used in the full plan so a picture can cross nested boundaries.
+            part = dict(nodes=[node] + [n for n in flat['nodes'] if parents.get(n['id']) == node['id']],
+                        edges=[], imageInputs=flat.get('imageInputs', ()))
             _run_scope(part, app, catalog, project)
         except mesa_engine.StepError as exc:
             problems.append(exc if exc.node_id == node['id'] else mesa_engine.StepError(node, str(exc)))
@@ -645,6 +668,8 @@ def _schedule(app, d, project, row, catalog):
                                 WHERE id=? AND pid=? AND revision=?""",
                              (minutes, due, _revision(), saved, cid, pid, row['revision']))
     check(changed.rowcount == 1, tr(*_STALE))
+    if minutes:
+        app.db.execute('INSERT OR REPLACE INTO orchard_mesa_intervals(circuit,minutes) VALUES (?,?)', (cid, minutes))
     _cancel(app, pid, cid)
     hub.event(app, pid, tr('Mesa · ', 'Agent Canvas · ') + row['name'], tr(*_INTERVALS[minutes]) if minutes else tr('Agendamento removido', 'Schedule removed'),
               tr('Autorizada', 'Allowed') if minutes else tr('Pausada', 'Paused'))
@@ -699,12 +724,30 @@ def handle(app, op, d, catalog=None):
 
 
 def _pause(app, row, message, failures=0):
+    # The inbox may outlive the last run. Do not copy model output, paths or file contents into it.
+    reason = tr('O circuito falhou três vezes seguidas. Abre o agendamento para rever o último erro.',
+                'Three consecutive runs failed. Open the schedule to review the last error.') if failures else message
+    title = tr('Em pausa · ', 'Paused · ') + row['name']
+    alert = mesa_delivery.Outbox()
+    alert.add(dict(type='notify', config=dict(title=title)), reason)
     with app.db:
-        app.db.execute("""UPDATE orchard_circuits SET minutes=0, due=0, scope='', failures=?, revision=?, last=?, lastAt=?
+        changed = app.db.execute("""UPDATE orchard_circuits SET minutes=0, due=0, scope='', failures=?, revision=?, last=?, lastAt=?
                           WHERE id=? AND pid=? AND revision=?""",
                        (failures, _revision(), _clip(message, 12000), _now(), row['id'], row['pid'], row['revision']))
+        if not changed.rowcount:
+            return
         _record(app, row, 'error')
+        alert.commit(app.db, row['pid'])
         hub.event(app, row['pid'], tr('Mesa · ', 'Agent Canvas · ') + row['name'], message, tr('Pausada', 'Paused'))
+    alert.announce(app, row['pid'])
+    return title + ' · ' + reason
+
+
+def _grant_change(current, stored):
+    if isinstance(stored, dict) and current.get('team') != stored.get('team'):
+        return tr('A equipa ou o modelo mudou. Revê os perfis e autoriza o horário de novo.',
+                  'The team or model changed. Review the profiles and approve the schedule again.')
+    return tr('O circuito ou os acessos mudaram. Revê o agendamento.', 'The circuit or its permissions changed. Review the schedule.')
 
 
 def tick(app, start, catalog=None):
@@ -725,10 +768,13 @@ def tick(app, start, catalog=None):
         for node in graph['nodes']:
             mesa_engine.unattended(node)
         scope = _run_scope(expanded, app, catalog, app.get('projects', pid))
-        check(scope == json.loads(row['scope']), tr(*_FOLDER))
+        saved = json.loads(row['scope'])
     except (OSError, ValueError, TypeError, RecursionError) as exc:
         reason = str(exc) if isinstance(exc, mesa_engine.StepError) else tr(
             'Revê o circuito e os acessos.', 'Review the circuit and its permissions.')
+    else:
+        reason = _grant_change(scope, saved) if scope != saved else None
+    if reason is not None:
         message = tr('Agendamento em pausa. ', 'Schedule paused. ') + reason
         _pause(app, row, message)
         app.notice_extension('mesa', state='scheduled', pid=pid, error=message)
@@ -741,6 +787,7 @@ def tick(app, start, catalog=None):
     app.mesa_access = scope
 
     def done(text, error, *, stopped=False, rejected=False, commit=None):
+        # True allows delivery. A short pause notice goes to the UI only.
         # A fila do serviço chama esta função mesmo quando o utilizador cancelou.
         if getattr(app, 'mesa_running', None) is not running:
             return
@@ -751,10 +798,11 @@ def tick(app, start, catalog=None):
         if not current or not current['minutes'] or _authorization(current) != _authorization(row):
             return
         try:
-            check(_run_scope(expanded, app, catalog, app.get('projects', pid)) == scope, tr(*_FOLDER))
+            final_scope = _run_scope(expanded, app, catalog, app.get('projects', pid))
         except (ValueError, OSError):
-            _pause(app, current, tr(*_FOLDER))
-            return
+            return _pause(app, current, tr('Revê o circuito e os acessos.', 'Review the circuit and its permissions.'))
+        if final_scope != scope:
+            return _pause(app, current, _grant_change(final_scope, scope))
         label = tr('Mesa · ', 'Agent Canvas · ') + current['name']
         if stopped:
             with app.db:
@@ -774,8 +822,7 @@ def tick(app, start, catalog=None):
             message = text
         failures = current['failures'] + 1 if status == 'error' else 0
         if failures >= 3:
-            _pause(app, current, tr('Pausa após três falhas. ', 'Paused after three failures. ') + message, failures)
-            return
+            return _pause(app, current, tr('Pausa após três falhas. ', 'Paused after three failures. ') + message, failures)
         with app.db:
             app.db.execute("""UPDATE orchard_circuits SET last=?, lastAt=?, failures=?
                               WHERE id=? AND pid=? AND revision=?""",
@@ -791,5 +838,6 @@ def tick(app, start, catalog=None):
     except Exception as exc:
         if app.mesa_running is not running:
             raise
-        done('', str(exc) if isinstance(exc, ValueError) else tr('Não consegui iniciar a execução agendada.', 'Could not start the scheduled run.'))
-        app.notice_extension('mesa', state='scheduled', pid=pid, error=tr('Não consegui iniciar a execução agendada.', 'Could not start the scheduled run.'))
+        message = tr('Não consegui iniciar a execução agendada.', 'Could not start the scheduled run.')
+        paused = done('', str(exc) if isinstance(exc, ValueError) else message)
+        app.notice_extension('mesa', state='scheduled', pid=pid, error=paused or message)

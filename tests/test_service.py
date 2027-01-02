@@ -21,10 +21,11 @@ import service
 os.umask(0o077)
 data = Path(sys.argv[2])
 service.files.BACKUPS = data / "Backups"
-if sys.argv[3:] == ['test-inventory']:
+if sys.argv[3:4] == ['test-inventory']:
     # As verificações locais e propostas rejeitadas consultam o catálogo
     # antes da autorização. Não precisam de pesos nem podem executar o MLX.
-    service.catalog.installed = lambda model: model == '4'
+    inventory = tuple(sys.argv[4:])
+    service.catalog.installed = lambda model: model in inventory
     def unexpected_model(*args, **kwargs):
         raise AssertionError('Este ensaio não pode carregar um modelo.')
     service.Orchard.start_model = unexpected_model
@@ -36,7 +37,7 @@ class Client:
     def __init__(self, base, *, test_inventory=False):
         self.p = subprocess.Popen(
             [str(PYTHON) if PYTHON.is_file() else sys.executable, "-I", "-B", "-u",
-             "-c", LAUNCH, str(SOURCE), str(base), *(['test-inventory'] if test_inventory else [])],
+             "-c", LAUNCH, str(SOURCE), str(base), *(['test-inventory', *('49' if test_inventory == 'pair' else '4')] if test_inventory else [])],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8", bufsize=1)
         self.index = 0
         self.queue = queue.Queue()
@@ -115,7 +116,14 @@ class ServiceTest(unittest.TestCase):
     def restart(self):
         if self.client:
             self.client.close()
-        self.client = Client(self.data)
+        # Metadata-only tests exercise fixed inventories on a clean machine too.
+        # Live tests still exercise the actual installation and model switching.
+        inventory = False
+        if self._testMethodName in ('test_model_selection', 'test_project') and not os.getenv('ORCHARD_SWITCH'):
+            inventory = 'pair'
+        if self._testMethodName == 'test_single_model_project':
+            inventory = True
+        self.client = Client(self.data, test_inventory=inventory)
 
     @unittest.skipUnless(os.getenv("ORCHARD_LONG") == "1", "Ensaio longo com modelo")
     def test_long_answer(self):
@@ -197,6 +205,24 @@ class ServiceTest(unittest.TestCase):
         self.restart()
         turns = self.client.call("turns",cid=cid)
         self.assertEqual([t["meta"]["model"] for t in turns if t["role"]=="assistant"],ids)
+
+    def test_single_model_project(self):
+        c = self.client
+        self.assertEqual(c.call('init')['models'], ['4'])
+        c.call('prefs', prefs={'model':'4', 'theme':'dark'})
+        c.call('prefs', prefs={'model':'9'}, error=True)
+        c.call('send', pid=self.pid, model='9', text='Teste', error=True)
+        attachment = c.call('attach', path=str(self.doc))
+        c.call('discard', doc=attachment['id'])
+        self.restart()
+        state = self.client.call('init')
+        self.assertEqual(state['prefs']['model'], '4')
+        self.assertEqual(state['prefs']['theme'], 'dark')
+        self.assertEqual(state['prefs']['project'], self.pid)
+        self.assertFalse(state['chats'])
+        self.assertIsNone(state['loaded'])
+        self.assertEqual(self.client.call('deleteProject', pid=self.pid)['prefs']['project'], 'personal')
+        self.assertTrue(self.doc.exists())
 
     def test_project(self):
         c = self.client
