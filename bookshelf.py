@@ -254,7 +254,7 @@ def _sample(count):
     return sorted({round(1 + i*(count-1)/3) for i in range(4)})
 
 
-def _search(db,pid,query,*,book=None,manual=False):
+def _search(db,pid,query,*,book=None,manual=False,limit=4):
     """Ranking de termos raros, proximidade e correspondência ao nome do ficheiro."""
     folded = _fold(query[:4000]).strip()
     if not folded and not book:
@@ -309,7 +309,7 @@ def _search(db,pid,query,*,book=None,manual=False):
         score *= 1 + 0.3*len(title.union(hits))
         candidates.append((score,bid,part))
 
-    limit = RESULTS if manual else 4
+    limit = RESULTS if manual else limit
     candidates.sort(key=lambda c:(-c[0],c[2]))
     # A proximidade resolve empates a favor de expressões completas. Usar só os
     # melhores candidatos limita o custo mesmo para termos presentes em toda a coleção.
@@ -339,7 +339,7 @@ def _search(db,pid,query,*,book=None,manual=False):
     return (first + rest)[:limit]
 
 
-def retrieve(db,pid,query,book=None):
+def retrieve(db,pid,query,book=None,*,limit=4):
     """A seleção expressa vale para uma pergunta e não modifica a inclusão automática."""
     _project(db,pid)
     _check(isinstance(query,str),tr('Pergunta inválida.', 'Invalid question.'))
@@ -347,4 +347,4 @@ def retrieve(db,pid,query,book=None):
         row = _book(db,pid,book)
         _check(row['enabled'],tr('O documento está suspenso. Ativa-o na biblioteca antes de perguntar.',
                                  'This document is paused. Enable it in the library before asking a question.'))
-    return _search(db,pid,query,book=book)
+    return _search(db,pid,query,book=book,limit=limit)

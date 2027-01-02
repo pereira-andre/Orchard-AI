@@ -4,6 +4,7 @@
 const mesa=(()=>{
   let session=null
   const types={
+    ...mesaData.types,
     text:[uiText('Texto','Text'),'text','#c48a36',{text:''}],
     project:[uiText('Projeto','Project'),'folder','#c48a36',{}],
     file:[uiText('Ficheiro','File'),'doc','#c48a36',{path:''}],
@@ -18,8 +19,11 @@ const mesa=(()=>{
     output:[uiText('Resultado','Result'),'check','#3f996a',{}]
   }
   const ops={trim:uiText('Aparar espaços','Trim whitespace'),upper:uiText('Maiúsculas','Uppercase'),lower:uiText('Minúsculas','Lowercase'),sort:uiText('Ordenar linhas','Sort lines'),unique:uiText('Remover linhas repetidas','Remove duplicate lines'),count:uiText('Contar palavras','Count words'),lines:uiText('Contar linhas','Count lines'),first:uiText('Primeira linha','First line')}
+  const reportOps=['changed','unchanged','first']
   const conditions={affirmed:uiText('Sem negação direta','Without direct negation'),contains:uiText('Contém','Contains'),
     not_contains:uiText('Não contém','Does not contain'),equals:uiText('Texto igual a','Text equals'),
+    changed:uiText('Comparar · Alterado','Compare · Changed'),unchanged:uiText('Comparar · Sem alterações','Compare · Unchanged'),
+    first:uiText('Comparar · Primeiro valor','Compare · First value'),
     gt:uiText('Maior que','Greater than'),gte:uiText('Maior ou igual a','Greater than or equal to'),
     lt:uiText('Menor que','Less than'),lte:uiText('Menor ou igual a','Less than or equal to')}
   const intervals={0:uiText('Sem agendamento','Not scheduled'),60:uiText('De hora a hora','Every hour'),360:uiText('A cada 6 horas','Every 6 hours'),1440:uiText('A cada 24 horas','Every 24 hours')}
@@ -30,7 +34,9 @@ const mesa=(()=>{
     [uiText('Organizar texto','Organize text'),uiText('Elimina repetições, ordena e formata uma lista.','Remove duplicates, sort and format a list.'),['text','fn','fn','code','output']],
     [uiText('Revisão por dois agentes','Two-agent review'),uiText('A Inês identifica a pessoa e o Luís procura o prazo.','Inês identifies the person and Luís finds the deadline.'),['text','agent','agent','merge','output']]
   ]
+  examples.push(...mesaData.examples)
   function sample(i){
+    if(i>=5)return mesaData.sample(i-5,types)
     const labels=[
       [uiText('Apontamentos','Notes'),'Clara',uiText('Próximos passos','Next steps')],
       [uiText('Pedido recebido','Incoming request'),uiText('É urgente?','Is it urgent?'),uiText('Prioridade alta','High priority'),uiText('Fila normal','Standard queue')],
@@ -63,15 +69,19 @@ const mesa=(()=>{
   const desc=(type,body)=>`<div class="ms-small">${esc(type)}</div><pre>${esc(body||uiText('Sem conteúdo','No content'))}</pre>`
   function describe(node){
     const [label,symbol,color]=types[node.type], c=node.config
-    const subtitle={
+    const subtitle=Object.hasOwn(mesaData.types,node.type)?mesaData.subtitle(node):{
       text:c.text||uiText('Escreve a entrada','Enter text'),file:c.path||uiText('Escolhe o caminho','Choose a path'),site:c.url||uiText('Página HTTPS','HTTPS page'),
       supervisor:c.role,approval:c.question,project:project().name,agent:c.role||uiText('Define a função','Describe the role'),fn:ops[c.op],code:c.expr,
-      condition:c.contains?conditions[c.op||'contains']+' · '+c.contains:uiText('Sim ou não','Yes or no'),merge:uiText('Por ordem de ligação','In connection order'),output:uiText('Mostrar na Mesa','Show on canvas')
+      condition:reportOps.includes(c.op)?conditions[c.op]:c.contains?conditions[c.op||'contains']+' · '+c.contains:uiText('Sim ou não','Yes or no'),merge:uiText('Por ordem de ligação','In connection order'),output:uiText('Mostrar na Mesa','Show on canvas')
     }[node.type]
     return {label,color,icon:icon(symbol,17),subtitle}
   }
   function palette(){
-    return [[uiText('Entradas','Inputs'),['text','project','file','site']],[uiText('Processamento','Processing'),['agent','fn','code','condition','merge']],[uiText('Revisão','Review'),['approval','supervisor']],[uiText('Saída','Output'),['output']]]
+    return [[uiText('Entradas','Inputs'),mesaData.sources],
+      [uiText('Processamento','Processing'),['agent','fn','code','condition','merge','extract','repeat','variable']],
+      [uiText('Projeto','Project'),['memory','compare','database','library']],
+      [uiText('Controlo','Control'),['wait','subcircuit','approval','supervisor']],
+      [uiText('Saída','Output'),['notify','document','output']]]
       .map(([group,list])=>`<div class="ms-group"><div class="ms-small">${group}</div>${list.map(k=>{
         const [name,symbol,color]=types[k]
         return `<button type="button" data-block="${k}" draggable="true" style="--mc-color:${color}" title="${uiText('Clica ou arrasta para adicionar','Click or drag to add')}"><i>${icon(symbol,16)}</i>${name}${icon('plus',14)}</button>`
@@ -102,6 +112,7 @@ const mesa=(()=>{
         <div id="ms-guide" hidden><span></span><select id="ms-branch" aria-label="${uiText('Ramo','Branch')}">
           <option value="yes">${uiText('Sim','Yes')}</option><option value="no">${uiText('Não','No')}</option></select></div>
         <div class="ms-blocks">${palette()}</div>
+        <div class="ms-records">${btn('inbox','inbox',uiText('Caixa','Inbox'))}${btn('data','database',uiText('Dados','Data'))}</div>
         <div class="ms-examples">${btn('autosave','save',uiText('Auto. desligado','Autosave off'))}${btn('examples','book',uiText('Exemplos','Examples'))}${btn('help','bulb',uiText('Como usar','How to use'))}</div>
       </div>
       <div class="ms-area">
@@ -158,6 +169,7 @@ const mesa=(()=>{
     })
     const editor=mesaEditor({root,find,btn,openSheet,sheet,types,notice,locked,before,paint,current:()=>graph,
       selectMany,canvas,selection:()=>selection,blocks,clone})
+    const records=mesaRecords({call,openSheet,ask,btn,sheet,notice,active,types,describe,items:()=>items,current:()=>node(selected),before,paint})
     const drafts=mesaDrafts({call,ref,snap,dirty,active,notice,find,btn,ask,openSheet,close,sheet,
       restore:d=>{
         const base=items.find(b=>b.id===d.circuit&&b.revision===d.revision)
@@ -274,6 +286,7 @@ const mesa=(()=>{
         `<input data-field="${key}" maxlength="${max}" placeholder="${esc(placeholder)}" value="${esc(key==='name'?n.name:c[key])}">`}</label>`
       const tip=s=>`<p>${esc(s)}</p>`
       const body=()=>{
+        if(Object.hasOwn(mesaData.types,n.type))return mesaData.fields(n,input,tip,opt,btn)
         switch(n.type){
           case 'text':return input('text',uiText('Texto de entrada','Input text'),12000,uiText('Escreve ou cola um texto…','Type or paste text…'),7)
           case 'project':return tip(uiText('Passa o nome e as instruções de «'+project().name+'». Os ficheiros e as conversas ficam de fora.', 'Passes the name and instructions for “'+project().name+'”. Files and chats are excluded.'))
@@ -294,8 +307,9 @@ const mesa=(()=>{
           case 'code':return input('expr',uiText('Expressão de texto','Text expression'),2000,'text.strip().upper()',4)+tip(uiText("Usa text com strip, upper, lower, title ou replace. Exemplo: text.replace('a', 'b'). Sem acesso ao sistema.",'Use text with strip, upper, lower, title or replace. Try text.replace(\'a\', \'b\'). No system access.'))
           case 'condition':return '<label>'+uiText('Regra','Rule')+'<select data-field="op">'+
             Object.entries(conditions).map(([v,name])=>opt(v,name,c.op||'contains')).join('')+'</select></label>'+
+            (reportOps.includes(c.op)?tip(uiText('Liga a saída de Comparar para escolher o percurso.','Connect the output of Compare to choose the path.')):
             input('contains',uiText('Valor','Value'),250,uiText('Texto ou número','Text or number'))+
-            tip(uiText('«Sem negação direta» distingue «urgente» de «não é urgente» em português e inglês. Testa frases ambíguas. Para comparar números, usa só o número, sem unidades.','“Without direct negation” distinguishes “urgent” from “not urgent” in English and Portuguese. Test ambiguous phrasing. Compare numbers without units.'))
+            tip(uiText('«Sem negação direta» distingue «urgente» de «não é urgente» em português e inglês. Testa frases ambíguas. Para comparar números, usa só o número, sem unidades.','“Without direct negation” distinguishes “urgent” from “not urgent” in English and Portuguese. Test ambiguous phrasing. Compare numbers without units.')))
           case 'merge':return tip(uiText('Junta as entradas por ordem de ligação e separa-as por uma linha vazia. Liga pelo menos duas.','Combines inputs in connection order with a blank line between them. Connect at least two inputs.'))
           case 'output':return tip(uiText('Mostra o texto recebido no fim do circuito. Podes ter várias saídas.','Shows the text received at the end of the circuit. You can have multiple outputs.'))
         }
@@ -312,6 +326,7 @@ const mesa=(()=>{
       if(report){
         side.innerHTML=head('circuit',uiText('Execução','Run'))+`<div class="ms-scroll">
         ${marker}${result?.error?`<div class="ms-error">${esc(result.error)}</div>`:''}
+        ${result?.deliveries?btn('openInbox','inbox',uiText('Abrir caixa','Open inbox'),'','ms-outline'):''}
         ${retry}${simulated||result?.state==='done'?desc(uiText('Resultado','Result'),result.text||uiText('Nenhum ramo produziu uma saída.','No branch produced a result.')) : ''}
         <div class="ms-small">${uiText('Passos','Steps')}</div>${graph.nodes.filter(b=>run[b.id]).map(b=>
           `<button data-focus-node="${esc(b.id)}">${icon(types[b.type][1],16)}<span>${esc(b.name)}</span><small>${run[b.id].check&&!simulated?uiText('Conferido','Checked'):labels[run[b.id].state]}</small></button>`).join('')}</div>`
@@ -320,13 +335,14 @@ const mesa=(()=>{
         side.innerHTML=head(symbol,label)+`<div class="ms-scroll">
           <fieldset ${locked()?'disabled':''}>${fields(n)}</fieldset>
           <div class="ms-actions">${btn('test','play',uiText('Testar até aqui','Test to here'),uiText('Executar este bloco e as suas entradas','Run this block and its inputs'),'ms-outline')}${btn('duplicateBlocks','copy','',uiText('Duplicar bloco','Duplicate block'))}${btn('remove','trash','',uiText('Remover bloco','Remove block'))}</div>
-          ${!locked()&&!['site','project','file','text'].includes(n.type)?btn('single','play',uiText('Só este bloco','Only this block'),'','ms-outline'):''}
+          ${!locked()&&!mesaData.sources.includes(n.type)?btn('single','play',uiText('Só este bloco','Only this block'),'','ms-outline'):''}
           ${checkpoint?.node===n.id?retry:''}
           <div id="ms-io">${marker}${r?`<div class="ms-state">${labels[r.state]}</div>${r.check?'<p>'+esc(r.check)+'</p>':''}${r.input?desc(uiText('Entrada','Input'),r.input):''}${r.text!==undefined?desc(uiText('Saída','Output'),r.text):''}`:''}</div>
           </div>`
         button('test').disabled=button('remove').disabled=side.querySelector('[data-m=duplicateBlocks]').disabled=locked()
       }else side.replaceChildren()
     }
+    const updateInbox=()=>button('inbox').classList.toggle('has-alert',!!state.routines?.canvas?.some(r=>r.pid===projectId&&r.count))
     function paint(updateSide=true){
       if(!root.open)return
       const block=locked(), unsaved=dirty()
@@ -336,6 +352,7 @@ const mesa=(()=>{
       for(const b of root.querySelectorAll('.ms-bar [data-m],.ms-palette button,#ms-empty button')){
         b.disabled=block
       }
+      updateInbox()
       button('arrange').disabled=block||graph.nodes.length<2
       button('undo').disabled=block||!undo.length
       button('redo').disabled=block||!redo.length
@@ -404,8 +421,8 @@ const mesa=(()=>{
       const warnings=issues.length?'<div class="ms-error" role="status"><strong>'+
         uiText('A rever antes de executar','Review before running')+'</strong><ul>'+
         issues.map(i=>'<li>'+esc(i.message)+'</li>').join('')+'</ul></div>':''
-      const sources=nodes.filter(n=>['file','site','agent','code','supervisor','approval'].includes(n.type)).map(n=>
-        desc(types[n.type][0]+' · '+n.name,Object.values(n.config).filter(Boolean).join('\n'))).join('')
+      const sources=nodes.filter(n=>['file','image','site','agent','code','supervisor','approval','subcircuit','notify','library','memory','database','compare','document','wait'].includes(n.type)).map(n=>
+        desc(types[n.type][0]+' · '+n.name,n.type==='subcircuit'?n.config.name+' · '+counts(JSON.parse(n.config.design||'{"nodes":[],"edges":[]}')):Object.values(n.config).filter(Boolean).join('\n'))).join('')
       ask(uiText('Importar «'+draft.name+'»?','Import “'+draft.name+'”?'),`<p>${counts(draft.graph)}</p>
         <p>${uiText('Abre uma cópia por guardar, sem executar, agendar ou conceder acessos. Revê os blocos antes de a usar.','This opens an unsaved copy. No steps will run and no schedules or permissions will be added. Review the blocks before using the circuit.')}</p>${warnings}${sources}`,
         uiText('Abrir cópia','Open copy'),()=>change(draft,true,issues))
@@ -516,10 +533,10 @@ const mesa=(()=>{
         (checkpoint?row('retry','undo',uiText('Repetir a partir da falha','Retry from failure'),uiText('Reutiliza leituras e respostas anteriores durante 15 minutos.','Reuse earlier reads and responses for up to 15 minutes.')):''))
     }
     function samples(){
-      const fields=graph.nodes.filter(n=>['file','site','project','text','agent'].includes(n.type)).map(n=>{
+      const fields=graph.nodes.filter(n=>mesaData.sources.includes(n.type)||['library','agent'].includes(n.type)).map(n=>{
         const agent=n.type==='agent', hint=agent?uiText('Em branco, passa a entrada.','Leave blank to pass the input through.'):uiText('Texto de exemplo','Sample text')
         return '<label>'+esc(n.name)+' · '+(agent?uiText('Resposta simulada','Sample response'):types[n.type][0])+
-          '<textarea rows="2" data-sample="'+esc(n.id)+'" maxlength="12000" placeholder="'+esc(hint)+'">'+esc(n.config.text||'')+'</textarea></label>'
+          '<textarea rows="2" data-sample="'+esc(n.id)+'" maxlength="12000" placeholder="'+esc(hint)+'">'+esc(n.config.text??n.config.value??'')+'</textarea></label>'
       }).join('')
       openSheet(uiText('Simular com amostras','Simulate with samples'),
         '<p>'+uiText('Só para esta simulação. O circuito fica intacto. A simulação assume que as revisões passam e não concede permissões.','For this preview only. Your circuit stays unchanged. Reviews are assumed to pass and no access is granted.')+'</p>'+fields,
@@ -592,13 +609,14 @@ const mesa=(()=>{
       run[e.node]={state:'waiting',input:e.input}
       selected=e.node;selection=[selected];report=false
       paint()
-      const gate=n.type==='approval'
-      const intro=gate?n.config.question:types[n.type][0]+' · '+describe(n).subtitle
-      const info='<p>'+esc(intro)+'</p>'+(e.input?desc(uiText('Entrada','Input'),e.input):'')+
-        '<p>'+uiText('Se não confirmares em 5 minutos, a execução para.','The run stops if you do not confirm within 5 minutes.')+'</p>'
-      const heading=gate?uiText('Aprovação','Approval'):uiText('Passo','Step')
+      const gate=(e.stepType||n.type)==='approval'
+      const intro=e.signal||(gate?(e.question||n.config.question):e.nested||types[n.type][0]+' · '+describe(n).subtitle)
+      const expiry=e.signal?uiText('Envia o sinal em '+e.seconds+' s para continuar.','Send the signal within '+e.seconds+' s to continue.'):
+        uiText('Se não confirmares em 5 minutos, a execução para.','The run stops if you do not confirm within 5 minutes.')
+      const info='<p>'+esc(intro)+'</p>'+(e.input?desc(uiText('Entrada','Input'),e.input):'')+'<p>'+expiry+'</p>'
+      const heading=e.signal?uiText('Sinal manual','Manual signal'):gate?uiText('Aprovação','Approval'):uiText('Passo','Step')
       ask(heading===n.name?heading:heading+' · '+n.name,info,
-        gate?uiText('Aprovar e continuar','Approve and continue'):uiText('Executar passo','Run step'),async()=>{
+        e.signal?uiText('Enviar sinal','Send signal'):gate?uiText('Aprovar e continuar','Approve and continue'):uiText('Executar passo','Run step'),async()=>{
           if(waiting!==e||e.job!==job)return
           waiting=null
           try{await call('Advance',{job,token:e.token})}
@@ -660,7 +678,7 @@ const mesa=(()=>{
       if(!job||e.job!==job)return
       if(e.state==='waiting')return requestStep(e)
       if(e.state==='node'){
-        run[e.node]={...run[e.node],state:e.status,check:e.check,...(e.input!==undefined?{input:e.input}:{}),...(e.text!==undefined?{text:e.text}:{})}
+        run[e.node]={...run[e.node],state:e.nested?'running':e.status,check:e.check,dataType:e.dataType,nested:e.nested,...(e.input!==undefined?{input:e.input}:{}),...(e.text!==undefined?{text:e.text}:{})}
         return paint()
       }
       if(waiting){waiting=null;confirm=null;sheet.close()}
@@ -670,6 +688,7 @@ const mesa=(()=>{
         if(e.plan){request='';preview(e.plan)}
         else if(e.state==='error')notice(e.error+uiText(' Volta a «Criar com IA» para ajustar o pedido.',' Return to Create with AI to adjust your request.'))
       }else{
+        if(e.deliveries)notice(uiText('Entregas na Caixa · ','New inbox items · ')+e.deliveries)
         if(e.rejected)e={...e,state:'rejected'}
         result=e
         if(e.retry&&!lastRun?.isolated)checkpoint={job:e.job,node:e.node,target:lastRun?.target,stepwise:lastRun?.stepwise}
@@ -704,6 +723,7 @@ const mesa=(()=>{
     async function performAction(key,el){
       if(pending)return
       if(job&&!(waiting&&key==='accept')&&!['dismiss','run','hide','report','fit','plus','minus','focus'].includes(key))return
+      if(!locked()&&Object.hasOwn(records.sync,key))return records.sync[key](el)
       if(!locked()&&Object.hasOwn(editor.commands,key))return editor.commands[key](el)
       switch(key){
         case 'back':return exit()
@@ -745,6 +765,7 @@ const mesa=(()=>{
           <p><b>${uiText('3. Experimenta.','3. Test.')}</b>${uiText(' «Testar até aqui» executa o bloco selecionado e os anteriores. «Executar» percorre o circuito. Clica em cada passo para ver os dados.',' “Test to here” runs the selected block and its inputs. “Run” executes the entire circuit. Click a step to inspect its data.')}</p>
           <p>${uiText('Em «Testar», podes verificar campos, simular dados ou confirmar cada passo. Usa o bloco Aprovação para exigir uma decisão humana. O Supervisor verifica o texto com um modelo local.','Use Test to verify fields, simulate inputs or confirm each step. An Approval block requires a human decision. A Supervisor checks text using a local model.')}</p>
           <p><b>${uiText('4. Guarda.','4. Save.')}</b>${uiText(' Abre os teus circuitos no menu «Mesa de agentes». Para repetir um circuito, usa o relógio.',' Open your circuits from the Agent Canvas menu. Click the clock to schedule recurring runs.')}</p>
+          <p>${uiText('Abre Cabos para ver os tipos de dados. A Caixa contém documentos e avisos. Em Dados podes consultar ou eliminar os valores que os circuitos guardaram neste projeto.','Open Wires to see data types. The Inbox contains documents and alerts. In Data you can inspect or remove values saved by circuits in this project.')}</p>
           <p>${uiText('Em Simples, escolhe a entrada e os passos seguintes. Em Avançado, larga um cabo no vazio para ver blocos compatíveis. Usa ⌘/Ctrl K para procurar.','In Simple, choose an input and the next steps. In Advanced, drop a wire on empty space to see compatible blocks. Use ⌘/Ctrl K to search.')}</p>
           <p>${uiText('Com Shift, clica ou arrasta para selecionar vários blocos. Usa ⌘/Ctrl C, V, D ou G para copiar, colar, duplicar ou agrupar. Alt desliga o alinhamento durante o arrasto.','Shift-click or Shift-drag to select several blocks. Use ⌘/Ctrl C, V, D or G to copy, paste, duplicate or group. Hold Alt while dragging to bypass snapping.')}</p>
           <p>${uiText('Arrasta o fundo para navegar. Usa a roda para ampliar e 0 para enquadrar. Com o bloco focado, usa as setas para mover e Enter para editar.','Drag the background to pan. Use the wheel to zoom and 0 to fit the circuit. Focus a block and press the arrow keys to move it or Enter to edit.')}</p>`)
@@ -775,6 +796,7 @@ const mesa=(()=>{
       pending=true
       paint()
       try{
+        if(Object.hasOwn(records.async,key))return await records.async[key](el)
         if(Object.hasOwn(drafts.commands,key))return await drafts.commands[key]()
         switch(key){
           case 'simple':case 'advanced':
@@ -859,6 +881,12 @@ const mesa=(()=>{
         if(key==='name')n.name=e.target.value
         else n.config[key]=e.target.value
         if(key!=='name')find('#ms-io')?.replaceChildren()
+        if(n.type==='condition'&&key==='op'&&reportOps.includes(n.config.op))n.config.contains=''
+        if(['op','mode'].includes(key)&&(Object.hasOwn(mesaData.types,n.type)||n.type==='condition')){
+          paint()
+          side.querySelector('[data-field="'+key+'"]')?.focus()
+          return
+        }
       }else return
       paint(false)
     })
@@ -892,19 +920,21 @@ const mesa=(()=>{
         if(!active())return
         items=saved.items
         job=status.job;automatic=!!job
-        const choice=target?items.find(row=>row.id===target.id&&row.revision===target.revision):items[0]
-        if(target&&(!choice||target.pid!==projectId))throw Error(uiText('O circuito mudou. Volta a abri-lo.','This circuit changed. Open it again.'))
+        const inbox=target?.intent==='inbox'
+        const choice=target&&!inbox?items.find(row=>row.id===target.id&&row.revision===target.revision):items[0]
+        if(target&&((!inbox&&!choice)||target.pid!==projectId))throw Error(uiText('O circuito mudou. Volta a abri-lo.','This circuit changed. Open it again.'))
         load(choice||sample(0))
         find('.mc-board').focus()
         await drafts.check(!target&&!job).catch(noticeError)
         pending=false
         paint()
         if(!active())return
+        if(!locked()&&inbox)await act('inbox')
         if(!locked()&&target?.intent==='schedule')schedule()
         if(!locked()&&target?.intent==='run')await act('run')
       }catch(e){if(active()){close();showToast(e.message)}}
     }
-    return {start,close,event,notice}
+    return {start,close,event,notice,updateInbox}
   }
   return {
     active:()=>!!session,
@@ -915,6 +945,7 @@ const mesa=(()=>{
       return session.start(target)
     },
     close:()=>session?.close(),
+    updateInbox:()=>session?.updateInbox(),
     event:e=>session?.event(e).catch(err=>session?.notice(err.message))
   }
 })()

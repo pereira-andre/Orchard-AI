@@ -70,7 +70,7 @@ contextBridge.exposeInMainWorld('orchard', {
       if(!controlGesture)throw Error(tr('Confirma a ação no Centro de controlo.','Confirm this action in Control Center.'))
       controlGesture=false
     }
-    if(data.action==='mesaAdvance'||(data.token && (data.action==='mesaRun'||data.action==='mesaSchedule'))){
+    if(data.action==='mesaAdvance'||(data.token && (['mesaRun','mesaSchedule','mesaDataClear','mesaInboxDelete'].includes(data.action)))){
       if(!mesaGesture)throw Error(tr('Confirma os acessos na Mesa de agentes.','Confirm access on the Agent Canvas.'))
       mesaGesture=false
     }

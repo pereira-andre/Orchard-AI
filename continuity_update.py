@@ -21,7 +21,7 @@ import vault
 from orchard_language import tr
 
 
-CURRENT='3.8.0'
+CURRENT='3.9.0'
 _REPO='pereira-andre/Orchard-AI'
 _BASE='/repos/'+_REPO+'/releases/'
 _MAX=512*1024**2

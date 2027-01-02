@@ -137,6 +137,99 @@
   check(sel('[data-node=a]').dataset.state==='rejected','Destacar uma revisão recusada')
   by(group,40,40)
   check(moves.length===3&&out.disabled&&note.disabled&&sel('[data-insert]').disabled,'Bloqueio durante a execução')
+  // A cor pertence aos dados que saem da porta, e não à categoria do bloco.
+  locked=false
+  const kinds=['text','number','file','image','decision','json']
+  const routes={nodes:[],edges:[]}
+  for(const [i,type] of kinds.entries()){
+    const id='src'+i,to='dst'+i
+    routes.nodes.push({id,type,name:type,x:0,y:i*155},{id:to,type:'output',name:to,x:282,y:i*155})
+    routes.edges.push({from:id,to,port:'out'})
+  }
+  surface.render(routes,null)
+  surface.fit()
+  const wires=()=>[...board.querySelectorAll('.mc-wire')]
+  const port=(id,key)=>sel('[data-node="'+id+'"] [data-port="'+key+'"]')
+  const strokes=()=>wires().map(w=>getComputedStyle(w).stroke)
+  const key=sel('.mc-key-toggle'),panel=sel('.mc-key-panel')
+  const row=kind=>panel.querySelector('[data-wire="'+kind+'"]')
+  check(wires().map(w=>w.dataset.wire).join()===kinds.join(),'Tipo de cabo incorreto')
+  for(const [i,kind] of kinds.entries()){
+    const dest=port('dst'+i,'in'),src=port('src'+i,'out')
+    const name=row(kind).querySelector('.mc-key-name').textContent
+    check(!port('src'+i,'in')&&src.dataset.wire===kind&&dest.dataset.wire===kind,'Portas de '+kind)
+    check(src.getAttribute('aria-label').includes(name)&&dest.title.includes(name)&&
+          sel('[data-insert="'+i+'"]').title.includes(name),'Etiqueta do tipo '+name)
+  }
+  const doc=document.documentElement,theme=doc.dataset.theme
+  try{
+    for(const mode of ['light','dark']){
+      doc.dataset.theme=mode
+      check(new Set(strokes()).size===6&&!strokes().includes('none'),'Cores indistintas em '+mode)
+    }
+  }finally{doc.dataset.theme=theme}
+  const colors=strokes()
+  surface.render(routes,'src4')
+  check(strokes().join()===colors.join(),'A seleção trocou as cores dos tipos')
+  key.click()
+  check(key.getAttribute('aria-expanded')==='true'&&!panel.hidden&&panel.clientWidth>200,'Legenda dos cabos')
+  row('image').click()
+  check(row('image').getAttribute('aria-pressed')==='true'&&wires().filter(w=>w.classList.contains('mc-muted')).length===5,'Destacar as imagens')
+  key.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
+  check(panel.hidden&&!sel('.mc-wire.mc-muted'),'Fechar legenda e limpar destaque')
+  const chained={
+    nodes:['number','condition','wait','approval','notify','output'].map((type,i)=>({id:'step'+i,type,name:type,x:i*282,y:0})).reverse(),
+    edges:Array.from({length:5},(_,i)=>({from:'step'+i,to:'step'+(i+1),port:i===1?'yes':'out'}))
+  }
+  const shape=JSON.stringify(chained)
+  locked=true
+  surface.render(chained,null,{step0:{state:'done'},step1:{state:'running'},step5:{state:'skipped'}})
+  check(wires().map(w=>w.dataset.wire).join()==='number,decision,number,number,number','Tipo ao atravessar uma condição')
+  check(wires()[0].classList.contains('mc-flow')&&wires()[4].classList.contains('mc-skipped'),'Execução e percurso ignorado')
+  key.click()
+  check(row('number').querySelector('.mc-count').textContent==='4'&&row('file').disabled,'Contagem dos tipos')
+  key.click()
+  check(JSON.stringify(chained)===shape,'A legenda alterou o circuito')
+  locked=false
+  const fn=chained.nodes.at(-1)
+  fn.type='fn'
+  fn.config={op:'lines'}
+  surface.render(chained,null)
+  check(wires()[0].dataset.wire==='number'&&!sel('.mc-flow'),'Contagem numérica e limpeza do percurso')
+  fn.config.op='upper'
+  surface.render(chained,null)
+  check(wires()[0].dataset.wire==='text','Mudança de operação')
+  surface.render(chained,null,{step0:{state:'done',outputType:'json'}})
+  check(wires().at(-1).dataset.wire==='json','Tipo de dados confirmado na execução')
+  const src=port('step0','out')
+  src.click()
+  check(sel('.mc-preview').dataset.wire==='json','Pré-visualização do cabo')
+  src.click()
+  check(!sel('.mc-preview').dataset.wire,'Fim da pré-visualização')
+  const stops={
+    nodes:['json','extract','repeat','document','output'].map((type,i)=>({id:'s'+i,type,name:type,x:i*282,y:0})),
+    edges:Array.from({length:4},(_,i)=>({from:'s'+i,to:'s'+(i+1),port:'out'}))
+  }
+  const fixed='{"stops":["Lisboa","Coimbra"],"orders":[{"price":12,"ready":true}]}'
+  function extract(value,path,expected){
+    stops.nodes[0].config={value}
+    stops.nodes[1].config={path}
+    surface.render(stops,null)
+    check(wires()[1].dataset.wire===expected,'Tipo previsto de '+path)
+  }
+  extract(fixed,'stops','json')
+  check(wires().map(w=>w.dataset.wire).join()==='json,json,json,file','Tipos do relatório antes da execução')
+  extract(fixed,'orders[0]','json')
+  extract(fixed,'orders.0.price','number')
+  extract(fixed,'orders[0].ready','decision')
+  extract(fixed,'stops.0','text')
+  extract('[{"ok":false}]','[0].ok','decision')
+  extract(fixed,'stops.length','text')
+  extract(fixed,'__proto__','text')
+  extract(fixed,'orders..0','text')
+  extract(fixed,'orders[1]','text')
+  extract('{','stops','text')
+  extract(fixed+' '.repeat(12000),'stops','text')
   surface.destroy()
   check(!host.firstChild,'A superfície ficou montada')
   root.close();root.remove()

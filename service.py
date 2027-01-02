@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import files
 from orchard_language import tr, english, set_language
-import mesa_run, mesa_store
+import mesa_run, mesa_store, mesa_delivery
 import operations as ops
 import model_catalog as catalog
 import model_choice
@@ -175,6 +175,7 @@ class Orchard:
         db.executescript(library_local.SCHEMA + generation.SCHEMA + media_local.SCHEMA + routines.SCHEMA
                          + bookshelf.SCHEMA + performance.SCHEMA + smart.SCHEMA + orchard_hub.SCHEMA + orchard_flows.SCHEMA)
         mesa_store.schema(db)
+        mesa_delivery.schema(db)
 
     def _vault_state(self):
         if self.db is None:
@@ -236,6 +237,8 @@ class Orchard:
         continuity.close(self)
 
     def routine_event(self,payload):
+        if payload.get('alert',{}).get('rid'):
+            mesa_run.alert(self, payload['alert']['rid'])
         emit(event='routine',**payload)
 
     def _schedule(self,*args):
@@ -1042,7 +1045,7 @@ class Orchard:
         if op in mesa_run.ACTIONS:
             require(self.window_visible or op=='mesaStop',tr('Abre a aplicação para usar a Mesa.', 'Open Orchard to use Agent Canvas.'))
             result=mesa_run.handle(self,d,catalog)
-            if self.scheduler and op in ('mesaSchedule','mesaDelete','mesaSave'):
+            if self.scheduler and op in ('mesaSchedule','mesaDelete','mesaSave','mesaInboxOpen','mesaInboxDelete'):
                 self.scheduler._notify()
             return result
         if op in (orchard_hub.ACTIONS | orchard_remote.ACTIONS | orchard_flows.ACTIONS | continuity.ACTIONS | guardian.ACTIONS):

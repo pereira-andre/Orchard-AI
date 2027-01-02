@@ -1,8 +1,8 @@
 # Agent Canvas
 
-[Português](Guia-Mesa.md) · [Orchard AI 3.8.0](README.md)
+[Português](Guia-Mesa.md) · [Orchard AI 3.9.0](README.md)
 
-Connect text sources, agents and processing steps into a circuit you can test one block at a time and run again later. Select a project and open **Agent Canvas** in the sidebar. Choose **Save** to keep a circuit in the project or [export it as JSON](#share-a-circuit-as-json) to share it.
+Connect text, images, structured data and local agents into a circuit you can test one block at a time and run again later. Select a project and open **Agent Canvas** in the sidebar. Choose **Save** to keep a circuit in the project or [export it as JSON](#share-a-circuit-as-json) to share it.
 
 This guide uses the English interface. To switch, select **English** under **Settings → General → Language / Idioma**. Saved circuits keep their original names and instructions.
 
@@ -17,6 +17,27 @@ Try “This is not urgent.” With **Without direct negation**, the request goes
 ![A condition block with two outputs and a result in the run panel](docs/images/mesa-condition.en.png)
 
 *Request routing. The condition picks a branch and the panel shows its result.*
+
+## Follow a price through the wires
+
+1. Choose **New circuit** and **Advanced**. Connect **JSON → Extract → Condition**. Attach a **Result** to each condition output. You can also [import the complete price circuit](#share-a-circuit-as-json).
+2. In **JSON**, enter `{"products":[{"price":12.5},{"price":8}]}`. In **Extract**, enter `products[0].price`. Array positions start at zero. The equivalent path `products.0.price` works too.
+3. Choose **Greater than** in **Condition** and enter `10`. Select **Run**. The first price, `12.5`, follows **Yes**. Try `products[1].price` to send `8` through **No**. Each branch carries the original number.
+
+Open **Wires** at the top left of the grid to see the number of connections of each type. Choose a type to highlight its wires, then press **Esc** to close the legend. Hover over a port or focus it with Tab to read its type. The canvas can update a wire’s color when a step discovers the value’s type, for example after **Extract**. Dotted wires indicate a skipped branch.
+
+| Wire | What it represents |
+| --- | --- |
+| Blue | Text, including agent replies and library excerpts. |
+| Green | Numbers such as a price or a word count. |
+| Orange | Files, including the output of **Document**. |
+| Purple | Images. Connect **Image** directly to an agent with a vision model. |
+| Yellow | A decision or the branch chosen by **Condition**. |
+| White in dark mode, slate in light mode | JSON, including lists and objects. |
+
+![The Wires legend shows the types in a circuit that extracts a list, transforms its items and creates a document](docs/images/mesa-data.en.png)
+
+Try **Examples → Delivery report** to follow a list through **JSON → Extract → Repeat → Document → Result**. Choose **Test → Simulate with samples** to check the numbered stops from Lisbon to Porto. To create the PDF, select **Run**, review access and open **Inbox → Delivery sheet.pdf**.
 
 ## Work with two agents
 
@@ -35,10 +56,10 @@ An agent can also get one chance to fix a formatting mistake. For example, if yo
 
 ## Test a circuit before it runs
 
-1. Open **Agent Canvas → Test → Check blocks** to find missing inputs, invalid connections, files and models. Choose **Simulate with samples** to follow a route offline using example data. Simulation does not call a model, fetch a website, read the source files or grant access.
+1. Open **Agent Canvas → Test → Check blocks** to find missing inputs, invalid connections, files and models. Choose **Simulate with samples** to follow a route offline using example data. Simulation uses samples, skips live waits and makes no requests to models or websites. It leaves project files, stored values, permissions and the inbox untouched.
 2. **Run step by step** starts a real run. Review each input and decide whether to continue. Add **Approval** for a human decision even in a normal run. The circuit stops after five minutes without confirmation. A circuit with this block cannot run on a schedule.
 3. **Supervisor** asks a local model to check text against your criteria. A pass forwards the original input. A rejection stops the run and appears as **Review rejected**. Inspect the input and criteria before starting a new run. Use **Approval** for decisions you need to make yourself.
-4. **Test → Runs this session** keeps excerpts from up to five manual runs until you clear the list or close the canvas. After a failure you can edit the failed block and **Retry from failure** for up to 15 minutes. Orchard can reuse earlier reads and agent responses. It repeats reviews and requests access again. Start a new run to read fresh data.
+4. **Test → Runs this session** keeps excerpts from up to five manual runs until you clear the list or close the canvas. When **Retry from failure** is available, you have 15 minutes to edit the failed block and retry. Orchard can reuse earlier reads and agent responses. It repeats reviews and requests access again. Start a fresh run for circuits with **Memory**, **Compare**, **Database**, **Wait**, **Image**, **Library**, **Notification**, **Document** or **Subcircuit**.
 
 Open the **Agent Canvas** menu for **Circuit templates** and **Previous versions**. Templates are independent copies within the project. Each circuit keeps up to 12 earlier designs. Opening one creates a draft. Saving it follows the [same scheduling rules](#schedule-runs-and-review-permissions) as any other edit. These records include block text, settings and annotations. Delete templates and clear previous versions separately. A shared JSON file includes only the selected design.
 
@@ -87,17 +108,18 @@ The optional vault protects circuits saved in the database. Orchard backups incl
 To try an import, open [mesa-demo.en.json](docs/examples/mesa-demo.en.json) on GitHub and select **Download raw file**. Follow steps 3 and 4 below and choose **Run**. You should see “Hello, Orchard!” even without a model or network access.
 
 1. Open the circuit you want to share. Click **Agent Canvas** at the top left and choose **Export JSON → Choose destination**. Orchard exports the current design, including unsaved edits.
-2. **The exported file is plain text, even when the vault is enabled.** It contains the name and design, including block settings, group names and notes. Review these along with relative paths, URLs, instructions and model references before sending it. The file excludes original documents, model weights, approvals, schedules and results.
+2. **The exported file is plain text, even when the vault is enabled.** It contains the name and design, including block settings, group names and notes. Review these along with relative paths, URLs, instructions and model references before sending it. A **Subcircuit** includes a copy of its inner design, so check that copy as well. The file excludes original documents, model weights, approvals, schedules, results, inbox items and stored project values.
 3. In the destination project, open **Agent Canvas → Import JSON** and select the file. Review the listed blocks and choose **Open copy**. Orchard flags missing files and models during import. It checks local metadata without reading file contents. You can repair the highlighted blocks in the draft. Orchard opens an unsaved copy without running or scheduling it.
 4. Adjust the file and model references for the destination computer. Select **Save** to keep the copy and **Test to here** to test one branch at a time. If you want it to run on a schedule, approve the schedule using the clock.
 
-Orchard imports versions 1, 2 and 3 of its `orchard-mesa` format, up to 2 MiB per file. Export chooses the lowest version that supports all features in the design.
+Orchard imports versions 1 through 4 of its `orchard-mesa` format, up to 2 MiB per file. Export chooses the lowest version that supports all features in the design.
 
 | Version | When Orchard uses it |
 | --- | --- |
 | 1 | Classic blocks, including the original **Contains** condition. |
-| 2 | **Approval** or **Supervisor** with no version 3 features. Requires Orchard 3.7 or later. |
-| 3 | Any groups, notes or condition other than **Contains**. Requires Orchard 3.8 or later. |
+| 2 | **Approval** or **Supervisor** with no features from a later version. Requires Orchard 3.7 or later. |
+| 3 | Groups, notes or the text and number comparisons introduced in 3.8, without later features. Requires Orchard 3.8 or later. |
+| 4 | The new blocks and comparison report rules introduced in 3.9, including **JSON**, **Extract**, **Memory** and **Subcircuit**. Requires Orchard 3.9 or later. |
 
 JSON workflows from n8n use their own format. Open the [n8n sample workflow](n8n-exemplo.json) in the n8n editor.
 
@@ -117,6 +139,36 @@ You can also copy the contents below into a UTF-8 file with a `.json` extension.
       {"id": "b", "type": "output", "name": "Result", "x": 282, "y": 0, "config": {}}
     ],
     "edges": [{"from": "a", "to": "b", "port": "out"}]
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>View the price circuit in Orchard JSON v4</summary>
+
+Save the code below as `price.json` in UTF-8. Choose **Agent Canvas → Import JSON → Open copy**. Select **Run** and check for `12.5` in **Above limit**.
+
+```json
+{
+  "format": "orchard-mesa",
+  "version": 4,
+  "name": "Check the first price",
+  "graph": {
+    "nodes": [
+      {"id": "source", "type": "json", "name": "Prices", "x": 0, "y": 0, "config": {"value": "{\"products\":[{\"price\":12.5},{\"price\":8}]}"}},
+      {"id": "pick", "type": "extract", "name": "First price", "x": 282, "y": 0, "config": {"path": "products[0].price"}},
+      {"id": "check", "type": "condition", "name": "Above 10?", "x": 564, "y": 0, "config": {"op": "gt", "contains": "10"}},
+      {"id": "high", "type": "output", "name": "Above limit", "x": 846, "y": -86, "config": {}},
+      {"id": "low", "type": "output", "name": "Within limit", "x": 846, "y": 86, "config": {}}
+    ],
+    "edges": [
+      {"from": "source", "to": "pick", "port": "out"},
+      {"from": "pick", "to": "check", "port": "out"},
+      {"from": "check", "to": "high", "port": "yes"},
+      {"from": "check", "to": "low", "port": "no"}
+    ]
   }
 }
 ```
@@ -146,6 +198,11 @@ A circuit can have up to 32 blocks and 64 connections. Loops are not supported. 
 | Block | Input and output |
 | --- | --- |
 | Text | Type or paste up to 12,000 characters. |
+| Number | A decimal or whole number with no units or thousands separators. |
+| Decision | A fixed `true` or `false` value. For two branches, connect **Condition**, choose **Text equals** and enter `true`. |
+| JSON | Validate up to 12,000 characters of structured input. Use distinct field names. |
+| Extract | Read a JSON field or list item by path. A missing field or index stops the step. |
+| Image | Choose a PNG or JPEG up to 8 MiB using a path relative to the project folder. Use a smaller image if decoding fails. |
 | Project | Supplies the project name and instructions without reading conversations. |
 | File | Reads an initial text excerpt from a supported file using a path relative to the project folder. |
 | Website | Reads a public HTTPS page. Requires an Internet connection and does not sign in. |
@@ -154,6 +211,16 @@ A circuit can have up to 32 blocks and 64 connections. Loops are not supported. 
 | Code | Applies a restricted text expression such as `text.strip().replace('PT', 'Portugal')`. Cannot run programs or terminal commands. |
 | Condition | Tests text or a number and sends the original input through Yes or No. |
 | Merge | Combines active inputs in the order you connected them. |
+| Variable | Record, retrieve or format a value during one run. |
+| Repeat | Transform each line or each simple value in a JSON array, within an item limit. |
+| Memory | Keep a value under a key for later runs in the project. |
+| Compare | Describe the first difference from a saved value or fixed reference. |
+| Database | Store, read or delete a record by table and key, or list a table’s keys in JSON. |
+| Library | Use the input as a search query. Set a limit of 1–10 excerpts. Each match identifies the project document and page or passage. |
+| Wait | Pause for a timer, manual signal or project automation alert. |
+| Notification | Put a titled message in the project’s canvas inbox. |
+| Document | Create a PDF, Markdown file or Excel workbook from text. |
+| Subcircuit | Run a saved design as a single step with the current input. |
 | Approval | Waits for human review and requires a manual run. |
 | Supervisor | Checks the criteria with a local model. A rejection stops the run. |
 | Result | Shows the output on the canvas. A circuit can have multiple results. |
@@ -166,17 +233,57 @@ Older circuits keep **Contains**, which finds a substring anywhere. **Does not c
 
 For **>**, **≥**, **<** or **≤**, each side must contain one number. For example, `12.5` and `12,5` both exceed `10`. Remove units and thousands separators. Invalid numeric input stops the step.
 
+After **Compare**, choose **Compare · Changed**, **Compare · Unchanged** or **Compare · First value**. These rules read only the report’s first line in English or Portuguese. No search text is required. Try **Examples → Detect changes** and change the input between runs to trigger a notification.
+
 Select the condition and choose **Only this block** to try a sample without running the earlier steps. Enter the text or number and select **Run block**.
+
+### Transform a list and reuse a value
+
+- Connect **Text → Repeat → Result**. Enter two lines, `pear` and `apple`. Choose **Format each item** and enter `{{index}}. {{item}}`. The result has two lines, `1. pear` and `2. apple`. You can also trim whitespace or change case. A JSON array of simple values produces an array of strings.
+- **Repeat** processes up to 10 items by default. Choose a limit from 1 to 100. A list over the limit stops the step. Each item goes through the chosen operation once.
+- To keep the original text alongside a count, connect **Text → Variable → Function → Variable → Result**. In the first **Variable**, choose **Set** and enter the key `original`. Choose **Count words** in **Function**. In the second **Variable**, choose **Insert into text** and enter `{{original}} ({{input}} words)`. Define each key earlier on the same path. The current input always uses `{{input}}`. Variables expire at the end of the run.
+
+### Remember and compare across runs
+
+Connect **Text → Compare → Result**. Compare with the previous value under a fresh key such as `demo-price`. Enter `12`, run twice, then change the input to `15` and run again. Review the requested access each time. Expect **First value**, **Unchanged** and **Changed**, in that order. The change report shows the first differing line and column and short excerpts. Comparing with a fixed reference uses no saved value.
+
+| Operation | What the next block receives |
+| --- | --- |
+| Memory · remember | The input, which becomes the new value. |
+| Memory · recall | The saved value, or the input if no value exists yet. |
+| Memory · exchange | The previous value, or the input on first use. The input becomes the new value. |
+| Database · write or delete | The input. Writing replaces a record with the same table and key. |
+| Database · read or list | The value at the key, or a sorted JSON list of keys for the table. Reading a missing key stops the run. |
+
+**Data** lists memory, comparison and database records. Open a record to inspect it. Confirm before deleting one record or clearing the project’s records. Circuits in a project share these records. Use distinct keys to keep unrelated tasks separate. Memory and comparisons have separate sets of keys. Database keys belong to a table.
+
+Later blocks can see changes made earlier in the run. Orchard commits them only when the run succeeds. The project limit is 256 records and 2 MiB of values, with up to 48,000 characters per value. The optional vault protects these records. Design exports exclude these records and **Inbox** items. Restoring a backup also leaves them out. Save important files separately before migrating.
+
+### Wait for an event and deliver a document
+
+**Wait** accepts 1–300 seconds. A timer resumes after the interval. For an event, the interval is the time allowed for a named manual signal or the next automation alert in this project. A manual signal requires a manual run. An alert releases the waiting step without passing along the alert’s contents. The next block receives the input to **Wait**.
+
+Try **Text → Document → Notification → Result**. For Excel, paste tab-separated rows with a header. Choose a document name without a folder and give the notification a title. Run the circuit and review access. Open **Inbox**, select the document and choose **Save as…** to write a copy to disk. Files saved outside Orchard have their own storage and access settings.
+
+Successful runs deliver documents and notifications together. Each message preview holds up to 1,000 characters. System notifications are generic and follow **Automations → Background and notifications**. Each run can deliver up to 30 items and 4 MiB of files. A project’s inbox keeps the newest items up to 30 entries or 16 MiB. Save important files before older entries roll off.
+
+### Reuse a saved circuit
+
+1. Save **Text → Function → Result** with **Uppercase** selected in **Function**.
+2. In another circuit, connect **Text → Subcircuit → Result**. Choose the saved design in **Subcircuit**. Enter `pear` in the outer text block and run. Expect `PEAR`.
+3. The block holds a copy of the design. Orchard clears the replaced **Text** value in this copy before saving or exporting. To pick up edits to the original, choose **Replace circuit** and select the updated design. Review nested sources and actions with **View steps** before granting access.
+
+A subcircuit takes the outer input in place of its single **Text** source. Other source types can supply additional data. Multiple active results are separated by a blank line. Each subcircuit has its own variables and shares the project’s persistent data. You can nest up to three levels, with 128 blocks in total including the outer circuit and up to 256,000 characters per embedded design. An inner **Approval** or manual signal also prevents scheduling the outer circuit.
 
 ## Schedule runs and review permissions
 
-Reading files or visiting websites requires approval for each manual run. Check the paths and URLs. Each website receives the requested URL and your IP address.
+For a manual run, review access to files, images, websites, library documents, project data, automation alerts and inbox deliveries, including steps inside subcircuits. Check file paths, URLs, keys and tables before allowing access. Each website receives the requested URL and your IP address.
 
 1. Save the circuit and click the clock. Choose an interval of 1, 6 or 24 hours.
 2. Click **Review schedule**. Check the project, sources and interval before selecting **Allow**. The first run takes place after the selected interval.
 3. Open the clock again to check the next run and the latest scheduled result, up to 12,000 characters. To pause, choose **Not scheduled → Review schedule**.
 
-Orchard needs to be running with the computer awake and the vault unlocked. To keep schedules active when you close the window, check **Automations → Background and notifications**. The canvas cannot wake your computer. The **Monitor a web page** example summarizes the page as it stands. To track changes over time, use **Automations**.
+Orchard needs to be running with the computer awake and the vault unlocked. To keep schedules active when you close the window, check **Automations → Background and notifications**. The canvas cannot wake your computer. The **Monitor a web page** example summarizes the page as it stands. To track changes, add **Compare** with a previous value or use **Automations**.
 
 Renaming the circuit or its blocks, moving them, grouping them or editing notes keeps the approved schedule, next run, history and latest result. Saving changes to blocks, settings or wiring that affect execution pauses the schedule and clears the previous result and run history. Review access from the clock to resume.
 

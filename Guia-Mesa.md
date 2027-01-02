@@ -1,8 +1,8 @@
 # Mesa de agentes
 
-[English](Guia-Mesa.en.md) · [Orchard AI 3.8.0](README.pt.md)
+[English](Guia-Mesa.en.md) · [Orchard AI 3.9.0](README.pt.md)
 
-A Mesa liga fontes de texto, agentes e operações num circuito que podes testar por partes e repetir. Escolhe um projeto e abre **Mesa de agentes** na barra lateral. Usa **Guardar** para conservar o circuito no projeto ou [exporta um ficheiro JSON](#partilhar-um-circuito-em-json) para o partilhares.
+A Mesa liga textos, imagens, dados estruturados e agentes locais num circuito que podes testar por partes e repetir. Escolhe um projeto e abre **Mesa de agentes** na barra lateral. Usa **Guardar** para conservar o circuito no projeto ou [exporta um ficheiro JSON](#partilhar-um-circuito-em-json) para o partilhares.
 
 Este guia segue os nomes da interface portuguesa. Podes mudar o idioma em **Definições → Geral → Idioma / Language**. Os circuitos que já guardaste mantêm os nomes e as instruções originais.
 
@@ -17,6 +17,27 @@ Experimenta «Não é urgente.» Com **Sem negação direta**, o pedido segue pa
 ![Circuito com uma condição, duas saídas e o resultado da execução](docs/images/mesa-condition.png)
 
 *Triagem de pedidos. A condição escolhe o ramo e o painel mostra o resultado.*
+
+## Seguir um preço pelos cabos
+
+1. Escolhe **Novo circuito** e **Avançado**. Liga **JSON → Extrair → Condição**. Acrescenta um **Resultado** a cada saída da condição. Também podes [importar o circuito de preços completo](#partilhar-um-circuito-em-json).
+2. Em **JSON**, escreve `{"products":[{"price":12.5},{"price":8}]}`. Em **Extrair**, indica `products[0].price`. As posições da lista começam em zero. Também podes usar o caminho equivalente `products.0.price`.
+3. Na **Condição**, escolhe **Maior que** e introduz `10`. Clica em **Executar**. O primeiro preço, `12.5`, segue por **Sim**. Muda o caminho para `products[1].price` para enviar `8` por **Não**. Cada ramo transporta o número original.
+
+Abre **Cabos** no canto superior esquerdo da grelha para consultar a contagem por tipo. Escolhe um tipo para destacar os cabos correspondentes e prime **Esc** para fechar a legenda. Passa o ponteiro por uma porta ou usa Tab para ler o tipo. A cor pode mudar quando um passo identifica o tipo do valor, por exemplo após **Extrair**. O pontilhado assinala um ramo ignorado.
+
+| Cabo | O que representa |
+| --- | --- |
+| Azul | Texto, incluindo respostas de agentes e excertos da biblioteca. |
+| Verde | Números, como um preço ou uma contagem de palavras. |
+| Laranja | Ficheiros, incluindo a saída de **Documento**. |
+| Roxo | Imagens. Liga **Imagem** diretamente a um agente com um modelo com visão. |
+| Amarelo | Uma decisão ou o ramo escolhido por **Condição**. |
+| Branco no tema escuro, cinzento azulado no tema claro | JSON, incluindo listas e objetos. |
+
+![A legenda Cabos mostra os tipos num circuito que extrai uma lista, transforma os elementos e cria um documento](docs/images/mesa-data.png)
+
+Abre **Exemplos → Relatório de entregas** para seguir uma lista por **JSON → Extrair → Repetir → Documento → Resultado**. Escolhe **Testar → Simular com amostras** para confirmar as paragens numeradas de Lisboa ao Porto. Para gerar o PDF, clica em **Executar**, revê os acessos e abre **Caixa → Guia de entrega.pdf**.
 
 ## Trabalhar com dois agentes
 
@@ -35,10 +56,10 @@ Um agente também pode ter uma segunda tentativa para corrigir o formato. Por ex
 
 ## Testar um circuito antes de o executar
 
-1. Abre **Mesa de agentes → Testar → Verificar blocos** para localizar entradas em falta, ligações inválidas, ficheiros e modelos. Escolhe **Simular com amostras** para seguir o percurso offline com dados de exemplo. A simulação dispensa modelos, não consulta sites nem lê os ficheiros de origem e não concede permissões.
+1. Abre **Mesa de agentes → Testar → Verificar blocos** para localizar entradas em falta, ligações inválidas, ficheiros e modelos. Escolhe **Simular com amostras** para seguir o percurso offline com dados de exemplo. A simulação usa amostras, salta as esperas e dispensa modelos e sites. Deixa intactos os ficheiros do projeto, os valores guardados, as permissões e a caixa da Mesa.
 2. **Executar passo a passo** inicia uma execução real. Revê cada entrada e decide se queres continuar. Acrescenta **Aprovação** para exigir uma decisão tua mesmo numa execução normal. Sem confirmação, a execução para ao fim de cinco minutos. Um circuito com este bloco não pode ser agendado.
 3. O **Supervisor** pede a um modelo local que avalie o texto segundo os teus critérios. Se o aceitar, passa a entrada original. Uma recusa interrompe a execução e surge como **Revisão recusada**. Revê a entrada e os critérios antes de voltares a executar. Usa **Aprovação** para decisões que queiras tomar pessoalmente.
-4. **Testar → Execuções desta sessão** mantém excertos de até cinco execuções manuais até limpares a lista ou fechares a Mesa. Se algo falhar, podes corrigir o bloco e **Repetir a partir da falha** durante 15 minutos. O Orchard pode reutilizar leituras e respostas de agentes anteriores à falha. Repete as revisões e pede de novo os acessos. Inicia uma nova execução para atualizar os dados.
+4. **Testar → Execuções desta sessão** mantém excertos de até cinco execuções manuais até limpares a lista ou fechares a Mesa. Quando **Repetir a partir da falha** estiver disponível, tens 15 minutos para corrigir o bloco e tentar de novo. O Orchard pode reutilizar leituras e respostas de agentes. Repete as revisões e pede de novo os acessos. Inicia uma nova execução para circuitos com **Memória**, **Comparar**, **Base de dados**, **Espera**, **Imagem**, **Biblioteca**, **Notificação**, **Documento** ou **Subcircuito**.
 
 Abre o menu **Mesa de agentes** para aceder a **Modelos de circuito** e **Versões anteriores**. Os modelos são cópias independentes no projeto. Cada circuito mantém até 12 desenhos anteriores. Ao abrir uma versão, recebes um rascunho. Quando o guardas, aplicam-se as [mesmas regras de agendamento](#agendar-e-autorizar) que nas restantes edições. Estes registos incluem textos, definições dos blocos e anotações. Podes apagar modelos e limpar versões separadamente. Ao partilhar em JSON, só vai o desenho selecionado.
 
@@ -87,17 +108,18 @@ O cofre opcional protege os circuitos guardados na base de dados. As [cópias de
 Para experimentar, abre [mesa-demo.json](docs/examples/mesa-demo.json) no GitHub e usa **Download raw file** para guardar o ficheiro. Segue os passos 3 e 4 abaixo e escolhe **Executar**. Deves ver «Olá, Orchard!» mesmo sem modelo ou Internet.
 
 1. Abre o circuito que queres partilhar. Clica em **Mesa de agentes** no canto superior esquerdo e escolhe **Exportar JSON → Escolher destino**. O Orchard exporta o desenho atual, incluindo as alterações por guardar.
-2. **O ficheiro fica em texto simples, mesmo com o cofre ativo.** Inclui o nome e o desenho com as configurações dos blocos, os nomes dos grupos e as notas. Revê estes dados, os caminhos relativos, os endereços, as instruções e os modelos indicados antes de o enviares. O ficheiro não inclui os documentos originais, os pesos dos modelos, as autorizações, o agendamento nem os resultados.
+2. **O ficheiro fica em texto simples, mesmo com o cofre ativo.** Inclui o nome e o desenho com as configurações dos blocos, os nomes dos grupos e as notas. Revê estes dados, os caminhos relativos, os endereços, as instruções e os modelos indicados antes de o enviares. Um **Subcircuito** inclui uma cópia do desenho interno. Revê também essa cópia. Ficam de fora os documentos originais, os pesos dos modelos, as autorizações, os horários, os resultados, as entregas da caixa e os valores guardados no projeto.
 3. No projeto de destino, abre **Mesa de agentes → Importar JSON** e escolhe o ficheiro. Revê os blocos indicados e escolhe **Abrir cópia**. O circuito fica por guardar. O Orchard não o executa nem o agenda. A importação verifica os metadados locais e assinala os ficheiros e modelos em falta, sem ler o conteúdo. Podes corrigir os blocos assinalados no rascunho.
 4. Adapta as referências aos ficheiros e modelos locais. Escolhe **Guardar** para manter a cópia e **Testar até aqui** para verificar um ramo de cada vez. Se quiseres agendá-la, autoriza o horário no relógio.
 
-A Mesa importa as versões 1, 2 e 3 do formato `orchard-mesa`, até 2 MiB por ficheiro. A exportação escolhe a versão mais antiga compatível com todas as funções do desenho.
+A Mesa importa as versões 1 a 4 do formato `orchard-mesa`, até 2 MiB por ficheiro. A exportação escolhe a versão mais antiga compatível com todas as funções do desenho.
 
 | Versão | Quando é usada |
 | --- | --- |
 | 1 | Blocos clássicos, incluindo a condição original **Contém**. |
-| 2 | **Aprovação** ou **Supervisor** sem funcionalidades da versão 3. Requer o Orchard 3.7 ou posterior. |
-| 3 | Grupos, notas ou qualquer condição diferente de **Contém**. Requer o Orchard 3.8 ou posterior. |
+| 2 | **Aprovação** ou **Supervisor** sem funcionalidades de versões posteriores. Requer o Orchard 3.7 ou posterior. |
+| 3 | Grupos, notas ou comparações de texto e números da 3.8, sem funcionalidades posteriores. Requer o Orchard 3.8 ou posterior. |
+| 4 | Os novos blocos e as regras para relatórios de comparação da 3.9, incluindo **JSON**, **Extrair**, **Memória** e **Subcircuito**. Requer o Orchard 3.9 ou posterior. |
 
 Os fluxos JSON do n8n têm um formato próprio. Abre o [exemplo do n8n](n8n-exemplo.json) no editor do próprio n8n.
 
@@ -117,6 +139,36 @@ Também podes copiar o conteúdo abaixo para um ficheiro UTF-8 com a extensão `
       {"id": "b", "type": "output", "name": "Resultado", "x": 282, "y": 0, "config": {}}
     ],
     "edges": [{"from": "a", "to": "b", "port": "out"}]
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>Ver o circuito de preços em JSON v4 do Orchard</summary>
+
+Guarda o código abaixo em `preco.json` com codificação UTF-8. Escolhe **Mesa de agentes → Importar JSON → Abrir cópia**. Seleciona **Executar** e confirma que aparece `12.5` em **Acima do limite**.
+
+```json
+{
+  "format": "orchard-mesa",
+  "version": 4,
+  "name": "Verificar o primeiro preço",
+  "graph": {
+    "nodes": [
+      {"id": "source", "type": "json", "name": "Preços", "x": 0, "y": 0, "config": {"value": "{\"products\":[{\"price\":12.5},{\"price\":8}]}"}},
+      {"id": "pick", "type": "extract", "name": "Primeiro preço", "x": 282, "y": 0, "config": {"path": "products[0].price"}},
+      {"id": "check", "type": "condition", "name": "Acima de 10?", "x": 564, "y": 0, "config": {"op": "gt", "contains": "10"}},
+      {"id": "high", "type": "output", "name": "Acima do limite", "x": 846, "y": -86, "config": {}},
+      {"id": "low", "type": "output", "name": "Dentro do limite", "x": 846, "y": 86, "config": {}}
+    ],
+    "edges": [
+      {"from": "source", "to": "pick", "port": "out"},
+      {"from": "pick", "to": "check", "port": "out"},
+      {"from": "check", "to": "high", "port": "yes"},
+      {"from": "check", "to": "low", "port": "no"}
+    ]
   }
 }
 ```
@@ -146,6 +198,11 @@ Cada circuito admite 32 blocos e 64 ligações. As ligações não podem formar 
 | Bloco | O que recebe e devolve |
 | --- | --- |
 | Texto | Uma entrada escrita ou colada, até 12 000 caracteres. |
+| Número | Um número inteiro ou decimal sem unidades nem separadores de milhares. |
+| Decisão | Um valor fixo, `true` ou `false`. Para criar dois ramos, liga uma **Condição**, escolhe **Texto igual a** e introduz `true`. |
+| JSON | Valida até 12 000 caracteres de dados estruturados. Usa nomes de campos distintos. |
+| Extrair | Lê um campo ou elemento de uma lista JSON pelo caminho indicado. Um campo ou índice inexistente interrompe o passo. |
+| Imagem | Escolhe um PNG ou JPEG até 8 MiB com um caminho relativo à pasta do projeto. Se falhar a leitura, experimenta uma imagem mais pequena. |
 | Projeto | Nome e instruções do projeto atual, sem ler as conversas. |
 | Ficheiro | Um caminho relativo à pasta do projeto. Lê o primeiro excerto de texto de um formato compatível. |
 | Site | Texto de uma página HTTPS pública. Requer Internet e não inicia sessão. |
@@ -154,6 +211,16 @@ Cada circuito admite 32 blocos e 64 ligações. As ligações não podem formar 
 | Código | Aplica uma expressão limitada, como `text.strip().replace('PT', 'Portugal')`. Não executa programas nem comandos de terminal. |
 | Condição | Testa um texto ou número e encaminha a entrada original por Sim ou Não. |
 | Juntar | Combina as entradas ativas pela ordem das ligações. |
+| Variável | Guarda, recupera ou formata um valor durante a execução. |
+| Repetir | Transforma cada linha ou cada valor simples de uma lista JSON, até ao limite de elementos definido. |
+| Memória | Associa um valor a uma chave para o usar em execuções futuras no projeto. |
+| Comparar | Descreve a primeira diferença em relação a um valor anterior ou a uma referência fixa. |
+| Base de dados | Guarda, lê ou apaga um registo por tabela e chave. Também pode listar as chaves de uma tabela em JSON. |
+| Biblioteca | Usa a entrada como pesquisa. Escolhe um limite de 1 a 10 excertos. Cada resultado identifica o documento do projeto e a página ou passagem. |
+| Espera | Aguarda por tempo definido, por um sinal manual ou por um alerta das automatizações do projeto. |
+| Notificação | Deixa um aviso com título na caixa da Mesa do projeto. |
+| Documento | Cria um PDF, um ficheiro Markdown ou um livro de Excel a partir de texto. |
+| Subcircuito | Executa um desenho guardado como um único passo com a entrada atual. |
 | Aprovação | Espera uma decisão humana e só permite execução manual. |
 | Supervisor | Verifica critérios com o modelo local. Uma recusa interrompe a execução. |
 | Resultado | Mostra a saída na Mesa. É possível ter vários resultados. |
@@ -166,17 +233,57 @@ Os circuitos antigos mantêm **Contém**, que procura um trecho em qualquer part
 
 Para **>**, **≥**, **<** ou **≤**, cada lado da comparação tem de conter um único número. Por exemplo, `12,5` e `12.5` são ambos superiores a `10`. Retira unidades e separadores de milhares. Um valor numérico inválido interrompe o passo.
 
+Depois de **Comparar**, escolhe **Comparar · Alterado**, **Comparar · Sem alterações** ou **Comparar · Primeiro valor**. Estas regras leem apenas a primeira linha do relatório em português ou inglês. Dispensam o texto de pesquisa. Abre **Exemplos → Detetar alterações** e muda a entrada entre execuções para acionar uma notificação.
+
 Seleciona a condição e escolhe **Só este bloco** para experimentar uma amostra sem executar os passos anteriores. Introduz o texto ou número e escolhe **Executar bloco**.
+
+### Transformar uma lista e reutilizar um valor
+
+- Liga **Texto → Repetir → Resultado**. Escreve duas linhas, `pera` e `maçã`. Escolhe **Formatar cada item** e introduz `{{index}}. {{item}}`. O resultado tem duas linhas, `1. pera` e `2. maçã`. Também podes aparar os espaços ou mudar entre maiúsculas e minúsculas. Uma lista JSON de valores simples produz uma lista JSON de textos.
+- **Repetir** aceita até 10 elementos por omissão. Escolhe um limite de 1 a 100. Uma lista que ultrapasse o limite interrompe o passo. A operação escolhida aplica-se uma vez a cada elemento.
+- Para manter o texto original ao lado da contagem, liga **Texto → Variável → Função → Variável → Resultado**. Na primeira **Variável**, escolhe **Definir** e indica a chave `original`. Em **Função**, seleciona **Contar palavras**. Na segunda **Variável**, escolhe **Inserir em texto** e introduz `{{original}} ({{input}} palavras)`. Define cada chave num passo anterior do mesmo percurso. A entrada atual está sempre disponível em `{{input}}`. As variáveis desaparecem no fim da execução.
+
+### Recordar e comparar entre execuções
+
+Liga **Texto → Comparar → Resultado**. Compara com o valor anterior sob uma chave nova, como `preco-teste`. Introduz `12`, executa duas vezes, muda a entrada para `15` e volta a executar. Revê o acesso pedido de cada vez. Deves obter **Primeiro valor**, **Sem alterações** e **Alterado**, por esta ordem. O relatório indica a linha e a coluna da primeira diferença e mostra excertos curtos. A comparação com uma referência fixa dispensa valores guardados.
+
+| Operação | O que recebe o bloco seguinte |
+| --- | --- |
+| Memória · guardar | A entrada, que passa a ser o novo valor. |
+| Memória · ler | O valor guardado ou, se a chave ainda não existir, a entrada. |
+| Memória · ler e atualizar | O valor anterior ou a entrada no primeiro uso. A entrada passa a ser o novo valor. |
+| Base de dados · guardar ou apagar | A entrada. Guardar substitui um registo com a mesma tabela e chave. |
+| Base de dados · ler ou listar | O valor da chave ou uma lista JSON ordenada das chaves dessa tabela. A leitura de uma chave inexistente interrompe a execução. |
+
+**Dados** mostra os registos de memória, comparação e base de dados. Abre um registo para consultar o valor. Podes apagar um registo ou limpar os registos do projeto após confirmação. Os circuitos de um projeto partilham estes dados. Usa chaves diferentes para tarefas independentes. As chaves de memória e de comparação são separadas. Na base de dados, cada chave pertence a uma tabela.
+
+Os blocos seguintes veem as alterações feitas nos passos anteriores. O Orchard só as grava quando a execução termina com sucesso. Cada projeto admite 256 registos e 2 MiB de valores, até 48 000 caracteres por valor. O cofre opcional protege estes registos. Os desenhos exportados excluem estes registos e as entregas da **Caixa**. O restauro de uma cópia de segurança também os deixa de fora. Guarda os ficheiros importantes à parte antes de migrar.
+
+### Aguardar um evento e entregar um documento
+
+**Espera** aceita de 1 a 300 segundos. No temporizador, a execução retoma após esse intervalo. Para eventos, o intervalo define o prazo para um sinal manual com nome ou para o próximo alerta das automatizações deste projeto. O sinal manual exige uma execução manual. O alerta permite avançar sem transmitir o conteúdo da mensagem. O bloco seguinte recebe a entrada da **Espera**.
+
+Experimenta **Texto → Documento → Notificação → Resultado**. Para Excel, cola linhas com um cabeçalho e separa as colunas com tabulações. Escolhe um nome de documento sem pastas e dá um título à notificação. Executa o circuito e revê os acessos. Abre a **Caixa**, seleciona o documento e escolhe **Guardar como…** para gravar uma cópia no disco. As cópias fora do Orchard ficam sujeitas às permissões do destino.
+
+No fim de uma execução bem-sucedida, a caixa recebe os documentos e os avisos. Cada pré-visualização tem até 1 000 caracteres. Os avisos do sistema são genéricos e seguem a preferência em **Automatizações → Segundo plano e notificações**. Cada execução admite até 30 entregas e 4 MiB de ficheiros. A caixa do projeto mantém os itens mais recentes até 30 entradas ou 16 MiB. Guarda os ficheiros importantes antes de as entregas mais antigas saírem da caixa.
+
+### Reutilizar um circuito guardado
+
+1. Guarda um circuito **Texto → Função → Resultado** com a operação **Maiúsculas** em **Função**.
+2. Noutro circuito, liga **Texto → Subcircuito → Resultado**. Em **Subcircuito**, escolhe o desenho guardado. Escreve `pera` no bloco de texto exterior e executa. Deves obter `PERA`.
+3. O bloco conserva uma cópia do desenho. O Orchard limpa o valor de **Texto** substituído nessa cópia antes de guardar ou exportar. Para incorporar alterações ao original, escolhe **Trocar circuito** e seleciona o desenho atualizado. Usa **Ver passos** para rever as origens e as ações internas antes de autorizar o acesso.
+
+O subcircuito recebe a entrada exterior no lugar da sua única origem **Texto**. Pode ter outras origens de tipos diferentes. Uma linha vazia separa os vários resultados ativos. Cada subcircuito tem as suas próprias variáveis e partilha os dados persistentes do projeto. Podes usar até três níveis de subcircuitos, com 128 blocos no total, incluindo os do circuito exterior, e até 256 000 caracteres por desenho incorporado. Um bloco **Aprovação** ou um sinal manual no interior também impede o agendamento do circuito exterior.
 
 ## Agendar e autorizar
 
-A leitura de ficheiros e a consulta de sites exigem autorização em cada execução manual. Confirma os caminhos e os endereços. Cada site recebe o endereço pedido e o teu IP.
+Nas execuções manuais, revê os acessos a ficheiros, imagens, sites, documentos da biblioteca, dados do projeto, alertas das automatizações e entregas na caixa, incluindo os passos dos subcircuitos. Confirma caminhos, endereços, chaves e tabelas antes de autorizar. Cada site recebe o endereço pedido e o teu IP.
 
 1. Guarda o circuito e clica no relógio. Escolhe um intervalo de 1, 6 ou 24 horas.
 2. Clica em **Rever horário**. Confirma o projeto, as origens e a frequência antes de escolher **Autorizar**. A primeira execução tem lugar após o intervalo escolhido.
 3. Volta ao relógio para consultar o próximo horário e o último resultado agendado, até 12 000 caracteres. Para suspender, escolhe **Sem agendamento → Rever horário**.
 
-O Orchard tem de estar aberto, o computador acordado e o cofre desbloqueado. Para fechar a janela e manter as tarefas ativas, consulta **Automatizações → Segundo plano e notificações**. A Mesa não acorda o computador. O exemplo **Vigiar uma página** resume o conteúdo atual. Para comparar alterações ao longo do tempo, usa [Automatizações](Começar.md#automatizações-e-agendamentos).
+O Orchard tem de estar aberto, o computador acordado e o cofre desbloqueado. Para fechar a janela e manter as tarefas ativas, consulta **Automatizações → Segundo plano e notificações**. A Mesa não acorda o computador. O exemplo **Vigiar uma página** resume o conteúdo atual. Para acompanhar alterações, acrescenta **Comparar** com o valor anterior ou usa [Automatizações](Começar.md#automatizações-e-agendamentos).
 
 Mudar o nome do circuito ou dos blocos, deslocá-los, agrupá-los ou editar notas mantém a autorização, a próxima execução, o histórico e o último resultado. Guardar alterações aos blocos, definições ou ligações que afetem a execução pausa o agendamento e limpa o resultado anterior e o histórico de execuções. Revê os acessos no relógio para o retomar.
 

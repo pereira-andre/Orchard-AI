@@ -1,21 +1,32 @@
-# Orchard AI 3.8.0 para Windows e Linux
+# Orchard AI 3.9.0 para Windows e Linux
+
+[English](README.md) · [Apresentação do Orchard AI](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/README.pt.md) · [Guia da Mesa](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Mesa.md)
 
 O Orchard usa português quando o sistema está em português e inglês nos restantes casos. Para escolheres o idioma, abre **Definições → Geral → Idioma / Language** ou **Settings → General → Language / Idioma**. Escolhe **Português (Portugal)**, **English** ou **Idioma do sistema** e guarda. Termina a tarefa em curso e guarda os rascunhos antes de mudar de idioma. A janela volta a abrir com os mesmos projetos e conversas.
 
+## Relatórios e avisos na Mesa
+
+Estes dois exemplos funcionam sem modelo nem Internet. [Vê as capturas de ecrã no GitHub](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/README.pt.md#relatórios-e-avisos-na-mesa).
+
+- **Mesa de agentes → Exemplos → Relatório de entregas** extrai as paragens do JSON da encomenda e numera-as. Abre **Cabos** para seguir os tipos de dados. Escolhe **Testar → Simular com amostras** para conferir a lista. Para criar o PDF, escolhe **Executar** e revê os acessos. Abre **Caixa → Guia de entrega.pdf → Guardar como…** para escolher uma pasta.
+- **Detetar alterações** compara a entrada com o valor anterior. Executa uma vez, muda o estado e volta a executar para receber um aviso. Em **Dados**, podes consultar e apagar os valores guardados. **Memória** e **Base de dados** guardam valores que outros circuitos do projeto podem consultar. Cada **Variável** dura uma execução.
+
+Usa **Espera** para aguardar um intervalo, um sinal manual ou um aviso do projeto. **Biblioteca** devolve excertos com fontes. Liga **Imagem** diretamente a um **Agente** com visão para analisar um PNG ou JPEG. Um **Subcircuito** incorpora uma cópia de um desenho guardado. Troca a cópia para incluir alterações posteriores.
+
 ## Montar um circuito na Mesa
 
-Em **Simples**, escolhe uma entrada. Ao escolheres o passo seguinte, o Orchard liga-o ao bloco selecionado. **Avançado** mostra todos os blocos. Larga um cabo no vazio para ver opções compatíveis, usa **+** num cabo para inserir um passo ou procura com **Ctrl K** (**⌘ K** no Mac). Com Shift, clica em vários blocos para os agrupar ou duplicar. O alfinete cria uma nota e o minimapa ajuda a navegar em desenhos maiores.
+Em **Simples**, escolhe uma entrada. Ao escolheres o passo seguinte, o Orchard liga-o ao bloco selecionado. **Avançado** mostra todos os blocos. Larga um cabo no vazio para ver opções compatíveis, usa **+** num cabo para inserir um passo ou procura com **Ctrl K**. Com Shift, clica em vários blocos para os agrupar ou duplicar. O alfinete cria uma nota e o minimapa ajuda a navegar em desenhos maiores.
 
-Experimenta **Exemplos → Triagem de pedidos** com «Não é urgente. Entregar na segunda-feira.» A nova regra envia o pedido para a fila normal. Reconhece negações diretas em português e inglês. As regras **Contém** existentes mantêm o significado literal. Também podes comparar números, como uma contagem de palavras e um limite.
+Experimenta **Exemplos → Triagem de pedidos** com «Não é urgente. Entregar na segunda-feira.» A regra **Sem negação direta** reconhece negações em português e inglês e envia este pedido para a fila normal. As regras **Contém** existentes mantêm o significado literal. Para testar um limite, liga **Número** ou uma contagem de palavras a **Condição**. Para testar os dois ramos, liga **Decisão**, define **Texto igual a** como `true` e alterna entre verdadeiro e falso.
 
 A **gravação automática** é opcional. Quando ativa, guarda um rascunho de recuperação por projeto neste computador. Mudar posições, nomes, notas ou grupos conserva o horário e o último resultado. Uma alteração a uma entrada, operação ou ligação exige nova revisão. Uma recusa do Supervisor interrompe essa execução sem contar como falha técnica.
 
 ## Testar um circuito antes de o executar
 
-1. Abre **Mesa de agentes → Testar → Verificar blocos** para localizar entradas em falta, ligações inválidas, ficheiros e modelos. Escolhe **Simular com amostras** para seguir o percurso offline com dados de exemplo. A simulação dispensa modelos, não consulta sites nem lê os ficheiros de origem e não concede permissões.
+1. Abre **Mesa de agentes → Testar → Verificar blocos** para localizar entradas em falta, ligações inválidas, ficheiros e modelos. Escolhe **Simular com amostras** para seguir o percurso offline com dados de exemplo. A simulação ignora as esperas e usa dados temporários. Mantém intactos os ficheiros, os registos do projeto, a caixa e as permissões. Dispensa modelos e ligações a sites.
 2. **Executar passo a passo** inicia uma execução real. Revê cada entrada e decide se queres continuar. Acrescenta **Aprovação** para exigir uma decisão tua mesmo numa execução normal. Sem confirmação, a execução para ao fim de cinco minutos. Um circuito com este bloco não pode ser agendado.
 3. O **Supervisor** pede a um modelo local que avalie o texto segundo os teus critérios. Se o aceitar, passa a entrada original. O modelo pode enganar-se. Usa **Aprovação** para decisões que queiras tomar pessoalmente.
-4. **Testar → Execuções desta sessão** mantém excertos de até cinco execuções manuais até limpares a lista ou fechares a Mesa. Se algo falhar, podes corrigir o bloco e **Repetir a partir da falha** durante 15 minutos. O Orchard pode reutilizar leituras e respostas de agentes anteriores à falha. Repete as revisões e pede de novo os acessos. Inicia uma nova execução para atualizar os dados.
+4. **Testar → Execuções desta sessão** mantém excertos de até cinco execuções manuais até limpares a lista ou fechares a Mesa. Quando **Repetir a partir da falha** estiver disponível, tens 15 minutos para corrigir o bloco e tentar de novo. O Orchard pode reutilizar leituras e respostas de agentes. Repete as revisões e pede de novo os acessos. Inicia uma nova execução para circuitos com **Memória**, **Comparar**, **Base de dados**, **Espera**, **Imagem**, **Biblioteca**, **Notificação**, **Documento** ou **Subcircuito**.
 
 Abre o menu **Mesa de agentes** para aceder a **Modelos de circuito** e **Versões anteriores**. Os modelos são cópias independentes no projeto. Cada circuito mantém até 12 desenhos anteriores. Ao abrir uma versão, recebes um rascunho. Guardar alterações ao funcionamento pausa o agendamento. Estes registos incluem textos e definições dos blocos. Podes apagar modelos e limpar versões separadamente. Ao partilhar em JSON, só vai o desenho selecionado.
 
@@ -38,9 +49,9 @@ Abre **Automatizações → Centro de controlo** para ver agentes, lembretes, re
 
 Escolhe um projeto e abre **Mesa de agentes → Exemplos → Triagem de pedidos → Executar**. Este circuito funciona offline, mesmo sem modelo. Para experimentar **Revisão por dois agentes**, usa o Ollama local. Cada agente pode usar o modelo atual ou outro modelo instalado. A integração opcional com o LocalMaxxer é exclusiva do Mac.
 
-Escolhe **Guardar** para manter o desenho em JSON na [base de dados local](#dados-cofre-e-agendamentos). No canto superior esquerdo, abre **Mesa de agentes** para reabrir, duplicar, apagar, [exportar ou importar circuitos](../Guia-Mesa.md#partilhar-um-circuito-em-json). Um ficheiro exportado fica em texto simples, mesmo com o cofre ativo. A importação abre uma cópia por guardar, sem agendamento.
+Escolhe **Guardar** para manter o desenho em JSON na [base de dados local](#dados-cofre-e-agendamentos). No canto superior esquerdo, abre **Mesa de agentes** para reabrir, duplicar, apagar, [exportar ou importar circuitos](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Mesa.md#partilhar-um-circuito-em-json). O Orchard aceita JSON da v1 à v4. Os blocos da 3.9 e as regras para relatórios de comparação usam a v4. Revê o texto do ficheiro, incluindo os desenhos incorporados. O ficheiro fica em texto simples, mesmo com o cofre ativo. A importação abre uma cópia por guardar, sem autorizações, horários, resultados, entregas da caixa ou valores guardados no projeto.
 
-Usa o relógio para agendar um circuito guardado. Revê os ficheiros, os sites e a frequência antes de autorizar. O [guia da Mesa](../Guia-Mesa.md) explica como testar blocos e consultar o último resultado.
+Usa o relógio para agendar um circuito guardado. Revê as origens, os dados guardados, as entregas e a frequência antes de autorizar. A **Aprovação** e os sinais manuais exigem execução manual. O [guia da Mesa](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Mesa.md) explica como testar blocos e consultar o último resultado.
 
 ## Preparar o modelo mais cedo
 
@@ -60,16 +71,16 @@ O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, d
 
 Em [versões publicadas no GitHub](https://github.com/pereira-andre/Orchard-AI/releases), confirma o número da versão, descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executável precisa dos recursos e bibliotecas que o acompanham. O pacote inclui a janela Electron e o serviço Python. Para usar a aplicação distribuída, não precisas de instalar Python ou Node.js.
 
-- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.8.0/Orchard-AI-3.8.0-Windows-x64.zip) e abre `OrchardAI.exe`.
-- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.8.0/Orchard-AI-3.8.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
+- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.9.0/Orchard-AI-3.9.0-Windows-x64.zip) e abre `OrchardAI.exe`.
+- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.9.0/Orchard-AI-3.9.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
 
 Antes de atualizar, sai do Orchard com **Ctrl+Q** e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
 
-A partir da 3.0.0, também podes procurar versões em [Ferramentas → Manutenção → Atualizações](../Guia-Manutencao.md#atualizar-pelo-github). O atualizador integrado usa a GitHub CLI ou um token de leitura. A app verifica a transferência antes de preparar a nova pasta portátil. Sai da aplicação anterior antes de abrir o novo executável.
+A partir da 3.0.0, também podes procurar versões em [Ferramentas → Manutenção → Atualizações](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Manutencao.md#atualizar-pelo-github). O atualizador integrado usa a GitHub CLI ou um token de leitura. A app verifica a transferência antes de preparar a nova pasta portátil. Sai da aplicação anterior antes de abrir o novo executável.
 
 ## Outras famílias de modelos
 
-Em **[Gerir modelos](../Guia-Modelos.md)**, escolhe um modelo instalado ou abre **Catálogo**. Escreve uma etiqueta do Ollama, revê a proposta e confirma a transferência. A pesquisa, os favoritos e os filtros permitem reduzir a lista no menu. Escolhe **Usar** para mudar de modelo. As funções de visão, ferramentas e raciocínio dependem do modelo instalado.
+Em **[Gerir modelos](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Modelos.md)**, escolhe um modelo instalado ou abre **Catálogo**. Escreve uma etiqueta do Ollama, revê a proposta e confirma a transferência. A pesquisa, os favoritos e os filtros permitem reduzir a lista no menu. Escolhe **Usar** para mudar de modelo. As funções de visão, ferramentas e raciocínio dependem do modelo instalado.
 
 ## Conversas e programação
 
@@ -120,12 +131,12 @@ O raciocínio, a visão e a utilização de ferramentas dependem das capacidades
 
 Abre **Ferramentas** na barra lateral ou em **+** junto à mensagem. Escolhe primeiro o projeto com que queres trabalhar.
 
-- [Área de trabalho e automatizações](../Guia-Ferramentas.md) — numa conversa normal, abre uma resposta na área de trabalho, edita o texto e guarda um documento na pasta associada. Se ainda não associaste uma pasta, escolhe o destino na janela do sistema. Em **Automatizações → Nova regra**, podes agendar a procura de duplicados ou uma pesquisa na Internet. Revê o destino e a frequência dos pedidos antes de autorizar.
-- [Conversas e equipa](../Guia-Conversas.md) — cria ramos, marca respostas favoritas ou pede uma análise em quatro etapas ao modelo local. **Retomar sessão** permite guardar os rascunhos de texto e a posição de leitura se o ativares. Para conversar sem guardar o texto no histórico, escolhe **Conversa temporária**.
-- [Voz e atalhos](../Guia-Acessos.md) — ativa **Atalho global** para usar **Ctrl + Shift + Espaço** durante a sessão, se o ambiente gráfico o permitir. Também podes recortar uma captura de ecrã, transcrever uma gravação local ou autorizar a conversa por voz.
-- [Atividade e permissões](../Guia-Ferramentas.md) — consulta ações do projeto e desfaz operações de ficheiros compatíveis. O [Guardian](../Guia-Conversas.md#guardian) permite observar alterações no computador durante a sessão. A cobertura depende das permissões do sistema.
-- [Orchard Remote](../Guia-Ferramentas.md) — autoriza um telemóvel numa rede privada, escolhe as permissões e mantém o Orchard em execução. A sessão HTTPS dá acesso apenas ao projeto escolhido e termina ao bloquear o cofre, sair ou atingir oito horas.
-- [Manutenção](../Guia-Manutencao.md) — cria uma cópia encriptada da base, migra o histórico entre Mac, Windows e Linux, verifica o espaço ocupado e consulta o diagnóstico local.
+- [Área de trabalho e automatizações](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Ferramentas.md) — numa conversa normal, abre uma resposta na área de trabalho, edita o texto e guarda um documento na pasta associada. Se ainda não associaste uma pasta, escolhe o destino na janela do sistema. Em **Automatizações → Nova regra**, podes agendar a procura de duplicados ou uma pesquisa na Internet. Revê o destino e a frequência dos pedidos antes de autorizar.
+- [Conversas e equipa](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Conversas.md) — cria ramos, marca respostas favoritas ou pede uma análise em quatro etapas ao modelo local. **Retomar sessão** permite guardar os rascunhos de texto e a posição de leitura se o ativares. Para conversar sem guardar o texto no histórico, escolhe **Conversa temporária**.
+- [Voz e atalhos](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Acessos.md) — ativa **Atalho global** para usar **Ctrl + Shift + Espaço** durante a sessão, se o ambiente gráfico o permitir. Também podes recortar uma captura de ecrã, transcrever uma gravação local ou autorizar a conversa por voz.
+- [Atividade e permissões](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Ferramentas.md) — consulta ações do projeto e desfaz operações de ficheiros compatíveis. O [Guardian](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Conversas.md#guardian) permite observar alterações no computador durante a sessão. A cobertura depende das permissões do sistema.
+- [Orchard Remote](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Ferramentas.md) — autoriza um telemóvel numa rede privada, escolhe as permissões e mantém o Orchard em execução. A sessão HTTPS dá acesso apenas ao projeto escolhido e termina ao bloquear o cofre, sair ou atingir oito horas.
+- [Manutenção](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Manutencao.md) — cria uma cópia encriptada da base, migra o histórico entre Mac, Windows e Linux, verifica o espaço ocupado e consulta o diagnóstico local.
 
 ## Documentos, fotografias e voz
 
@@ -161,9 +172,9 @@ python -c "print('FROM python:3.12-slim\nCOPY requirements-build.txt /tmp/\nRUN 
 
 A pasta de dados é `%LOCALAPPDATA%\Orchard AI` no Windows e `$XDG_DATA_HOME/orchard-ai` ou `~/.local/share/orchard-ai` no Linux. Não há sincronização automática entre computadores.
 
-**Antes de ativar o cofre ou migrar o histórico**, fecha a aplicação e guarda uma cópia privada da pasta de dados. Por predefinição a base `Orchard.sqlite` fica sem encriptação adicional. Em **Definições → Privacidade → Cofre local**, podes protegê-la com uma palavra-passe de pelo menos 12 caracteres. A ativação admite bases até 128 MiB. Guarda a palavra-passe num local seguro. O Orchard não a recupera. Os ficheiros exportados, as pastas dos projetos, os modelos e as cópias manuais da pasta de dados ficam fora do cofre. Os ficheiros de cópia criados em **Manutenção → Cópias** têm encriptação própria. Ao migrar, transfere também os documentos originais em separado. O restauro substitui o histórico do destino e deixa os agentes e circuitos em pausa. Volta a associar as pastas dos projetos e revê os acessos.
+**Antes de ativar o cofre ou migrar o histórico**, fecha a aplicação e guarda uma cópia privada da pasta de dados. Por predefinição a base `Orchard.sqlite` fica sem encriptação adicional. Em **Definições → Privacidade → Cofre local**, podes protegê-la com uma palavra-passe de pelo menos 12 caracteres. A ativação admite bases até 128 MiB. Guarda a palavra-passe num local seguro. O Orchard não a recupera. Os ficheiros exportados, as pastas dos projetos, os modelos e as cópias manuais da pasta de dados ficam fora do cofre. Os ficheiros de cópia criados em **Manutenção → Cópias** têm encriptação própria. Ao migrar, transfere também os documentos originais em separado. O restauro deixa de fora os registos de **Dados** e as entregas da **Caixa** da Mesa. Guarda os ficheiros importantes antes de migrar. O restauro substitui o histórico do destino e deixa os agentes e circuitos em pausa. Volta a associar as pastas dos projetos e revê os acessos.
 
-Em **Automatizações**, escolhe **Descrever tarefa** ou um formulário. Se já tiveres automatizações, começa por **Nova automatização**. Revê o projeto, os destinos e os horários antes de autorizar. Podes criar lembretes, vigiar sites HTTPS públicos e ficheiros de texto ou resumir a atividade das automatizações de um projeto. Consulta o [guia de tarefas](../Começar.md#automatizações-e-agendamentos) para configurar preços em euros, excertos opcionais e lembretes adicionais. Se voltares à 2.5.0, pausa primeiro os agentes. Essa versão trata estas regras avançadas e os resumos como lembretes locais.
+Em **Automatizações**, escolhe **Descrever tarefa** ou um formulário. Se já tiveres automatizações, começa por **Nova automatização**. Revê o projeto, os destinos e os horários antes de autorizar. Podes criar lembretes, vigiar sites HTTPS públicos e ficheiros de texto ou resumir a atividade das automatizações de um projeto. Consulta o [guia de tarefas](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Começar.md#automatizações-e-agendamentos) para configurar preços em euros, excertos opcionais e lembretes adicionais. Se voltares à 2.5.0, pausa primeiro os agentes. Essa versão trata estas regras avançadas e os resumos como lembretes locais.
 
 ### Segundo plano e notificações
 

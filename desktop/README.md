@@ -1,23 +1,32 @@
-# Orchard AI 3.8.0 for Windows and Linux
+# Orchard AI 3.9.0 for Windows and Linux
 
-[Português](README.pt.md) · [Orchard AI overview](https://github.com/pereira-andre/Orchard-AI/blob/v3.8.0/README.md) · [Agent Canvas guide](https://github.com/pereira-andre/Orchard-AI/blob/v3.8.0/Guia-Mesa.en.md)
+[Português](README.pt.md) · [Orchard AI overview](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/README.md) · [Agent Canvas guide](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Mesa.en.md)
 
 Orchard uses Portuguese on Portuguese-language systems and English elsewhere. To choose a language, open **Settings → General → Language / Idioma** or **Definições → Geral → Idioma / Language**. Select **English**, **Português (Portugal)** or **System language** and save. Finish your current task and save any drafts before switching. The window reloads with the same projects and chats.
 
+## Reports and alerts in Agent Canvas
+
+These two examples run offline without a model. [See the screenshots on GitHub](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/README.md#reports-and-alerts-in-agent-canvas).
+
+- **Agent Canvas → Examples → Delivery report** extracts a list from JSON and numbers each stop. Open **Wires** to follow the data types. Choose **Test → Simulate with samples** to preview the list. Choose **Run** and review access to make a PDF. Open **Inbox → Delivery sheet.pdf → Save as…** to choose a folder.
+- **Detect changes** compares an input with its previous value. Run it once, change the status and run it again to trigger an alert. **Data** lets you inspect and delete saved values. **Memory** and **Database** store values for other circuits in the project to read. A **Variable** lasts only for the current run.
+
+Use **Wait** for a timer, manual signal or project alert. **Library** returns excerpts with sources. Connect **Image** directly to an **Agent** with a vision model for a PNG or JPEG. **Subcircuit** embeds a copy of a saved design. Replace the copy to include later edits.
+
 ## Build a circuit on the canvas
 
-Choose **Simple** to start with an input. Pick the next block and Orchard connects it to the selected block. **Advanced** opens the full palette. Drop a wire on empty space to see compatible blocks, click **+** on a wire to insert a step, or press **Ctrl K** (**⌘ K** on Mac) to search. Shift-click several blocks to group or duplicate them. Add a note with the pin. An overview map helps navigate larger designs.
+Choose **Simple** to start with an input. Pick the next block and Orchard connects it to the selected block. **Advanced** opens the full palette. Drop a wire on empty space to see compatible blocks, click **+** on a wire to insert a step, or press **Ctrl K** to search. Shift-click several blocks to group or duplicate them. Add a note with the pin. An overview map helps navigate larger designs.
 
-Try **Examples → Request routing** with “Not urgent. Deliver on Monday.” The new rule sends the request to the standard queue. It recognizes direct negations in English and Portuguese. Existing **Contains** rules keep their literal meaning. You can also compare numbers, such as a word count and a limit.
+Try **Examples → Request routing** with “Not urgent. Deliver on Monday.” The **Without direct negation** rule sends this request to the standard queue. It works in English and Portuguese. Existing **Contains** rules keep their literal meaning. To test a threshold, connect **Number** or a word count to **Condition**. To test both branches, connect **Decision** and switch between true and false with **Text equals** set to `true`.
 
 **Autosave** is optional. When enabled it keeps one recovery draft per project on this computer. Saving layout changes, names, notes or groups preserves the schedule and last result. Changing an input, operation or connection requires a fresh review. A Supervisor rejection stops that run without counting as a technical failure.
 
 ## Test a circuit before it runs
 
-1. Open **Agent Canvas → Test → Check blocks** to find missing inputs, invalid connections, files and models. Choose **Simulate with samples** to follow a route offline using example data. Simulation does not call a model, fetch a website, read the source files or grant access.
+1. Open **Agent Canvas → Test → Check blocks** to find missing inputs, invalid connections, files and models. Choose **Simulate with samples** to follow a route offline using example data. Simulation skips live waits and uses temporary data. It leaves files, project records, the inbox and permissions untouched and makes no requests to models or websites.
 2. **Run step by step** starts a real run. Review each input and decide whether to continue. Add **Approval** for a human decision even in a normal run. The circuit stops after five minutes without confirmation. A circuit with this block cannot run on a schedule.
 3. **Supervisor** asks a local model to check text against your criteria. A pass forwards the original input. The model can make mistakes. Use **Approval** for decisions you need to make yourself.
-4. **Test → Runs this session** keeps excerpts from up to five manual runs until you clear the list or close the canvas. After a failure you can edit the failed block and **Retry from failure** for up to 15 minutes. Orchard can reuse earlier reads and agent responses. It repeats reviews and requests access again. Start a new run to read fresh data.
+4. **Test → Runs this session** keeps excerpts from up to five manual runs until you clear the list or close the canvas. When **Retry from failure** is available, you have 15 minutes to edit the failed block and retry. Orchard can reuse earlier reads and agent responses. It repeats reviews and requests access again. Start a fresh run for circuits with **Memory**, **Compare**, **Database**, **Wait**, **Image**, **Library**, **Notification**, **Document** or **Subcircuit**.
 
 Open the **Agent Canvas** menu for **Circuit templates** and **Previous versions**. Templates are independent copies within the project. Each circuit keeps up to 12 earlier designs. Opening one creates a draft. Saving changes to the execution steps pauses its schedule. These records contain block text and settings. Delete templates and clear previous versions separately. A shared JSON file includes only the selected design.
 
@@ -40,9 +49,9 @@ Open **Automations → Control Center** to see agents, reminders, rules and circ
 
 Select a project and open **Agent Canvas → Examples → Request routing → Run**. This circuit works offline, even without a model. Try **Two-agent review** with a local Ollama installation. Each agent can use the current model or another installed model. The optional LocalMaxxer integration is exclusive to Mac.
 
-Choose **Save** to store the design as JSON in the [local database](#data-vault-and-schedules). Open **Agent Canvas** in the top left to reopen, duplicate, delete, [export or import circuits](https://github.com/pereira-andre/Orchard-AI/blob/v3.8.0/Guia-Mesa.en.md#share-a-circuit-as-json). Exported files contain plain text, even when the vault is enabled. Importing opens an unsaved copy without permissions, schedules or past results.
+Choose **Save** to store the design as JSON in the [local database](#data-vault-and-schedules). Open **Agent Canvas** in the top left to reopen, duplicate, delete, [export or import circuits](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Mesa.en.md#share-a-circuit-as-json). Orchard supports JSON v1–v4. New 3.9 blocks and comparison report rules use v4. Review the plain text, including embedded designs, even when the vault is enabled. Imports open as unsaved copies without permissions, schedules, past results, inbox items or saved project values.
 
-Use the clock to schedule a saved circuit. Review the files, websites and frequency before granting permission. The [Agent Canvas guide](https://github.com/pereira-andre/Orchard-AI/blob/v3.8.0/Guia-Mesa.en.md) explains how to test blocks and view the latest result.
+Use the clock to schedule a saved circuit. Review all sources, saved data, deliveries and frequency before granting permission. **Approval** and manual signals require manual runs. The [Agent Canvas guide](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Mesa.en.md) explains how to test blocks and view the latest result.
 
 ## Preload a model
 
@@ -62,16 +71,16 @@ Orchard opens in its own window. You can chat, search the library, dictate and w
 
 Check the version on [GitHub Releases](https://github.com/pereira-andre/Orchard-AI/releases), download the x64 package for your system and extract **the entire folder**. The executable needs its accompanying resources and libraries. The package includes an Electron window and a Python service. You can run it without installing Python or Node.js.
 
-- **Windows x64** · Extract the [Windows ZIP](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.8.0/Orchard-AI-3.8.0-Windows-x64.zip) and open `OrchardAI.exe`.
-- **Linux x64** · Extract the [Linux TAR.GZ](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.8.0/Orchard-AI-3.8.0-Linux-x64.tar.gz) and run `./OrchardAI` from the extracted folder in a graphical session as a standard user. If it fails to start, check that your system allows Chromium process isolation and has the required graphics and audio libraries.
+- **Windows x64** · Extract the [Windows ZIP](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.9.0/Orchard-AI-3.9.0-Windows-x64.zip) and open `OrchardAI.exe`.
+- **Linux x64** · Extract the [Linux TAR.GZ](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.9.0/Orchard-AI-3.9.0-Linux-x64.tar.gz) and run `./OrchardAI` from the extracted folder in a graphical session as a standard user. If it fails to start, check that your system allows Chromium process isolation and has the required graphics and audio libraries.
 
 Before updating, quit Orchard with **Ctrl+Q** and make a private backup of your [data folder](#data-vault-and-schedules). Extract the new release to a separate folder. Keep the previous version intact until your chats and projects appear in the new window.
 
-Since 3.0.0, you can also check for releases under [Tools → Maintenance → Updates](https://github.com/pereira-andre/Orchard-AI/blob/v3.8.0/Guia-Manutencao.md#atualizar-pelo-github). The built-in updater uses the GitHub CLI or a read-only token. Orchard verifies the download before preparing the new portable folder. Quit the old app before opening the new executable.
+Since 3.0.0, you can also check for releases under [Tools → Maintenance → Updates](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Manutencao.md#atualizar-pelo-github). The built-in updater uses the GitHub CLI or a read-only token. Orchard verifies the download before preparing the new portable folder. Quit the old app before opening the new executable.
 
 ## Other model families
 
-In [**Manage models**](https://github.com/pereira-andre/Orchard-AI/blob/v3.8.0/Guia-Modelos.md), select an installed model or open **Catalog**. Enter an Ollama tag, review the proposal and confirm the download. Search, favorites and filters help narrow down the menu. Select **Use** to switch models. Vision, tools and reasoning support depend on the installed model.
+In [**Manage models**](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Modelos.md), select an installed model or open **Catalog**. Enter an Ollama tag, review the proposal and confirm the download. Search, favorites and filters help narrow down the menu. Select **Use** to switch models. Vision, tools and reasoning support depend on the installed model.
 
 ## Chat and coding behavior
 
@@ -122,12 +131,12 @@ Reasoning, vision and tool use depend on model capabilities. PC packages exclude
 
 Open **Tools** from the sidebar or **+** beside the message box. Select the project you want to work on first. The detailed guides linked below are in Portuguese.
 
-- [Workspace and automations](https://github.com/pereira-andre/Orchard-AI/blob/v3.8.0/Guia-Ferramentas.md) · Open an answer in the workspace from a regular chat, edit the text and save a document in the linked folder. If no folder is linked, choose a destination in the system dialog. Schedule duplicate detection or a web search under **Tools → Project rules → New rule**. Check the destination and request frequency before authorizing.
-- [Chats and teams](https://github.com/pereira-andre/Orchard-AI/blob/v3.8.0/Guia-Conversas.md) · Branch a chat, mark favorite answers or ask the local model for a four-stage analysis. Enable **Resume session** to save text drafts and your reading position. Select **Temporary chat** to keep the text out of your history.
-- [Voice and shortcuts](https://github.com/pereira-andre/Orchard-AI/blob/v3.8.0/Guia-Acessos.md) · Enable **Global shortcut** to use **Ctrl + Shift + Space** during the session if your desktop environment supports it. You can also crop a screenshot, transcribe a local recording or authorize voice chat.
-- [Activity and permissions](https://github.com/pereira-andre/Orchard-AI/blob/v3.8.0/Guia-Ferramentas.md) · Review project actions and undo supported file operations. [Guardian](https://github.com/pereira-andre/Orchard-AI/blob/v3.8.0/Guia-Conversas.md#guardian) can monitor changes on your computer during a session. Coverage depends on system permissions.
-- [Orchard Remote](https://github.com/pereira-andre/Orchard-AI/blob/v3.8.0/Guia-Ferramentas.md) · Authorize a phone on a private network, choose its permissions and keep Orchard running. The HTTPS session covers only the selected project and ends when you lock the vault, quit Orchard or reach eight hours.
-- [Maintenance](https://github.com/pereira-andre/Orchard-AI/blob/v3.8.0/Guia-Manutencao.md) · Create an encrypted database backup, migrate history between Mac, Windows and Linux, check disk usage and view local diagnostics.
+- [Workspace and automations](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Ferramentas.md) · Open an answer in the workspace from a regular chat, edit the text and save a document in the linked folder. If no folder is linked, choose a destination in the system dialog. Schedule duplicate detection or a web search under **Tools → Project rules → New rule**. Check the destination and request frequency before authorizing.
+- [Chats and teams](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Conversas.md) · Branch a chat, mark favorite answers or ask the local model for a four-stage analysis. Enable **Resume session** to save text drafts and your reading position. Select **Temporary chat** to keep the text out of your history.
+- [Voice and shortcuts](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Acessos.md) · Enable **Global shortcut** to use **Ctrl + Shift + Space** during the session if your desktop environment supports it. You can also crop a screenshot, transcribe a local recording or authorize voice chat.
+- [Activity and permissions](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Ferramentas.md) · Review project actions and undo supported file operations. [Guardian](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Conversas.md#guardian) can monitor changes on your computer during a session. Coverage depends on system permissions.
+- [Orchard Remote](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Ferramentas.md) · Authorize a phone on a private network, choose its permissions and keep Orchard running. The HTTPS session covers only the selected project and ends when you lock the vault, quit Orchard or reach eight hours.
+- [Maintenance](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Guia-Manutencao.md) · Create an encrypted database backup, migrate history between Mac, Windows and Linux, check disk usage and view local diagnostics.
 
 ## Documents, photos and voice
 
@@ -165,9 +174,9 @@ The data folder is `%LOCALAPPDATA%\Orchard AI` on Windows and `$XDG_DATA_HOME/or
 
 **Before enabling the vault or migrating history**, quit Orchard and make a private backup of the data folder. By default, `Orchard.sqlite` has no additional encryption. Open **Settings → Privacy → Local vault** to protect it with a password of at least 12 characters. You can enable the vault for databases up to 128 MiB. Keep the password safe. Orchard cannot recover it.
 
-Exported files, project folders, models and manual copies of the data folder remain outside the vault. Backups created in **Maintenance → Backups** have their own encryption. When migrating, transfer original documents separately. Restoring replaces the destination history and leaves agents and circuits paused. Relink project folders and review access.
+Exported files, project folders, models and manual copies of the data folder remain outside the vault. Backups created in **Maintenance → Backups** have their own encryption. When migrating, transfer original documents separately. A restore leaves out the canvas **Data** and **Inbox** entries. Save important files before moving. Restoring replaces the destination history and leaves agents and circuits paused. Relink project folders and review access.
 
-Open **Automations** and choose **Describe a task** or a form. If you already have automations, select **New automation** first. Review the project, destinations and schedule before authorizing. You can create reminders, monitor public HTTPS websites and text files, or summarize a project’s automation activity. See the [task guide in Portuguese](https://github.com/pereira-andre/Orchard-AI/blob/v3.8.0/Começar.md#automatizações-e-agendamentos) for euro prices, optional excerpts and additional reminders. Pause agents before reverting to 2.5.0. That version treats advanced rules and summaries as local reminders.
+Open **Automations** and choose **Describe a task** or a form. If you already have automations, select **New automation** first. Review the project, destinations and schedule before authorizing. You can create reminders, monitor public HTTPS websites and text files, or summarize a project’s automation activity. See the [task guide in Portuguese](https://github.com/pereira-andre/Orchard-AI/blob/v3.9.0/Começar.md#automatizações-e-agendamentos) for euro prices, optional excerpts and additional reminders. Pause agents before reverting to 2.5.0. That version treats advanced rules and summaries as local reminders.
 
 ### Background and notifications
 

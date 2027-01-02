@@ -14,6 +14,7 @@ from orchard_language import tr
 import files
 import monitor
 import routine_details as details
+import mesa_delivery
 
 
 SCHEMA = """
@@ -458,6 +459,10 @@ class Scheduler:
         other = self._others()
         scheduled = other['flows'] + other['circuits']
         result = dict(total=total+scheduled, active=active+scheduled, running=running+other['running'], unread=unread)
+        canvas = mesa_delivery.unread(self.db)
+        if canvas:
+            result['canvas'] = canvas
+            result['unread'] += sum(entry['count'] for entry in canvas)
         if scheduled or other['running']:
             result['other'] = other
         return result
@@ -536,6 +541,8 @@ class Scheduler:
                 self.pause_all()
             elif op == 'routineReadAll':
                 self.db.execute('UPDATE routine_history SET unread=0 WHERE unread=1')
+                if mesa_delivery.unread(self.db):
+                    self.db.execute('UPDATE orchard_mesa_inbox SET unread=0 WHERE unread=1')
             else:
                 rid = d.get('rid')
                 row = self._get(rid)

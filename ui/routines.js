@@ -37,13 +37,23 @@ function routineBadge(summary){
   badge.setAttribute('aria-label',badge.title)
 }
 function routineEvent(e){
-  if(e.summary&&state)routineBadge(state.routines=e.summary)
+  if(e.summary&&state){
+    routineBadge(state.routines=e.summary)
+    mesa.updateInbox()
+  }
   if(e.alert&&!modal.open)showToast(uiText('Automatizações · Há um novo aviso para consultar.','Automations · You have a new alert.'))
   if(modal.open)$('#routinePanel')?.refresh()
 }
 function routineAction(a,id,el){
   if(a==='routines')return openRoutines()
   if(a==='routineCenter')return controlCenter.open()
+  if(a==='routineInbox')return perform(async()=>{
+    if(busy||sending||mic)throw Error(uiText('Termina primeiro a tarefa em curso.','Finish the current task first.'))
+    if(pid!==id)await openChat(null,id)
+    if(pid!==id)return
+    if(modal.open)modal.close()
+    await mesa.open({pid,intent:'inbox'})
+  })
   return el.closest('#routinePanel')?.dispatchRoutine(a,id)
 }
 
@@ -66,7 +76,9 @@ function openRoutines(initial='list'){
   const guide=()=>'<div class="consentNote">'+icon('safety',17)+uiText('Mantém o computador acordado, o Orchard em execução e o cofre desbloqueado. Estas verificações e lembretes não usam o modelo nem executam comandos.</div>','Keep your computer awake, Orchard running and the vault unlocked. These checks and reminders do not use the model or run commands.</div>')
   function preferencesLink(){
     const bg=state.prefs.routineBackground, alerts=state.prefs.routineNotifications
-    return `<button class="routineSettings routineCenter" data-a="routineCenter">${icon('circuit',18)}
+    const boxes=(state.routines?.canvas||[]).map(entry=>`<button class="routineSettings" data-a="routineInbox" data-id="${esc(entry.pid)}">${icon('inbox',18)}
+      <span>${uiText('Caixa da Mesa','Canvas inbox')} · ${esc(project(entry.pid)?.name||'')}</span>${unread(entry.count)}${icon('arrow',15)}</button>`).join('')
+    return boxes+`<button class="routineSettings routineCenter" data-a="routineCenter">${icon('circuit',18)}
       <span>${uiText('Centro de controlo','Control Center')}</span><small>${uiText('Agentes, acessos e recursos','Agents, permissions and resources')}</small>${icon('arrow',15)}</button>
       <button class="routineSettings" data-a="routineSettings">${icon('settings',17)}
       <span>${uiText('Segundo plano e notificações','Background and notifications')}</span><small>${bg&&alerts?uiText('Ambos ativos','Both on'):bg?uiText('Segundo plano ativo','Background enabled'):alerts?uiText('Notificações ativas','Notifications enabled'):uiText('Desativados','Both off')}</small>${icon('arrow',15)}</button>`
@@ -151,7 +163,7 @@ function openRoutines(initial='list'){
   }
   function list(){
     selected=''
-    if(!rows.length&&!summary.other)return templates()
+    if(!rows.length&&!summary.other&&!summary.canvas?.length)return templates()
     const {active,unread:count}=summary
     const tabs=[['all',uiText('Todas','All'),summary.total],['active',uiText('Ativas','Active'),active],['unread',uiText('Por ler','Unread'),count]]
     const entries=rows.filter(r=>filter==='active'?r.enabled:filter==='unread'?r.unread:true)
@@ -181,7 +193,7 @@ function openRoutines(initial='list'){
         <div class="libraryFilters">${tabs.map(([v,label,n])=>`<button data-a="routineFilter" data-id="${v}" aria-pressed="${v===filter}">${label} ${n}</button>`).join('')}</div>
         <div class="fill"></div>${button('New',uiText('Nova automatização','New automation'),'','primary','plus')}
       </div>
-      <div id="routineScroll">${(shown+extra)||uiText('<p class="placeholder">Sem automatizações neste filtro.</p>','<p class="placeholder">No automations match this filter.</p>')}</div>
+      <div id="routineScroll">${(shown+extra)||(summary.canvas?.length&&filter!=='active'?'':uiText('<p class="placeholder">Sem automatizações neste filtro.</p>','<p class="placeholder">No automations match this filter.</p>'))}</div>
       ${preferencesLink()}
       ${active||count||other?.running?`<div class="bar">${count?button('ReadAll',uiText('Marcar avisos como lidos','Mark alerts as read')):''}<div class="fill"></div>${active||other?.running?button('PauseAll',uiText('Pausar todas','Pause all')):''}</div>`:''}`)
   }

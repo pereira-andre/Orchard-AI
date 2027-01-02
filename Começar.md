@@ -1,6 +1,6 @@
-# Orchard AI 3.8.0 para Mac
+# Orchard AI 3.9.0 para Mac
 
-Se já usas o Orchard AI 3.7.0, podes [atualizar o Mac diretamente para a 3.8.0](README.pt.md#atualizar-o-mac-para-a-versão-380). Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.pt.md).
+Se já usas o Orchard AI 3.8.0, podes [atualizar o Mac diretamente para a 3.9.0](README.pt.md#atualizar-o-mac-para-a-versão-390). Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.pt.md).
 
 O Orchard usa português quando o sistema está em português e inglês nos restantes casos. Para escolheres o idioma, abre **Definições → Geral → Idioma / Language** ou **Settings → General → Language / Idioma**. Escolhe **Português (Portugal)**, **English** ou **Idioma do sistema** e guarda. Termina a tarefa em curso e guarda os rascunhos antes de mudar de idioma. A janela volta a abrir com os mesmos projetos e conversas.
 
@@ -12,7 +12,14 @@ Escolhe um projeto e abre **Mesa de agentes → Exemplos → Triagem de pedidos*
 
 Dá um nome ao circuito e escolhe **Guardar**. O desenho fica em JSON na base local do Orchard. Clica em **Mesa de agentes** no canto superior esquerdo para reabrir, duplicar, apagar, [exportar ou importar um circuito](Guia-Mesa.md#partilhar-um-circuito-em-json). As exportações ficam em texto simples, mesmo com o cofre ativo. Revê os dados antes de as partilhar.
 
-Para agendar uma execução, guarda o circuito e usa o relógio. Revê as origens antes de autorizar. O [guia da Mesa](Guia-Mesa.md) explica os blocos, as permissões e os resultados.
+Para agendar uma execução, guarda o circuito e usa o relógio. Revê as origens, os registos e as entregas antes de autorizar. A **Aprovação** e os sinais manuais exigem execução manual. O [guia da Mesa](Guia-Mesa.md) explica os blocos, as permissões e os resultados.
+
+### Criar um relatório e detetar alterações
+
+- Abre **Exemplos → Relatório de entregas**. **Extrair** lê as paragens no JSON e **Repetir** numera-as. Abre **Cabos** para ver os tipos de dados. Escolhe **Testar → Simular com amostras** para verificar a lista sem criar ficheiros. Para gerar o PDF, escolhe **Executar**, revê os acessos e, no fim, abre **Caixa → Guia de entrega.pdf → Guardar como…**.
+- Em **Exemplos → Detetar alterações**, executa uma vez, muda o estado e volta a executar. **Comparar** deteta a mudança e a **Notificação** aparece na caixa. Em **Dados**, podes consultar ou apagar o valor guardado.
+
+Consulta os [exemplos ilustrados](README.pt.md#relatórios-e-avisos-na-mesa) e o [guia de subcircuitos](Guia-Mesa.md#reutilizar-um-circuito-guardado). A exportação em JSON v4 inclui cópias dos subcircuitos usados. Revê também essas cópias. O restauro de uma cópia de segurança recupera os desenhos e deixa de fora os registos de **Dados** e as entregas da **Caixa**. Guarda documentos importantes à parte.
 
 ## Preparar o modelo mais cedo
 
@@ -111,7 +118,7 @@ A vigilância de sites e ficheiros em **Automatizações** funciona sem modelo e
 
 A encriptação é opcional. A atualização não escolhe uma palavra-passe nem altera a proteção por iniciativa própria.
 
-1. Confirma que o Orchard 3.8.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
+1. Confirma que o Orchard 3.9.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
 2. Em **Definições → Privacidade → Ativar encriptação**, escolhe uma palavra-passe única de pelo menos 12 caracteres. Guarda-a num local seguro. **Não existe recuperação da palavra-passe.**
 3. Usa **⇧⌘L** ou o cadeado para bloquear. Guarda primeiro o trabalho pendente. O bloqueio descarta os anexos por enviar e o texto ainda por guardar. A opção [Retomar sessão](Guia-Conversas.md#retomar-a-sessão-ou-conversar-temporariamente) permite guardar rascunhos de texto e a posição de leitura. Vem desligada. Os agentes só retomam ao desbloquear. Minimizar ou fechar a janela não equivale a bloquear o cofre.
 4. Para mudar a palavra-passe ou desativar a encriptação, confirma a palavra-passe atual em **Definições → Privacidade**. Desativa o cofre antes de voltares a uma versão anterior sem suporte para o formato.

@@ -1,26 +1,44 @@
 # Orchard AI
 
-**Português** · [English](README.md) | [Versão 3.8.0 · compilação 23](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.8.0) | [Guia da Mesa](Guia-Mesa.md)
+**Português** · [English](README.md) | [Versão 3.9.0 · compilação 24](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.9.0) | [Guia da Mesa](Guia-Mesa.md)
 
 O Orchard é um assistente local para Mac, Windows e Linux. Organiza conversas e documentos por projeto, mostra as passagens usadas nas respostas e ajuda-te a rever alterações ao código antes de as aplicares. Com um modelo instalado, podes conversar e consultar documentos sem Internet.
 
-Na **Mesa de agentes**, podes ligar blocos, dar uma função a cada agente e [partilhar circuitos em JSON](#onde-ficam-os-circuitos). No Mac, também podes ligar o **LocalMaxxer** como motor de texto opcional.
+Na **Mesa de agentes**, podes ligar agentes locais e fontes de dados, [transformar uma lista num PDF](#relatórios-e-avisos-na-mesa) ou [partilhar um circuito em JSON](#onde-ficam-os-circuitos). No Mac, também podes ligar o **LocalMaxxer** como motor de texto opcional.
 
 | Sistema | Transferência | Primeiros passos |
 |---|---|---|
-| macOS 26 ou posterior · Apple Silicon | [ZIP para Mac](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.8.0/Orchard-AI-3.8.0-Mac-arm64.zip) | [Requisitos do Mac](#mac) · [Atualizar uma instalação existente](#atualizar-o-mac-para-a-versão-380) |
-| Windows x64 | [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.8.0/Orchard-AI-3.8.0-Windows-x64.zip) | Extrai a pasta completa e abre `OrchardAI.exe`. |
-| Linux x64 | [TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.8.0/Orchard-AI-3.8.0-Linux-x64.tar.gz) | Extrai a pasta completa e executa `./OrchardAI/OrchardAI`. |
+| macOS 26 ou posterior · Apple Silicon | [ZIP para Mac](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.9.0/Orchard-AI-3.9.0-Mac-arm64.zip) | [Requisitos do Mac](#mac) · [Atualizar uma instalação existente](#atualizar-o-mac-para-a-versão-390) |
+| Windows x64 | [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.9.0/Orchard-AI-3.9.0-Windows-x64.zip) | Extrai a pasta completa e abre `OrchardAI.exe`. |
+| Linux x64 | [TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.9.0/Orchard-AI-3.9.0-Linux-x64.tar.gz) | Extrai a pasta completa e executa `./OrchardAI/OrchardAI`. |
 
 Os modelos de conversa e de geração de imagens são transferidos à parte. Os pacotes não incluem conversas nem dados pessoais. No Mac, precisas do ambiente Python e MLX do Orchard. Em [Windows e Linux](#windows-e-linux), o assistente de configuração pede autorização para instalar o que falta.
 
 O Orchard usa português quando o sistema está em português e inglês nos restantes casos. Para escolheres o idioma, abre **Definições → Geral → Idioma / Language** ou **Settings → General → Language / Idioma**. Escolhe **Português (Portugal)**, **English** ou **Idioma do sistema** e guarda. Termina a tarefa em curso e guarda os rascunhos antes de mudar de idioma. A janela volta a abrir com os mesmos projetos e conversas.
 
+## Relatórios e avisos na Mesa
+
+O Orchard 3.9 acrescenta 15 blocos à Mesa, agora com 27 no total. Experimenta estes dois exemplos sem modelo nem Internet.
+
+1. Num projeto novo, abre **Mesa de agentes → Exemplos → Relatório de entregas**. **Extrair** lê as paragens no JSON da encomenda. **Repetir** numera-as. Abre **Cabos** para ver que ligações transportam JSON ou ficheiros.
+2. Escolhe **Testar → Simular com amostras**. Confirma que a lista começa em Lisboa, passa por Coimbra e termina no Porto. A simulação deixa a caixa do projeto intacta.
+3. Clica em **Executar** e revê o pedido para criar um PDF. Quando a execução terminar com sucesso, abre **Caixa → Guia de entrega.pdf → Guardar como…** e escolhe o destino. O bloco **Documento** também cria ficheiros Markdown e Excel.
+
+![Relatório de entregas na Mesa com a legenda dos cabos aberta e cinco blocos ligados](docs/images/mesa-data.png)
+
+Abre **Exemplos → Detetar alterações**. Executa duas vezes com «Em trânsito», muda o **Estado** para «Entregue» e volta a executar. **Comparar** guarda o valor anterior. Só a alteração aciona a **Notificação**. Abre **Dados** para consultar ou apagar o valor guardado.
+
+| Rever um documento antes de guardar uma cópia | Seguir o ramo que enviou o aviso |
+| --- | --- |
+| ![Pré-visualização de Guia de entrega.pdf na caixa do projeto](docs/images/mesa-inbox.png) | ![Detetar alterações envia um aviso quando o estado muda para Entregue](docs/images/mesa-changes.png) |
+
+Uma **Variável** permite reutilizar um valor durante a execução. **Memória** e **Base de dados** conservam valores entre execuções bem-sucedidas no mesmo projeto. **Espera** permite aguardar um intervalo, um sinal manual ou o próximo aviso das automatizações do projeto. Um [Subcircuito](Guia-Mesa.md#reutilizar-um-circuito-guardado) incorpora uma cópia de um desenho guardado. Usa **Trocar circuito** para incluir alterações posteriores.
+
 ## Montar um circuito na Mesa
 
 Em **Simples**, escolhe uma entrada. Ao escolheres o passo seguinte, o Orchard liga-o ao bloco selecionado. **Avançado** mostra todos os blocos. Larga um cabo no vazio para ver opções compatíveis, usa **+** num cabo para inserir um passo ou procura com **Ctrl K** (**⌘ K** no Mac). Com Shift, clica em vários blocos para os agrupar ou duplicar. O alfinete cria uma nota e o minimapa ajuda a navegar em desenhos maiores.
 
-Experimenta **Exemplos → Triagem de pedidos** com «Não é urgente. Entregar na segunda-feira.» A nova regra envia o pedido para a fila normal. Reconhece negações diretas em português e inglês. As regras **Contém** existentes mantêm o significado literal. Também podes comparar números, como uma contagem de palavras e um limite.
+Experimenta **Exemplos → Triagem de pedidos** com «Não é urgente. Entregar na segunda-feira.» A regra **Sem negação direta** reconhece negações em português e inglês e envia este pedido para a fila normal. As regras **Contém** existentes mantêm o significado literal. Para testar um limite, liga **Número** ou uma contagem de palavras a **Condição**. Para testar os dois ramos, liga **Decisão**, define **Texto igual a** como `true` e alterna entre verdadeiro e falso.
 
 A **gravação automática** é opcional. Quando ativa, guarda um rascunho de recuperação por projeto neste computador. Mudar posições, nomes, notas ou grupos conserva o horário e o último resultado. Uma alteração a uma entrada, operação ou ligação exige nova revisão. Uma recusa do Supervisor interrompe essa execução sem contar como falha técnica.
 
@@ -28,10 +46,10 @@ A **gravação automática** é opcional. Quando ativa, guarda um rascunho de re
 
 ## Testar um circuito antes de o executar
 
-1. Abre **Mesa de agentes → Testar → Verificar blocos** para localizar entradas em falta, ligações inválidas, ficheiros e modelos. Escolhe **Simular com amostras** para seguir o percurso offline com dados de exemplo. A simulação dispensa modelos, não consulta sites nem lê os ficheiros de origem e não concede permissões.
+1. Abre **Mesa de agentes → Testar → Verificar blocos** para localizar entradas em falta, ligações inválidas, ficheiros e modelos. Escolhe **Simular com amostras** para seguir o percurso offline com dados de exemplo. A simulação ignora as esperas e usa dados temporários. Mantém intactos os ficheiros, os registos do projeto, a caixa e as permissões. Dispensa modelos e ligações a sites.
 2. **Executar passo a passo** inicia uma execução real. Revê cada entrada e decide se queres continuar. Acrescenta **Aprovação** para exigir uma decisão tua mesmo numa execução normal. Sem confirmação, a execução para ao fim de cinco minutos. Um circuito com este bloco não pode ser agendado.
 3. O **Supervisor** pede a um modelo local que avalie o texto segundo os teus critérios. Se o aceitar, passa a entrada original. O modelo pode enganar-se. Usa **Aprovação** para decisões que queiras tomar pessoalmente.
-4. **Testar → Execuções desta sessão** mantém excertos de até cinco execuções manuais até limpares a lista ou fechares a Mesa. Se algo falhar, podes corrigir o bloco e **Repetir a partir da falha** durante 15 minutos. O Orchard pode reutilizar leituras e respostas de agentes anteriores à falha. Repete as revisões e pede de novo os acessos. Inicia uma nova execução para atualizar os dados.
+4. **Testar → Execuções desta sessão** mantém excertos de até cinco execuções manuais até limpares a lista ou fechares a Mesa. Quando **Repetir a partir da falha** estiver disponível, tens 15 minutos para corrigir o bloco e tentar de novo. O Orchard pode reutilizar leituras e respostas de agentes. Repete as revisões e pede de novo os acessos. Inicia uma nova execução para circuitos com **Memória**, **Comparar**, **Base de dados**, **Espera**, **Imagem**, **Biblioteca**, **Notificação**, **Documento** ou **Subcircuito**.
 
 Abre o menu **Mesa de agentes** para aceder a **Modelos de circuito** e **Versões anteriores**. Os modelos são cópias independentes no projeto. Cada circuito mantém até 12 desenhos anteriores. Ao abrir uma versão, recebes um rascunho. Guardar alterações ao funcionamento pausa o agendamento. Estes registos incluem textos e definições dos blocos. Podes apagar modelos e limpar versões separadamente. Ao partilhar em JSON, só vai o desenho selecionado.
 
@@ -65,7 +83,7 @@ Abre **Automatizações → Centro de controlo** para ver agentes, lembretes, re
 3. Escolhe **Executar** para incluir o Luís, que procura o dia. Em **Execução**, abre cada passo e compara as entradas com as saídas. Se o painel estiver fechado, escolhe **Ver passos**. Podes usar **Parar** para interromper o circuito.
 4. Dá um nome ao circuito e escolhe **Guardar**. O ponto laranja indica alterações por guardar.
 
-Para criares outro circuito, arrasta blocos para a grelha e liga cada saída à entrada seguinte. **Criar com IA** gera uma proposta que podes rever antes de a executar. Cada circuito admite até 32 blocos e 64 ligações, sem ciclos. Os agentes trabalham um de cada vez.
+Para criares outro circuito, arrasta blocos para a grelha e liga cada saída à entrada seguinte. **Criar com IA** gera uma proposta que podes rever antes de a executar. Cada desenho admite até 32 blocos e 64 ligações, sem ciclos. Podes usar até três níveis de subcircuitos, com 128 blocos no total. Os agentes trabalham um de cada vez.
 
 **Queres experimentar sem modelo?** Em **Exemplos → Triagem de pedidos**, executa o exemplo com a palavra «urgente». Retira essa palavra e volta a executar. O bloco **Condição** encaminha a mensagem para a outra saída.
 
@@ -77,17 +95,17 @@ Para criares outro circuito, arrasta blocos para a grelha e liga cada saída à 
 
 Na base SQLite `Orchard.sqlite`, o campo `orchard_circuits.spec` guarda a versão do formato (`version`), os blocos com as suas posições e configurações (`graph.nodes`), as ligações (`graph.edges`) e os grupos e notas opcionais. O nome, a revisão, o agendamento, os acessos autorizados e o último resultado agendado ficam em campos separados.
 
-**Para partilhar um circuito**, abre o menu **Mesa de agentes → Exportar JSON**. O formato próprio `orchard-mesa` (v1 para circuitos básicos, v2 para Aprovação ou Supervisor, v3 para grupos, notas ou novas condições) inclui o nome e o desenho com as configurações. O [ficheiro exportado](Guia-Mesa.md#partilhar-um-circuito-em-json) é texto simples, mesmo com o cofre ativo. Antes de o partilhares, revê textos, instruções, caminhos relativos, endereços e nomes de modelos. As autorizações, os horários e os resultados ficam de fora.
+**Para partilhar um circuito**, abre **Mesa de agentes → Exportar JSON**. O Orchard escolhe a versão mais antiga compatível do [formato `orchard-mesa`](Guia-Mesa.md#partilhar-um-circuito-em-json), da v1 à v4. Os blocos da 3.9 e as regras para relatórios de comparação usam a v4. O desenho fica em texto simples, mesmo com o cofre ativo. Antes de partilhar, revê textos, instruções, caminhos relativos, endereços, nomes de modelos e subcircuitos incorporados. As autorizações, os horários, os resultados, as entregas na caixa e os valores guardados no projeto ficam de fora.
 
 **Importar JSON** permite rever o circuito e abre uma cópia por guardar. A importação não executa nem agenda tarefas. Os ficheiros do n8n usam outro formato.
 
-O [cofre opcional](Começar.md#cofre-local) protege a base. As [cópias encriptadas](Guia-Manutencao.md) permitem mudar de computador. Depois de restaurar uma cópia, volta a associar as pastas necessárias e a autorizar os agendamentos. Consulta o [guia de gestão dos circuitos](Guia-Mesa.md#guardar-e-gerir-circuitos).
+O [cofre opcional](Começar.md#cofre-local) protege a base. As [cópias encriptadas](Guia-Manutencao.md) permitem mudar de computador. O restauro recupera os desenhos dos circuitos e deixa de fora os registos de **Dados** e as entregas da **Caixa**. Guarda documentos importantes à parte. Volta a associar as pastas necessárias e a autorizar os agendamentos. Consulta o [guia de gestão dos circuitos](Guia-Mesa.md#guardar-e-gerir-circuitos).
 
 ### Acessos e horários
 
-Os blocos **Ficheiro** e **Site** pedem autorização em cada execução manual. O primeiro lê um excerto de um ficheiro da pasta do projeto. O segundo consulta uma página HTTPS pública e requer Internet. Os agentes da Mesa recebem texto. O bloco **Código** permite expressões limitadas para tratar texto e não executa comandos de terminal.
+**Ficheiro** lê um excerto de texto. Liga **Imagem** diretamente a um **Agente** com visão para analisar um PNG ou JPEG da pasta do projeto. **Biblioteca** pesquisa os documentos ativos do projeto e cita as fontes. **Site** consulta uma página HTTPS pública e requer Internet. Antes de autorizar, revê as origens, os dados guardados e as entregas de todo o circuito, incluindo os subcircuitos. **Código** permite expressões limitadas para tratar texto e não executa comandos de terminal.
 
-Para repetir um circuito, guarda-o, clica no relógio e revê os acessos antes de autorizar o intervalo de 1, 6 ou 24 horas. O computador tem de estar acordado, o Orchard em execução e o cofre desbloqueado. O relógio mostra o último resultado agendado. Guardar uma alteração ao funcionamento pausa o agendamento e limpa esse resultado. Para receber avisos quando um preço ou um excerto mudar, usa [Automatizações](#agendar-uma-tarefa).
+Para repetir um circuito, guarda-o, clica no relógio e revê os acessos antes de autorizar o intervalo de 1, 6 ou 24 horas. O computador tem de estar acordado, o Orchard em execução e o cofre desbloqueado. O relógio mostra o último resultado agendado. Guardar uma alteração ao funcionamento pausa o agendamento e limpa esse resultado. Os circuitos com **Aprovação** ou um sinal manual exigem execução manual. Para configurar avisos de preço ou de texto, consulta [Automatizações](#agendar-uma-tarefa).
 
 ## LocalMaxxer opcional no Mac
 
@@ -185,6 +203,7 @@ Escolhe **+ → Desenvolver o Orchard AI**. Se a pasta do código estiver noutro
 
 | Release | Destaque | Pacote para Mac |
 |---|---|---|
+| [3.9.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.9.0) | Cabos com tipos, memória, eventos, relatórios e subcircuitos reutilizáveis | [Orchard-AI-3.9.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.9.0/Orchard-AI-3.9.0-Mac-arm64.zip) |
 | [3.8.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.8.0) | Edição guiada da Mesa, condições e recuperação de rascunhos | [Orchard-AI-3.8.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.8.0/Orchard-AI-3.8.0-Mac-arm64.zip) |
 | [3.7.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.7.0) | Simulação, aprovações, execução passo a passo, modelos de circuito e histórico de versões na Mesa | [Orchard-AI-3.7.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.7.0/Orchard-AI-3.7.0-Mac-arm64.zip) |
 | [3.6.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.6.0) | Centro de controlo de agendamentos, recursos e permissões | [Orchard-AI-3.6.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.6.0/Orchard-AI-3.6.0-Mac-arm64.zip) |
@@ -208,23 +227,23 @@ Escolhe **+ → Desenvolver o Orchard AI**. Se a pasta do código estiver noutro
 | [1.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.1) | Raciocínio e ferramentas | [Orchard-AI-1.1.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.1/Orchard-AI-1.1.zip) |
 | [1.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.0) | Primeira versão local | [Orchard-AI-1.0.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.0/Orchard-AI-1.0.zip) |
 
-## Atualizar o Mac para a versão 3.8.0
+## Atualizar o Mac para a versão 3.9.0
 
-As compilações compatíveis da 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0, 2.6.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.4.1, 3.5.0, 3.6.0 e 3.7.0 podem passar diretamente à 3.8.0. Fecha o Orchard com **⌘Q** e guarda uma cópia privada de `~/Library/Application Support/Orchard AI`.
+As compilações compatíveis da 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0, 2.6.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.4.1, 3.5.0, 3.6.0, 3.7.0 e 3.8.0 podem passar diretamente à 3.9.0. Fecha o Orchard com **⌘Q** e guarda uma cópia privada de `~/Library/Application Support/Orchard AI`.
 
-Na [release 3.8.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.8.0), descarrega o ZIP **Mac-arm64**, o [instalador .command](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.8.0/Instalar-Orchard-AI-3.8.0.command) e [SHA256SUMS.txt](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.8.0/SHA256SUMS.txt) para a mesma pasta. Nessa pasta, verifica as duas somas no Terminal.
+Na [release 3.9.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.9.0), descarrega o ZIP **Mac-arm64**, o [instalador .command](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.9.0/Instalar-Orchard-AI-3.9.0.command) e [SHA256SUMS.txt](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.9.0/SHA256SUMS.txt) para a mesma pasta. Nessa pasta, verifica as duas somas no Terminal.
 
 ```sh
 grep -E 'Mac-arm64|[.]command$' SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
-Se ambas estiverem corretas, abre `Instalar-Orchard-AI-3.8.0.command` e escreve `INSTALAR` ou `INSTALL` para confirmar. O instalador guarda a aplicação anterior. Confirma a versão e abre uma conversa anterior.
+Se ambas estiverem corretas, abre `Instalar-Orchard-AI-3.9.0.command` e escreve `INSTALAR` ou `INSTALL` para confirmar. O instalador guarda a aplicação anterior. Confirma a versão e abre uma conversa anterior.
 
 Para as versões seguintes, usa [Ferramentas → Manutenção → Atualizações](Guia-Manutencao.md#atualizar-pelo-github). A consulta integrada usa a GitHub CLI ou um token de leitura. A procura automática é opcional e a instalação exige confirmação.
 
 ## Recuperar uma versão
 
-**Antes de abrir uma versão sem suporte para o cofre, desativa a encriptação na 3.8.0.** Pausa os agentes e as automatizações antes de recuar. A 2.5.0 apresenta os resumos e as tarefas com preço, excertos ou lembrete adicional como lembretes locais. Evita editá-los nessa versão para conservar as regras da 2.6.0.
+**Antes de abrir uma versão sem suporte para o cofre, desativa a encriptação na 3.9.0.** Pausa os agentes e as automatizações antes de recuar. A 2.5.0 apresenta os resumos e as tarefas com preço, excertos ou lembrete adicional como lembretes locais. Evita editá-los nessa versão para conservar as regras da 2.6.0.
 
 1. Fecha o Orchard AI com **⌘Q**. Guarda uma cópia da app atual e da pasta `~/Library/Application Support/Orchard AI` antes de abrir uma versão antiga. As versões partilham a base de dados local.
 2. Escolhe uma versão em [Releases](https://github.com/pereira-andre/Orchard-AI/releases) e descarrega o ZIP para Mac dessa versão e **SHA256SUMS.txt**. Os ficheiros “Source code” contêm o código do projeto. Para usar a aplicação, escolhe o ZIP com o nome Orchard-AI.
@@ -235,7 +254,7 @@ As aplicações têm assinatura local. Se o macOS impedir a abertura de um pacot
 
 ## Código desta versão
 
-A versão 3.8.0 mantém o histórico e reutiliza os modelos já instalados. A pesquisa de documentos usa um índice local de palavras e dispensa modelos adicionais. As novas tabelas são criadas ao abrir o serviço. O gerador opcional é instalado em separado, conforme o [guia de imagens](Começar.md#imagens).
+A versão 3.9.0 mantém o histórico e reutiliza os modelos já instalados. A pesquisa de documentos usa um índice local de palavras e dispensa modelos adicionais. As novas tabelas são criadas ao abrir o serviço. O gerador opcional é instalado em separado, conforme o [guia de imagens](Começar.md#imagens).
 
 Com as ferramentas de compilação do Xcode instaladas, executa `./build.sh` na raiz do projeto. A aplicação compilada fica em `build/Orchard AI.app`.
 

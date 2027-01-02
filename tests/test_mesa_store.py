@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import continuity
 import files
 import mesa_store as store
+import mesa_state
 import orchard_language
 import service
 import vault
@@ -23,6 +24,16 @@ def example(kind='text', **config):
     return dict(nodes=[dict(id='a', type=kind, config=config or {'text': 'Olá'}),
                        dict(id='b', type='output')],
                 edges=[{'from': 'a', 'to': 'b', 'port': 'out'}])
+
+
+def flow(*steps):
+    """Connect an input, some transforms and a single result."""
+    nodes = [dict(id='x', type='text', config={'text': 'Exemplo'})]
+    nodes.extend(dict(id='step' + str(i), type=kind, config=cfg)
+                 for i, (kind, cfg) in enumerate(steps))
+    nodes.append(dict(id='y', type='output'))
+    edges = [{'from':a['id'], 'to':b['id'], 'port':'out'} for a,b in zip(nodes, nodes[1:])]
+    return dict(nodes=nodes, edges=edges)
 
 
 def annotated(**options):
@@ -679,6 +690,315 @@ class Mesa(unittest.TestCase):
         self.app._open(password)
         self.assertEqual(self.items(), [item])
         self.assertRaises(ValueError, store.approve, self.app, dict(request, token=preview['token']))
+
+
+    def test_project_records_staged_until_commit_and_separate_namespaces(self):
+        def memory(op):
+            return dict(type='memory', config=dict(op=op, key='a'))
+
+        def db(op):
+            return dict(type='database', config=dict(op=op, table='T', key='a'))
+
+        state = mesa_state.State(self.app, 'personal')
+        self.assertEqual(state.apply(memory('recall'), 'default'), 'default')
+        self.assertEqual(state.apply(memory('remember'), 'a1'), 'a1')
+        self.assertEqual(state.apply(memory('exchange'), 'a2'), 'a1')
+        self.assertEqual(state.apply(memory('recall'), ''), 'a2')
+        state.apply(db('put'), 'b1')
+        self.assertEqual(state.apply(db('get'), ''), 'b1')
+        self.assertEqual(json.loads(state.apply(db('list'), '')), ['a'])
+        self.assertEqual(state.apply(db('delete'), 'pass'), 'pass')
+        self.assertRaises(ValueError, state.apply, db('get'), '')
+        self.assertEqual(state.apply(db('list'), ''), '[]')
+        state.apply(db('put'), 'registo privado')
+        self.assertEqual(self.call('DataList')['items'], [])
+        with self.app.db:
+            state.commit()
+        self.assertFalse(state.dirty)
+        before = self.app.db.total_changes
+        state.commit()
+        self.assertEqual(self.app.db.total_changes, before)
+        inventory = self.call('DataList')
+        self.assertEqual(inventory['count'], 2)
+        self.assertNotIn('registo privado', repr(inventory))
+        self.assertNotIn('a2', repr(inventory))
+        self.assertEqual(self.call('DataList', kind='database', table='T', key='a')['value'], 'registo privado')
+        self.assertEqual(self.call('DataList', kind='memory', table='', key='a')['value'], 'a2')
+        self.assertEqual(self.call('DataList', pid='outro')['items'], [])
+        self.assertRaises(ValueError, self.call, 'DataList', pid='outro', kind='memory', key='a')
+        state = mesa_state.State(self.app, 'outro')
+        state.apply(memory('remember'), 'other')
+        with self.app.db:
+            state.commit()
+            self.app.db.execute("DELETE FROM projects WHERE id='outro'")
+        self.assertEqual(self.app.db.execute('SELECT count(*) FROM orchard_mesa_data').fetchone()[0], 2)
+
+    def test_previous_comparison_scoped_and_literal_has_no_effect(self):
+        state = mesa_state.State(self.app, 'personal')
+        literal = dict(type='compare',config=dict(op='literal',value='a'))
+        self.assertIn('Sem alterações', state.apply(literal,'a'))
+        self.assertFalse(state.dirty)
+        previous = dict(type='compare',config=dict(op='previous',key='price'))
+        self.assertIn('Primeiro',state.apply(previous,'10 €'))
+        with self.app.db:
+            state.commit()
+        state = mesa_state.State(self.app,'personal')
+        self.assertIn('Sem alterações', state.apply(previous,'10 €'))
+        changed = state.apply(previous,'13 €')
+        self.assertIn('10 €',changed)
+        self.assertIn('13 €',changed)
+        # Discard this run. The next one must still compare against the original.
+        later = mesa_state.State(self.app,'personal')
+        self.assertIn('Sem alterações', later.apply(previous,'10 €'))
+        self.assertIn('Primeiro',mesa_state.State(self.app,'outro').apply(previous,'10 €'))
+        self.assertIn('Primeiro',mesa_state.State.simulated().apply(previous,'10 €'))
+
+    def test_record_quotas_overwrites_and_stale_commit(self):
+        def entry(key):
+            return dict(type='memory', config=dict(op='remember',key=key))
+
+        a = mesa_state.State(self.app,'personal')
+        b = mesa_state.State(self.app,'personal')
+        with patch.object(mesa_state,'MAX_ENTRIES',2), patch.object(mesa_state,'MAX_BYTES',5):
+            a.apply(entry('x'),'á')
+            a.apply(entry('y'),'€')
+            self.assertRaises(ValueError, a.apply,entry('z'),'')
+            self.assertRaises(ValueError, a.apply,entry('x'),'áá')
+            a.apply(entry('x'),'AB')
+            b.apply(entry('x'),'B')
+            with self.app.db:
+                a.commit()
+            self.assertRaises(ValueError, b.commit)
+        self.assertEqual(self.call('DataList',kind='memory',key='x')['value'],'AB')
+        self.assertEqual(self.call('DataList')['count'],2)
+        self.assertEqual(sum(r['size'] for r in self.call('DataList')['items']),5)
+
+    def test_data_clear_bound_to_project_selection_revisions_and_single_use(self):
+        def put(key):
+            state = mesa_state.State(self.app, 'personal')
+            state.apply(dict(type='memory', config=dict(op='remember', key=key)), 'private')
+            with self.app.db:
+                state.commit()
+
+        put('one')
+        key = dict(kind='memory',key='one')
+        review = self.call('DataClear',**key)
+        self.assertNotIn('private',review['detail'])
+        self.assertRaises(ValueError,self.call,'DataClear',token=review['token'])
+        self.assertRaises(ValueError,self.call,'DataClear',token=review['token'],**key)
+        review = self.call('DataClear')
+        self.assertRaises(ValueError,self.call,'DataClear',pid='outro',token=review['token'])
+        review = self.call('DataClear')
+        put('one')
+        self.assertRaises(ValueError,self.call,'DataClear',token=review['token'])
+        review = self.call('DataClear')
+        put('two')
+        self.assertRaises(ValueError,self.call,'DataClear',token=review['token'])
+        self.assertEqual(self.call('DataList')['count'],2)
+        review = self.call('DataClear',**key)
+        self.assertEqual(self.call('DataClear',token=review['token'],**key)['deleted'],1)
+        self.assertEqual(self.call('DataList')['items'][0]['key'],'two')
+        self.assertRaises(ValueError,self.call,'DataClear',token=review['token'],**key)
+        with patch.object(self.app,'mesa_job',object(),create=True):
+            self.assertRaises(ValueError,self.call,'DataClear')
+        review = self.call('DataClear')
+        self.assertEqual(self.call('DataClear',token=review['token'])['deleted'],1)
+        self.assertEqual(self.call('DataList')['items'],[])
+
+    def test_private_blocks_require_specific_permission_even_in_subcircuits(self):
+        child = flow(('memory',dict(op='exchange',key='memo')),
+                     ('database',dict(op='delete',table='Orders',key='late')),
+                     ('compare',dict(op='previous',key='price')),
+                     ('library',dict(limit='2')),
+                     ('notify',dict(title='Aviso')),('document',dict(name='Relatório',format='xlsx')),
+                     ('wait',dict(mode='alert',seconds='30')))
+        graph = flow(('subcircuit', dict(name='Consulta',design=json.dumps(child))))
+        preview = self.call('Review', graph=graph)
+        for word in ('Consulta','memo','Orders','late','price','biblioteca','Aviso','XLSX','Relatório','30 s'):
+            self.assertIn(word,preview['detail'])
+        request = dict(pid='personal',graph=graph)
+        self.assertRaises(ValueError, store.approve, self.app, request)
+        preview = self.call('Review', graph=graph)
+        changed = deepcopy(graph)
+        changed['nodes'][1]['config']['design'] = json.dumps(child).replace('late','pending')
+        self.assertRaises(ValueError, store.approve, self.app, dict(request, graph=changed, token=preview['token']))
+        preview = self.call('Review', graph=graph)
+        approved = store.approve(self.app,dict(request,token=preview['token']))
+        self.assertEqual([n['type'] for n in approved['nodes']],['text','subcircuit','output'])
+        self.assertEqual(len(self.app.mesa_access['private']), 7)
+        # A partial run never authorizes or exposes the other branch.
+        self.assertEqual(self.call('Review',graph=graph,target='x'), {})
+        self.assertEqual(self.call('Review',graph=flow(('compare',dict(op='literal',value='A')))), {})
+        saved = self.save(graph)
+        schedule = self.call('Schedule',**ref(saved),minutes=60)
+        self.assertIn('Orders', schedule['detail'])
+        self.assertIn('biblioteca', schedule['detail'])
+        self.assertEqual(self.call('DataList')['count'],0)
+        self.assertEqual(self.call('Check',graph=graph,automatic=True)['issues'], [])
+
+    def test_nested_manual_wait_or_missing_source_has_parent_issue(self):
+        child = flow(('wait',dict(mode='event',event='go')))
+        graph = flow(('subcircuit', dict(name='Sinal',design=json.dumps(child))))
+        self.assertEqual(self.call('Check',graph=graph)['issues'], [])
+        issues = self.call('Check',graph=graph,automatic=True)['issues']
+        self.assertEqual([item['node'] for item in issues],['step0'])
+        saved = self.save(graph)
+        self.assertRaises(ValueError,self.call,'Schedule',**ref(saved),minutes=60)
+        child['nodes'].extend([dict(id='extra',type='image',config=dict(path='missing.jpg')),
+                               dict(id='out2',type='output')])
+        child['edges'].append({'from':'extra','to':'out2','port':'out'})
+        graph['nodes'][1]['config']['design'] = json.dumps(child)
+        issues = self.call('Check',graph=graph)['issues']
+        self.assertEqual([item['node'] for item in issues],['step0'])
+        self.assertRaises(ValueError,self.call,'Review',graph=graph)
+
+    def test_image_read_restricted_to_confirmed_visible_file_and_type(self):
+        path = 'Entrada/imagem.PNG'
+        image = self.folder/'imagem.PNG'
+        data = b'\x89PNG\r\n\x1a\nheader-only'
+        image.write_bytes(data)
+        graph = example('image',path=path)
+        with patch.object(store.files,'_file',side_effect=AssertionError):
+            preview = self.call('Review',graph=graph)
+            self.assertIn(str(image),preview['detail'])
+            store.approve(self.app,dict(pid='personal',graph=graph,token=preview['token']))
+        scope = self.app.mesa_access
+        self.assertEqual(store.read_image(scope,path),data)
+        self.assertRaises(ValueError, store.read_file,scope,path)
+        self.assertRaises(ValueError, store.read_image,scope,'Entrada/other.PNG')
+        image.write_bytes(b'Not an image')
+        self.assertRaises(ValueError,store.read_image,scope,path)
+        with image.open('wb') as f:
+            f.truncate(store.MAX_IMAGE+1)
+        self.assertRaises(ValueError,self.call,'Review',graph=graph)
+        image.unlink()
+        image.symlink_to(self.doc)
+        self.assertRaises(ValueError,self.call,'Review',graph=graph)
+        self.assertRaises(ValueError,self.call,'Review',graph=example('image',path='../out.png'))
+        self.assertRaises(ValueError,self.call,'Review',graph=example('image',path='Entrada/Um.txt'))
+        image.unlink()
+        image.write_bytes(data)
+        self.folder.rename(self.root/'old')
+        self.folder.mkdir()
+        (self.folder/'imagem.PNG').write_bytes(data)
+        self.assertRaises(ValueError,store.read_image,scope,path)
+
+    def test_portable_v4_design_and_backups_exclude_state(self):
+        child = flow(('memory',dict(key='p')))
+        graph = flow(('subcircuit',dict(name='Ler',design=json.dumps(child))))
+        saved = self.schedule(self.save(graph))
+        state = mesa_state.State(self.app,'personal')
+        state.apply(dict(type='memory',config=dict(op='remember',key='p')),'confidential marker')
+        with self.app.db:
+            state.commit()
+        exported = self.call('Export',name=saved['name'],graph=saved['graph'])['text']
+        self.assertEqual(json.loads(exported)['version'],4)
+        self.assertNotIn('confidential marker',exported)
+        self.assertNotIn('scope',exported)
+        self.assertNotIn('minutes',exported)
+        restored = self.call('Import',pid='outro',text=exported)
+        self.assertEqual(restored['graph'],saved['graph'])
+        self.assertEqual(self.call('DataList',pid='outro')['count'],0)
+        for version in (1,2,3):
+            self.assertRaises(ValueError,self.call,'Import',text=json.dumps(dict(json.loads(exported),version=version)))
+        malicious = dict(child, minutes=60)
+        graph['nodes'][1]['config']['design'] = json.dumps(malicious)
+        self.assertRaises(ValueError,self.call,'Export',name='Bad',graph=graph)
+        data, _ = continuity._portable(self.app.db.serialize(),self.app)
+        with closing(sqlite3.connect(':memory:')) as reloaded:
+            reloaded.deserialize(data)
+            self.assertEqual(reloaded.execute('SELECT count(*) FROM orchard_mesa_data').fetchone()[0],0)
+            self.assertEqual(reloaded.execute('SELECT minutes FROM orchard_circuits').fetchone()[0],0)
+
+    def test_staged_writes_commit_only_at_success_with_active_grant(self):
+        graph = flow(('memory',dict(key='p')))
+        item = self.schedule(self.save(graph))
+        for mode in ('error','stop','reject','revoke','ok'):
+            self.due(item)
+            state = mesa_state.State(self.app,'personal')
+            state.apply(dict(type='memory', config=dict(op='remember', key='p')), mode)
+            def start(pid, design, done):
+                if mode == 'revoke':
+                    store.pause_all(self.app)
+                saved = done('output','failure' if mode=='error' else '',
+                             stopped=mode=='stop',rejected=mode=='reject',commit=state.commit)
+                self.assertEqual(bool(saved), mode=='ok')
+                self.assertIsNone(done('duplicate','',commit=state.commit))
+            store.tick(self.app,start)
+            self.assertEqual(self.call('DataList')['count'], int(mode=='ok'))
+            if mode == 'revoke':
+                item = self.schedule(self.items()[0])
+        self.assertEqual(self.call('DataList',kind='memory',key='p')['value'],'ok')
+
+    def test_delivery_failure_rolls_back_scheduled_memory_and_success_history(self):
+        item = self.schedule(self.save(flow(('memory', dict(key='pending')))))
+        self.due(item)
+        pending = []
+        store.tick(self.app, lambda pid, design, done: pending.append(done))
+        state = mesa_state.State(self.app, 'personal')
+        state.apply(dict(type='memory', config=dict(op='remember', key='pending')), 'uncommitted')
+
+        def fail_delivery():
+            state.commit()
+            raise ValueError('delivery failed')
+
+        with self.assertRaisesRegex(ValueError, 'delivery failed'):
+            pending[0]('uncommitted', '', commit=fail_delivery)
+        self.assertIsNone(self.app.mesa_running)
+        self.assertEqual(self.call('DataList')['count'], 0)
+        self.assertEqual(self.app.db.execute('SELECT count(*) FROM orchard_circuit_history').fetchone()[0], 0)
+        self.assertEqual(self.items()[0]['last'], '')
+
+    def test_refresh_of_changed_database_grant_blocks_scheduled_delete(self):
+        graph = flow(('database', dict(op='delete', table='Order', key='one')))
+        item = self.schedule(self.save(graph))
+        self.due(item)
+        with self.app.db:
+            # Even a corrupted schedule with a retained revision must not reuse a different grant.
+            changed = deepcopy(item['graph'])
+            changed['nodes'][1]['config']['key'] = 'two'
+            self.app.db.execute('UPDATE orchard_circuits SET spec=? WHERE id=?',
+                                (store._encode(changed), item['id']))
+        start = Mock()
+        store.tick(self.app, start)
+        start.assert_not_called()
+        self.assertEqual(self.items()[0]['minutes'], 0)
+
+    def test_v4_report_rules_do_not_require_a_compare_block(self):
+        for op in ('changed', 'unchanged', 'first'):
+            with self.subTest(op=op):
+                graph = flow(('condition', dict(op=op)))
+                graph['edges'][-1]['port'] = 'yes'
+                exported = self.call('Export', name='Rule', graph=graph)['text']
+                obj = json.loads(exported)
+                self.assertEqual(obj['version'], 4)
+                self.assertEqual(self.call('Import', text=exported)['graph'], obj['graph'])
+                self.assertRaises(ValueError, self.call, 'Import', text=json.dumps(dict(obj, version=3)))
+        # The unrelated first-line text transformation remains compatible with version 1.
+        old = self.call('Export', name='Line', graph=flow(('fn', dict(op='first'))))['text']
+        self.assertEqual(json.loads(old)['version'], 1)
+
+    def test_v4_can_carry_each_new_kind_without_project_data(self):
+        for kind in store.mesa_data.FIELDS:
+            with self.subTest(kind=kind):
+                graph = dict(nodes=[dict(id='n', type=kind)], edges=[])
+                exported = self.call('Export', name='Draft', graph=graph)['text']
+                self.assertEqual(json.loads(exported)['version'], 4)
+                self.assertEqual(self.call('Import', text=exported)['graph']['nodes'][0]['type'], kind)
+
+    @unittest.skipUnless(vault.available(),'A proteção requer libsodium')
+    def test_memory_vault_lock_and_persist(self):
+        password = 'Teste local da Mesa 2027'
+        self.app.db = vault.enable(self.app.db,self.app.base,password)
+        state = mesa_state.State(self.app,'personal')
+        state.apply(dict(type='memory',config=dict(op='remember',key='note')),'private state marker')
+        with self.app.db:
+            state.commit()
+        self.app.action(dict(action='vaultLock'))
+        self.assertIsNone(self.app.db)
+        self.assertNotIn(b'private state marker',(self.app.base/'Orchard.sqlite').read_bytes())
+        self.app._open(password)
+        self.assertEqual(self.call('DataList',kind='memory',key='note')['value'],'private state marker')
 
 
 if __name__ == '__main__':

@@ -10,25 +10,28 @@ import unicodedata
 from orchard_language import tr
 import files
 import monitor
+import mesa_data as data
 
 
 MAX_NODES = 32
 MAX_EDGES = 64
-MAX_VALUE = 48_000
-SOURCES = {'text', 'project', 'file', 'site'}
+MAX_VALUE = data.MAX_VALUE
+MAX_DEPTH = 3
+MAX_EXPANDED = 128
+SOURCES = {'text', 'project', 'file', 'site'} | data.SOURCES
 REVIEWERS = {'approval', 'supervisor'}
 MODELS = {'agent', 'supervisor'}
-EXTERNAL = {'project', 'file', 'site', 'agent'} | REVIEWERS
+EXTERNAL = {'project', 'file', 'site', 'agent'} | REVIEWERS | data.EXTERNAL
 LABELS = {'text':('Texto', 'Text'), 'project':('Projeto', 'Project'), 'file':('Ficheiro', 'File'), 'site':('Site', 'Website'),
           'approval':('Aprovação', 'Approval'), 'supervisor':('Supervisor', 'Supervisor'),
           'agent':('Agente', 'Agent'), 'fn':('Função', 'Function'), 'code':('Código', 'Code'), 'condition':('Condição', 'Condition'),
-          'merge':('Juntar', 'Merge'), 'output':('Resultado', 'Result')}
+          'merge':('Juntar', 'Merge'), 'output':('Resultado', 'Result'), **data.LABELS}
 FIELDS = {'text':{'text':12000}, 'file':{'path':1024}, 'site':{'url':2048},
           'approval':{'question':500}, 'supervisor':{'role':2000, 'model':256},
           'agent':{'role':2000, 'model':256}, 'fn':{'op':16}, 'code':{'expr':2000},
-          'condition':{'contains':250, 'op':16}}
+          'condition':{'contains':250, 'op':16}, **data.FIELDS}
 NUMERIC = {'gt':operator.gt, 'gte':operator.ge, 'lt':operator.lt, 'lte':operator.le}
-CONDITIONS = {'contains', 'not_contains', 'equals', 'affirmed', *NUMERIC}
+CONDITIONS = {'contains', 'not_contains', 'equals', 'affirmed', *NUMERIC, *data.REPORTS}
 FUNCTIONS = {
     'trim':str.strip, 'upper':str.upper, 'lower':str.lower,
     'sort':lambda s:'\n'.join(sorted(s.splitlines(), key=str.casefold)),
@@ -83,6 +86,8 @@ _NEGATION = re.compile(
 
 def _condition(cfg, text):
     op, value = cfg.get('op', 'contains'), cfg['contains']
+    if op in data.REPORTS:
+        return text.partition('\n')[0] in data.REPORTS[op]
     if op in NUMERIC:
         return NUMERIC[op](_number(text), _number(value))
     text, value = text.casefold(), value.casefold()
@@ -148,8 +153,8 @@ def _node(raw):
     cfg = raw.get('config', {})
     fields = FIELDS.get(kind, {})
     _check(isinstance(cfg, dict) and cfg.keys() <= fields.keys(), tr(f'Confirma as opções de «{name}».', f'Check the settings for “{name}”.'))
-    default_op = 'contains' if kind == 'condition' else 'trim'
-    config = {k:_string(cfg.get(k, default_op if k=='op' else ''), size, k in ('model','path','op','url'))
+    defaults = data.DEFAULTS.get(kind, {'op':'contains' if kind == 'condition' else 'trim'})
+    config = {k:_string(cfg.get(k, defaults.get(k,'')), size, k in data.SINGLE)
               for k, size in fields.items()}
     if kind == 'fn':
         _check(config['op'] in FUNCTIONS, tr(f'Escolhe uma função em «{name}».', f'Choose a function for “{name}”.'))
@@ -157,6 +162,11 @@ def _node(raw):
         _check(config['op'] in CONDITIONS, tr(f'Escolhe uma condição em «{name}».', f'Choose a condition for “{name}”.'))
         if config['op'] == 'contains':
             del config['op']  # Manter a forma dos circuitos anteriores.
+        elif config['op'] in data.REPORTS:
+            config['contains'] = ''
+    elif kind in data.CHOICES:
+        key, choices = data.CHOICES[kind]
+        _check(config[key] in choices, tr(f'Confirma as opções de «{name}».', f'Check the settings for “{name}”.'))
     return dict(id=ident, type=kind, name=name, x=x, y=y, config=config)
 
 
@@ -166,8 +176,15 @@ def _ready(node):
     kind = node['type']
     if kind == 'site':
         cfg['url'] = monitor.validate_url(cfg['url'])
-    elif kind == 'file':
+    elif kind in ('file','image'):
         cfg['path'] = '/'.join(files._parts(cfg['path']))
+        if kind == 'image':
+            _check(files._kind(cfg['path']) in ('jpg','jpeg','png'),
+                   tr('Escolhe uma imagem PNG ou JPEG.', 'Choose a PNG or JPEG image.'))
+    elif kind == 'number':
+        _number(cfg['value'])
+    elif kind in data.LABELS:
+        data.ready(kind, cfg)
     elif kind == 'text':
         _check(cfg['text'].strip(), tr('Escreve o texto de entrada.', 'Enter the input text.'))
     elif kind == 'approval':
@@ -179,7 +196,7 @@ def _ready(node):
     elif kind == 'condition':
         if cfg.get('op') in NUMERIC:
             _number(cfg['contains'])
-        else:
+        elif cfg.get('op') not in data.REPORTS:
             _check(cfg['contains'].strip(), tr('Indica o texto a procurar.', 'Enter the text to find.'))
     elif kind == 'code':
         _expression(cfg['expr'], '')
@@ -206,18 +223,49 @@ def _ordered(graph):
     return order, incoming, outgoing
 
 
-def validate(graph, strict=False, target=''):
+def embedded(node, *, _depth=1, _budget=None):
+    """A snapshot carries a design only. Its single Text input is bound by the caller."""
+    try:
+        _check(_depth <= MAX_DEPTH, tr('Usa no máximo três níveis de subcircuitos.',
+                                       'Use at most three nested subcircuit levels.'))
+        raw = data.design(node['config']['design'])
+        child = validate(raw, strict=True, _depth=_depth, _budget=_budget)
+        _check(sum(n['type'] == 'text' for n in child['nodes']) == 1,
+               tr('O subcircuito precisa de uma única entrada de Texto.',
+                  'A subcircuit needs exactly one Text input.'))
+        # The caller supplies this input. Do not copy the original text to
+        # the user's other projects, templates or portable exports.
+        for n in child['nodes']:
+            if n['type'] == 'text':
+                n['config']['text'] = ''
+        return child
+    except ValueError as exc:
+        raise StepError(node, str(exc)) from None
+
+
+def validate(graph, strict=False, target='', *, _depth=0, _budget=None):
     """Normaliza uma cópia. Para um ensaio parcial devolve apenas o alvo e os antecessores."""
     _check(isinstance(graph, dict) and {'nodes', 'edges'} <= graph.keys() <= {'nodes', 'edges', 'groups', 'notes'},
            tr('Circuito inválido.', 'Invalid circuit.'))
     _check(isinstance(graph['nodes'], list) and len(graph['nodes']) <= MAX_NODES and
            isinstance(graph['edges'], list) and len(graph['edges']) <= MAX_EDGES,
            tr('Usa até 32 blocos e 64 ligações por circuito.', 'Use up to 32 blocks and 64 connections per circuit.'))
+    budget = _budget if _budget is not None else [MAX_EXPANDED]
+    budget[0] -= len(graph['nodes'])
+    _check(budget[0] >= 0, tr('Limite de 128 blocos, incluindo subcircuitos.',
+                              'Limit of 128 blocks, including subcircuits.'))
     nodes = {}
     for raw in graph['nodes']:
         node = _node(raw)
         _check(node['id'] not in nodes, tr('Há dois blocos com o mesmo identificador.', 'Two blocks have the same ID.'))
         nodes[node['id']] = node
+        if node['type'] == 'subcircuit' and node['config']['design']:
+            child = embedded(node, _depth=_depth+1, _budget=budget)
+            design = json.dumps(child, ensure_ascii=False, separators=(',',':'), allow_nan=False)
+            if len(design) > data.MAX_DESIGN:
+                raise StepError(node, tr('Reduz o desenho incorporado para 256 000 caracteres.',
+                                         'Reduce the embedded design to 256,000 characters.'))
+            node['config']['design'] = design
     import mesa_library
     visuals = mesa_library.visuals(graph, nodes)
     edges = []
@@ -247,13 +295,13 @@ def validate(graph, strict=False, target=''):
         result['nodes'] = [n for n in result['nodes'] if n['id'] in keep]
         result['edges'] = [e for e in edges if e['to'] in keep]
     if strict:
-        problem = next(issues(result, target), None)
+        problem = next(issues(result, target, _bound=bool(_depth)), None)
         if problem:
             raise problem
     return result
 
 
-def issues(graph, target='', automatic=False):
+def issues(graph, target='', automatic=False, *, _bound=False):
     """Report each incomplete block and normalize fields on a validated private copy."""
     if not target and not any(n['type'] == 'output' for n in graph['nodes']):
         yield ValueError(tr('Adiciona um bloco de resultado ao circuito.', 'Add a Result block to the circuit.'))
@@ -264,7 +312,8 @@ def issues(graph, target='', automatic=False):
             _check(kind in SOURCES or incoming[ident], tr('Liga uma entrada.', 'Connect an input.'))
             _check(kind != 'merge' or len(incoming[ident]) >= 2, tr('Liga pelo menos duas entradas.', 'Connect at least two inputs.'))
             _check(kind == 'output' or ident == target or outgoing[ident], tr('Liga a saída.', 'Connect the output.'))
-            _ready(node)
+            if not (_bound and kind == 'text'):
+                _ready(node)
             if automatic:
                 unattended(node)
         except StepError as exc:
@@ -274,9 +323,62 @@ def issues(graph, target='', automatic=False):
 
 
 def unattended(node):
+    if node['type'] == 'subcircuit':
+        child = embedded(node)
+        try:
+            for n in child['nodes']:
+                unattended(n)
+        except StepError as exc:
+            raise StepError(node, str(exc)) from None
+    if node['type'] == 'wait' and node['config']['mode'] == 'event':
+        raise StepError(node, tr('Um sinal manual exige uma execução manual.',
+                                 'A named signal requires a manual run.'))
     if node['type'] == 'approval':
         raise StepError(node, tr('A aprovação humana exige uma execução manual.',
                                  'Human approval requires a manual run.'))
+
+
+def _children(graph):
+    """Assign collision-free IDs once, identically in access review and execution."""
+    used = {n['id'] for n in graph['nodes']}
+    counter = 0
+
+    def unique():
+        nonlocal counter
+        while True:
+            counter += 1
+            key = '_inner' + str(counter)
+            if key not in used:
+                used.add(key)
+                return key
+
+    def children(current):
+        for node in current['nodes']:
+            if node['type'] != 'subcircuit' or not node['config']['design']:
+                continue
+            child = embedded(node)
+            renamed = {n['id']:unique() for n in child['nodes']}
+            for n in child['nodes']:
+                n['id'] = renamed[n['id']]
+            for edge in child['edges']:
+                edge.update({'from':renamed[edge['from']], 'to':renamed[edge['to']]})
+            yield node['id'], child
+            yield from children(child)
+    return dict(children(graph))
+
+
+def expand(graph, target=''):
+    """For capability review only. Run the original design to honor branch gates."""
+    valid = validate(graph, target=target)
+    flat = dict(nodes=list(valid['nodes']), edges=list(valid['edges']))
+    parents = {}
+    for ident, sub in _children(valid).items():
+        parents.update({n['id']:parents.get(ident, ident) for n in sub['nodes']})
+        flat['nodes'].extend(sub['nodes'])
+        flat['edges'].extend(sub['edges'])
+    if parents:
+        flat['parents'] = parents
+    return flat
 
 
 class StepError(ValueError):
@@ -394,44 +496,99 @@ def check_agent(node, source, answer):
     return answer, ''
 
 
+def compare(previous, text):
+    return data.compare(None if previous is None else checked_value(previous), checked_value(text))
+
+
 def steps(graph, target='', *, pause_before=False):
     """Avança um bloco de cada vez. O chamador fornece só os resultados externos via send()."""
     valid = validate(graph, strict=True, target=target)
+    yield from _run(valid, _children(valid), pause_before)
+
+
+def _external_kind(kind, cfg, source):
+    if (kind in REVIEWERS or kind in ('wait','notify')
+             or (kind == 'memory' and cfg['op'] == 'remember')
+             or (kind == 'database' and cfg['op'] in ('put','delete'))):
+        return source.kind
+    if kind == 'image':
+        return 'image'
+    if kind in ('file','document'):
+        return 'file'
+    if kind == 'database' and cfg['op'] == 'list':
+        return 'json'
+    return 'text'
+
+
+def _run(valid, children, pause_before, parent='', bound=None):
+    """A fresh variable environment per call. Propagate image references only on intact values."""
     nodes = {n['id']:n for n in valid['nodes']}
     order, incoming, _ = _ordered(valid)
-    values = {}
+    values, variables, outputs = {}, {}, []
     for ident in order:
         node = nodes[ident]
         kind, cfg = node['type'], node['config']
         keys = [(link['from'], link['port']) for link in incoming[ident]]
         inputs = [values[key] for key in keys if key in values]
+        step = dict(node=node, input='', skipped=False)
+        if parent:
+            step['parent'] = parent
         if keys and not inputs:
-            yield dict(node=node, input='', skipped=True)
+            yield dict(step, skipped=True)
             continue
         try:
-            _check(sum(map(len, inputs)) + 2 * (len(inputs)-1) <= MAX_VALUE, tr(*_TOO_LONG))
-            text = '\n\n'.join(inputs)
-            step = dict(node=node, input=text, skipped=False)
+            _check(sum(len(v.text) for v in inputs) + 2 * (len(inputs)-1) <= MAX_VALUE, tr(*_TOO_LONG))
+            source = inputs[0] if len(inputs)==1 else data.Value('\n\n'.join(v.text for v in inputs))
+            text = source.text
+            step.update(input=text, inputType=source.kind, imageSource=source.image)
             port = 'out'
             if kind in EXTERNAL:
-                result = checked_value((yield step))
+                actual = _external_kind(kind, cfg, source)
+                step['outputType'] = actual
+                value = checked_value((yield step))
+                image = ident if kind == 'image' else source.image if actual == 'image' and value == text else ''
+                result = data.Value(value, actual, image)
             else:
+                result = source
+                if kind == 'subcircuit':
+                    result = yield from _run(children[ident], children, pause_before, parent or ident, source)
+                    if result is None:
+                        yield dict(step, skipped=True)
+                        continue
                 if pause_before:
                     yield dict(step, ready=True)
-                result = text
                 if kind == 'text':
-                    result = cfg['text']
+                    result = bound if bound is not None else data.Value(cfg['text'])
+                elif kind == 'number':
+                    result = data.Value(format(_number(cfg['value']), 'f'), 'number')
+                elif kind == 'json':
+                    result = data.Value(data.compact(cfg['value']), 'json')
+                elif kind == 'decision':
+                    result = data.Value(cfg['value'], 'decision')
+                elif kind == 'extract':
+                    result = data.Value(*data.extract(text, cfg['path']))
+                elif kind == 'variable':
+                    result = data.variable(cfg, source, variables)
+                elif kind == 'repeat':
+                    result = data.repeat(cfg, text)
                 elif kind == 'fn':
-                    result = FUNCTIONS[cfg['op']](text)
+                    result = data.Value(FUNCTIONS[cfg['op']](text),
+                                        'number' if cfg['op'] in ('count','lines') else 'text')
                 elif kind == 'code':
-                    result = _expression(cfg['expr'], text)
+                    result = data.Value(_expression(cfg['expr'], text))
                 elif kind == 'condition':
                     port = 'yes' if _condition(cfg, text) else 'no'
-                result = checked_value(result)
-                yield dict(step, result=result)
+                if kind == 'output' and parent:
+                    outputs.append(result)
+                yield dict(step, result=checked_value(result.text),
+                           outputType='decision' if kind == 'condition' else result.kind)
             values[ident, port] = result
         except ValueError as exc:
             raise StepError(node, str(exc)) from None
+    if len(outputs) == 1:
+        return outputs[0]
+    if outputs:
+        return data.Value(checked_value('\n\n'.join(v.text for v in outputs)))
 
 
 def plan_prompt(description, graph):
@@ -450,6 +607,7 @@ type text: config {"text":"texto de exemplo"}
 type file: config {"path":"caminho relativo"}
 type site: config {"url":"HTTPS público"}
 type project: config {} (descrição do projeto).
+number {"value":"12.5"}, decision {"value":"true"} (ou "false"), json {"value":"[1,2]"}, image {"path":"imagem.png"} (PNG ou JPEG).
 Só usa URLs ou caminhos dados pelo utilizador.
 Transformações com uma entrada:
 agent {"role":"instrução para tratar o texto recebido"} sem ferramentas, comandos ou rede.
@@ -460,6 +618,14 @@ code {"expr":"text.strip().upper()"} só para métodos de texto strip, lower, up
 condition {"op":"affirmed","contains":"urgente"} com port "yes" ou "no" nas ligações que saem desta condição.
 Usa affirmed para palavra sem negação direta, contains ou not_contains para texto literal, equals para texto igual.
 Para números usa gt (>), gte (>=), lt (<) ou lte (<=) com o limite como texto no campo contains.
+extract {"path":"lista.0.nome"} extrai um campo JSON. repeat {"limit":"10","op":"template","template":"{{index}}. {{item}}"} aplica trim, upper, lower ou template a linhas ou array simples, de 1 a 100 itens.
+variable {"op":"set","key":"x"} para set ou get nesta execução, ou {"op":"template","template":"{{x}} {{input}}"}.
+memory {"op":"remember","key":"valor"} para remember, recall ou exchange entre execuções. compare {"op":"previous","key":"ultimo"} ou {"op":"literal","value":"referência"}.
+database {"op":"put","table":"dados","key":"total"} para put, get, list ou delete no projeto. library {"limit":"3"} procura na biblioteca do projeto.
+wait {"mode":"timer","seconds":"1"} espera de 1 a 300 s. mode alert aguarda aviso, event exige o campo event com um nome e execução manual.
+notify {"title":"Concluído"} cria aviso local. document {"format":"md","name":"Resumo"} cria md, pdf ou xlsx.
+Pede leitura, gravação, eliminação ou avisos apenas se o utilizador solicitar. Subcircuitos são escolhidos manualmente.
+Depois de compare usa condition {"op":"changed"} se mudou, unchanged se for igual, first para a primeira leitura.
 merge {} junta dois ou mais antecessores. output {} recebe uma entrada e termina o percurso.
 Cada ligação tem from, to e port. Usa port "out" exceto à saída de uma condição.
 Sem ciclos. Liga tudo desde as entradas até pelo menos um output. Não incluas posições, modelos, permissões nem horários.
@@ -474,6 +640,7 @@ type text with config {"text":"content"}
 type file with config {"path":"relative path in project"}
 type site with config {"url":"public HTTPS URL"}
 type project with config {} (project description).
+number {"value":"12.5"}, decision {"value":"true"} (or "false"), json {"value":"[1,2]"}, image {"path":"image.png"} (PNG or JPEG).
 Use only URLs or paths provided by the user.
 Transformations have a single input.
 agent {"role":"instructions to process incoming text"} without tools, commands or network access.
@@ -484,6 +651,14 @@ code {"expr":"text.strip().upper()"} only uses the string methods strip, lower, 
 condition {"op":"affirmed","contains":"urgent"} uses port "yes" or "no" on outgoing connections.
 Use affirmed for a word without direct negation, contains or not_contains for literal text, equals for equal text.
 For numbers use gt (>), gte (>=), lt (<) or lte (<=) with the threshold as a string in contains.
+extract {"path":"items.0.name"} gets a JSON field. repeat {"limit":"10","op":"template","template":"{{index}}. {{item}}"} applies trim, upper, lower or template to lines or a simple array, 1 to 100 items.
+variable {"op":"set","key":"x"} uses set or get during one run, or {"op":"template","template":"{{x}} {{input}}"}.
+memory {"op":"remember","key":"value"} for remember, recall or exchange across runs. compare {"op":"previous","key":"last"} or {"op":"literal","value":"reference"}.
+database {"op":"put","table":"data","key":"total"} for put, get, list or delete in the project. library {"limit":"3"} searches project documents.
+wait {"mode":"timer","seconds":"1"} waits 1 to 300 seconds. Mode alert waits for an alert. Mode event also requires the event field with a name and a manual run.
+notify {"title":"Complete"} creates a local notification. document {"format":"md","name":"Summary"} generates md, pdf or xlsx.
+Include reads, writes, deletions or alerts only if the user requests them. Users select subcircuits manually.
+After compare use condition {"op":"changed"} for changes, unchanged for a match or first for the first reading.
 merge {} combines two or more inputs. output {} receives a single input and ends the path.
 Each connection has from, to and port. Use port "out" except for the outputs of a condition.
 No cycles. Connect inputs all the way to at least one output. Exclude positions, models, permissions and schedules.
@@ -522,7 +697,8 @@ def parse_plan(response):
     _check(isinstance(graph, dict) and isinstance(graph.get('nodes'), list)
            and isinstance(graph.get('edges'), list), error)
     for node in graph['nodes']:
-        if not isinstance(node, dict) or not isinstance(node.get('config'), dict):
+        _check(isinstance(node, dict) and node.get('type') != 'subcircuit', error)
+        if not isinstance(node.get('config'), dict):
             continue
         config = node['config']
         if node.get('type') in ('agent', 'supervisor'):
@@ -543,13 +719,15 @@ def simulate(graph, samples=None, target=''):
     """Offline preview. No project data, file contents, websites or models are consulted."""
     graph = validate(graph, target=target)
     samples = {} if samples is None else samples
-    allowed = {n['id'] for n in graph['nodes'] if n['type'] in SOURCES | {'agent'}}
+    allowed = {n['id'] for n in graph['nodes'] if n['type'] in SOURCES | {'agent','library'}}
     _check(isinstance(samples, dict) and samples.keys() <= allowed,
            tr('Confirma as amostras da simulação.', 'Check your simulation samples.'))
     samples = {k:_string(v, 12000) for k,v in samples.items()}
     for n in graph['nodes']:
-        if n['type'] == 'text' and n['id'] in samples:
-            n['config']['text'] = samples[n['id']]
+        if n['id'] in samples and n['type'] in ('text','number','json','decision'):
+            n['config']['text' if n['type']=='text' else 'value'] = samples[n['id']]
+    from mesa_state import State
+    state = State.simulated()
     process = steps(graph, target)
     trace, results, value = [], [], None
     while True:
@@ -560,10 +738,11 @@ def simulate(graph, samples=None, target=''):
         node, text, value = step['node'], step['input'], None
         kind, ident = node['type'], node['id']
         if step['skipped']:
-            trace.append(dict(node=ident, status='skipped'))
+            if 'parent' not in step:
+                trace.append(dict(node=ident, status='skipped'))
             continue
         note = ''
-        if kind in ('project','site','file'):
+        if kind in ('project','site','file','image','library'):
             value = samples.get(ident, '') or tr('Texto de exemplo', 'Sample text')
             note = tr('Origem simulada.', 'Simulated source.')
         elif kind == 'agent':
@@ -574,8 +753,23 @@ def simulate(graph, samples=None, target=''):
             value = text
             note = tr('A simulação segue o caminho de aprovação. Nenhuma autorização foi concedida.',
                       'The preview follows the approval path. No access was granted.')
+        elif kind in ('database','memory','compare'):
+            try:
+                value = state.apply(node, text)
+            except ValueError as exc:
+                outer = next((n for n in graph['nodes'] if n['id'] == step.get('parent')),node)
+                raise StepError(outer, str(exc)) from None
+            note = tr('Dados temporários desta simulação.', 'Temporary data for this simulation.')
+        elif kind in ('notify','document','wait'):
+            value = text
+            note = tr('Sem esperar, criar ficheiros ou enviar avisos.', 'No wait, file creation or notifications.')
+        elif kind == 'subcircuit':
+            note = tr('Simulação da cópia incorporada.', 'Simulation of the embedded design.')
+        if 'parent' in step:
+            continue
         result = step.get('result', value)
-        trace.append(dict(node=ident, input=text, text=result, check=note, status='done'))
+        trace.append(dict(node=ident, input=text, text=result, check=note, status='done',
+                          dataType=step['outputType']))
         if kind == 'output' or ident == target:
             results.append(result)
     return dict(trace=trace, text='\n\n'.join(results))

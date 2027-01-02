@@ -8,19 +8,25 @@ import time
 
 from orchard_language import tr
 import files
+import mesa_data
 import mesa_engine
 import mesa_library
+import mesa_state
 import monitor
 import orchard_hub as hub
 import routines
 
 
 _DRAFTS = {'mesaDraftLoad', 'mesaDraftSave', 'mesaDraftClear'}
-ACTIONS = mesa_library.ACTIONS | _DRAFTS | {'mesaCheck', 'mesaSimulate', 'mesaList', 'mesaSave', 'mesaDelete',
-                                           'mesaSchedule', 'mesaReview', 'mesaImport', 'mesaExport'}
+_DATA = {'mesaDataList', 'mesaDataClear'}
+ACTIONS = mesa_library.ACTIONS | _DRAFTS | _DATA | {
+    'mesaCheck', 'mesaSimulate', 'mesaList', 'mesaSave', 'mesaDelete',
+    'mesaSchedule', 'mesaReview', 'mesaImport', 'mesaExport'}
 MAX_JSON = 2 * 1024 * 1024
-_INVALID_JSON = ('Escolhe um ficheiro JSON da Mesa do Orchard, versão 1, 2 ou 3, até 2 MiB.',
-                'Choose an Orchard Agent Canvas JSON file, version 1, 2 or 3, up to 2 MiB.')
+MAX_IMAGE = 8 * 1024 * 1024
+_IMAGE_FORMATS = {'png', 'jpg', 'jpeg'}
+_INVALID_JSON = ('Escolhe um ficheiro JSON da Mesa do Orchard, versão 1, 2, 3 ou 4, até 2 MiB.',
+                'Choose an Orchard Agent Canvas JSON file, version 1, 2, 3 or 4, up to 2 MiB.')
 _STALE = ('O circuito mudou. Volta a abri-lo antes de continuar.', 'The circuit changed. Open it again before continuing.')
 _EXPIRED = ('A autorização expirou ou o pedido mudou. Volta a rever os acessos.',
            'Permission expired or the request changed. Review access again.')
@@ -42,6 +48,7 @@ def schema(db):
             last TEXT NOT NULL DEFAULT '', lastAt INTEGER NOT NULL DEFAULT 0
         )""")
     mesa_library.schema(db)
+    mesa_state.schema(db)
     # Private working copies live only in this vault, outside the portable backup allowlist.
     db.execute("""
         CREATE TABLE IF NOT EXISTS orchard_mesa_drafts (
@@ -84,7 +91,10 @@ def _clip(text, limit):
 
 
 def _encode(graph):
-    return json.dumps(dict(version=1, graph=graph), ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+    spec = json.dumps(dict(version=1, graph=graph), ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+    check(len(spec) <= 2_000_000, tr('O desenho é demasiado grande. Reduz os subcircuitos.',
+                                    'The design is too large. Reduce the embedded circuits.'))
+    return spec
 
 
 def _decode(spec, *, strict=False):
@@ -108,16 +118,24 @@ def _portable(data):
     """Rever só o desenho, sem resolver endereços, abrir ficheiros ou atribuir acessos."""
     name = routines._text(data.get('name'), 80, True)
     graph = mesa_engine.validate(data.get('graph'))
+    # Nonempty nested designs already pass strict path and URL validation inside validate().
     for node in graph['nodes']:
         cfg = node['config']
-        if node['type'] == 'file' and cfg['path']:
+        if node['type'] in ('file', 'image') and cfg['path']:
             cfg['path'] = '/'.join(files._parts(cfg['path']))
+            if node['type'] == 'image':
+                _image_path(cfg['path'])
         if node['type'] == 'site' and cfg['url']:
             monitor.validate_url(cfg['url'])
+    _encode(graph)  # Ensure an imported design fits the local storage format after normalization.
     return dict(name=name, graph=graph)
 
 
 def _format_version(graph):
+    if any(n['type'] in mesa_data.FIELDS or
+           (n['type'] == 'condition' and n['config'].get('op') in mesa_data.REPORTS)
+           for n in graph['nodes']):
+        return 4
     if graph.get('groups') or graph.get('notes') or any(
             n['type'] == 'condition' and 'op' in n['config'] for n in graph['nodes']):
         return 3
@@ -130,7 +148,7 @@ def _import_json(text):
         obj = json.loads(text.removeprefix('\ufeff'), object_pairs_hook=_unique_fields)
         check(type(obj) is dict and obj.keys() == {'format', 'version', 'name', 'graph'}
               and obj['format'] == 'orchard-mesa' and type(obj['version']) is int
-              and obj['version'] in (1, 2, 3), tr(*_INVALID_JSON))
+              and obj['version'] in (1, 2, 3, 4), tr(*_INVALID_JSON))
         # Também rejeitar valores não finitos e substitutos Unicode isolados escritos com escapes.
         json.dumps(obj, ensure_ascii=False, allow_nan=False).encode('utf-8')
     except (ValueError, RecursionError, OverflowError):
@@ -205,6 +223,13 @@ def _draft(app, op, d, pid):
     return dict(saved=True)
 
 
+def _expanded(graph):
+    """Nested snapshots contribute all their capabilities. The original graph remains the run plan."""
+    if any(n['type'] == 'subcircuit' for n in graph['nodes']):
+        return mesa_engine.expand(graph)
+    return graph
+
+
 def _ready_models(graph, app, catalog):
     """Check all agents in the requested run before a website, model or file can be read."""
     for node in graph['nodes']:
@@ -225,8 +250,31 @@ def _check_file(fd, filename, node):
     if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or files._hidden(info)
             or info.st_dev != (fd.lstat().st_dev if isinstance(fd, Path) else os.fstat(fd).st_dev)):
         raise mesa_engine.StepError(node, tr('Escolhe um ficheiro visível sem ligações.', 'Choose a visible file without links.'))
+    if node['type'] == 'image' and info.st_size > MAX_IMAGE:
+        raise mesa_engine.StepError(node, tr('Escolhe uma imagem até 8 MiB.', 'Choose an image up to 8 MiB.'))
     if info.st_size > files.MAX_INPUT:
         raise mesa_engine.StepError(node, tr('O ficheiro é demasiado grande.', 'The file is too large.'))
+
+
+def _image_path(path):
+    check(files._kind(path) in _IMAGE_FORMATS, tr('Escolhe uma imagem PNG ou JPEG.', 'Choose a PNG or JPEG image.'))
+
+
+def _private_access(node):
+    """Capability descriptors only. No inputs, previous results, or queued messages."""
+    kind, cfg = node['type'], node['config']
+    if kind == 'memory' or (kind == 'compare' and cfg['op'] == 'previous'):
+        return [kind, cfg['op'], cfg['key']]
+    if kind == 'database':
+        return [kind, cfg['op'], cfg['table'], '' if cfg['op'] == 'list' else cfg['key']]
+    if kind == 'library':
+        return [kind, cfg['limit']]
+    if kind == 'wait' and cfg['mode'] == 'alert':
+        return [kind, cfg['seconds']]
+    if kind == 'document':
+        return [kind, cfg['format'], cfg['name']]
+    if kind == 'notify':
+        return [kind, cfg['title']]
 
 
 def _access(project, graph):
@@ -234,29 +282,51 @@ def _access(project, graph):
     scope = dict(root=project['folder'], chains={}, sites=[])
     for node in graph['nodes']:
         cfg = node['config']
-        if node['type'] == 'file':
+        if node['type'] in ('file', 'image'):
             path = cfg['path']
             parts = files._parts(path)
             check(scope['root'], tr('Associa uma pasta local ao projeto antes de ler ficheiros.', 'Link a local folder to the project before reading files.'))
             check(scope['root'].isprintable(), tr('Escolhe uma pasta sem caracteres ocultos.', 'Choose a folder without hidden characters.'))
-            check(files._kind(parts[-1]) in files.READABLE, tr('Escolhe um formato de ficheiro suportado.', 'Choose a supported file format.'))
+            if node['type'] == 'image':
+                _image_path(path)
+                scope.setdefault('images', []).append(path)
+            else:
+                check(files._kind(parts[-1]) in files.READABLE, tr('Escolhe um formato de ficheiro suportado.', 'Choose a supported file format.'))
             with files._directory(scope['root'], parts[:-1]) as (fd, chain):
                 _check_file(fd, parts[-1], node)
                 scope['chains'][path] = chain
         elif node['type'] == 'site':
             scope['sites'].append(monitor.validate_url(cfg['url']))
+        else:
+            access = _private_access(node)
+            if access:
+                scope.setdefault('private', []).append(access)
     return scope
 
 
-def read_file(scope, path):
+def _read(scope, path, *, image=False):
     """Leitura pelo descritor da própria pasta revista. Também usa o adaptador de PC."""
     check(scope and isinstance(path, str) and path in scope['chains'], tr(*_EXPIRED))
+    check((path in scope.get('images', ())) == image, tr(*_EXPIRED))
     parts = files._parts(path)
     with files._directory(scope['root'], parts[:-1]) as (fd, chain):
         check(chain == scope['chains'][path], tr(*_FOLDER))
-        data, _ = files._file(fd, parts[-1], files.MAX_INPUT)
+        data, _ = files._file(fd, parts[-1], MAX_IMAGE if image else files.MAX_INPUT)
     check(data is not None, tr('Não encontrei o ficheiro na pasta do projeto.', 'File not found in the project folder.'))
-    return _clip(files._extract(data, files._kind(parts[-1])), files.MAX_READ)
+    return data
+
+
+def read_file(scope, path):
+    return _clip(files._extract(_read(scope, path), files._kind(path)), files.MAX_READ)
+
+
+def read_image(scope, path):
+    data = _read(scope, path, image=True)
+    _image_path(path)
+    signature = b'\x89PNG\r\n\x1a\n' if files._kind(path) == 'png' else b'\xff\xd8\xff'
+    check(len(data) <= MAX_IMAGE and data.startswith(signature),
+          tr('A imagem não corresponde ao formato indicado.', 'The image does not match the selected format.'))
+    return data
 
 
 def _detail(project, graph, scope, interval=0, name=''):
@@ -274,12 +344,51 @@ def _detail(project, graph, scope, interval=0, name=''):
     return '\n'.join(lines + [describe_access(graph, scope)]).rstrip()
 
 
+def _describe_private(access):
+    kind, *fields = access
+    if kind == 'memory':
+        action = {'remember': tr('Guardar na memória', 'Write to memory'),
+                  'recall': tr('Ler a memória', 'Read memory'),
+                  'exchange': tr('Ler e atualizar a memória', 'Read and update memory')}
+        return action[fields[0]] + ' · ' + fields[1]
+    if kind == 'compare':
+        return tr('Ler e atualizar o valor de comparação', 'Read and update comparison baseline') + ' · ' + fields[1]
+    if kind == 'database':
+        action = {'get': tr('Ler registo', 'Read record'), 'put': tr('Guardar registo', 'Write record'),
+                  'list': tr('Listar chaves', 'List keys'), 'delete': tr('Apagar registo', 'Delete record')}
+        return action[fields[0]] + ' · ' + ' · '.join(field for field in fields[1:] if field)
+    if kind == 'library':
+        return tr('Pesquisar na biblioteca deste projeto. Limite de resultados · ',
+                  'Search this project’s library. Result limit · ') + fields[0]
+    if kind == 'wait':
+        return tr('Aguardar um alerta das automatizações deste projeto sem ler a mensagem · ',
+                  'Wait for a project automation alert without reading the message · ') + fields[0] + ' s'
+    if kind == 'document':
+        return tr('Guardar o documento na caixa de entrada local da Mesa · ',
+                  'Save the document in the local canvas inbox · ') + fields[0].upper() + ' · ' + fields[1]
+    if kind == 'notify':
+        return (tr('Guardar um aviso na caixa de entrada local da Mesa · ',
+                   'Save a notification in the local canvas inbox · ') + fields[0] +
+                tr('. O aviso de sistema é genérico e segue as tuas preferências.',
+                   '. System alerts are generic and follow your preferences.'))
+    raise ValueError(tr(*_INCOMPATIBLE))
+
+
 def describe_access(graph, scope):
+    graph = _expanded(graph)
     lines = []
+    for node in graph['nodes']:
+        if node['type'] == 'subcircuit':
+            lines.append(tr('Incluir os acessos do subcircuito · ', 'Include access for subcircuit · ') +
+                         (node['config']['name'] or node['name']))
     if any(n['type'] == 'project' for n in graph['nodes']):
         lines.append(tr('Ler a descrição do projeto.', 'Read the project description.'))
     for path in scope['chains']:
-        lines.append(tr('Ler ficheiro · ', 'Read file · ') + str(Path(scope['root']) / path))
+        label = tr('Ler imagem · ', 'Read image · ') if path in scope.get('images', ()) else tr('Ler ficheiro · ', 'Read file · ')
+        lines.append(label + str(Path(scope['root']) / path))
+    private = [access for n in graph['nodes'] if (access := _private_access(n))]
+    check(private == scope.get('private', []), tr(*_INCOMPATIBLE))
+    lines.extend(_describe_private(access) for access in private)
     if scope['sites']:
         lines.append(tr('Consultar páginas HTTPS públicas. Cada site recebe o teu IP e o endereço pedido.',
                      'Read public HTTPS pages. Each website receives your IP address and the requested URL.'))
@@ -312,12 +421,12 @@ def _diagnose(app, project, d, catalog):
     for node in graph['nodes']:
         if node['id'] in incomplete:
             continue
-        part = dict(nodes=[node])
         try:
+            part = _expanded(dict(nodes=[node], edges=[]))
             _ready_models(part, app, catalog)
             _access(project, part)
         except mesa_engine.StepError as exc:
-            problems.append(exc)
+            problems.append(exc if exc.node_id == node['id'] else mesa_engine.StepError(node, str(exc)))
         except (ValueError, OSError) as exc:
             message = str(exc) if isinstance(exc, ValueError) else tr('Verifica o acesso à pasta.', 'Check folder access.')
             problems.append(mesa_engine.StepError(node, message))
@@ -348,9 +457,10 @@ def _manual(app, d, review, catalog):
     pid, target = d['pid'], d.get('target', '')
     project = app.get('projects', pid)
     graph = mesa_engine.validate(d.get('graph'), strict=True, target=target)
-    _ready_models(graph, app, catalog)
-    scope = _access(project, graph)
-    needs_access = any(n['type'] in ('site', 'file') for n in graph['nodes'])
+    expanded = _expanded(graph)
+    _ready_models(expanded, app, catalog)
+    scope = _access(project, expanded)
+    needs_access = bool(scope['chains'] or scope['sites'] or scope.get('private'))
     stepwise, retry = d.get('stepwise', False), d.get('retry', '')
     check(type(stepwise) is bool and type(retry) is str, tr(*_EXPIRED))
     if retry:
@@ -457,10 +567,11 @@ def _schedule(app, d, project, row, catalog):
     due, saved = 0, ''
     if minutes:
         graph = _decode(row['spec'], strict=True)
+        expanded = _expanded(graph)
         for node in graph['nodes']:
             mesa_engine.unattended(node)
-        _ready_models(graph, app, catalog)
-        scope = _access(project, graph)
+        _ready_models(expanded, app, catalog)
+        scope = _access(project, expanded)
         plan = ('schedule', project, cid, row['revision'], minutes, graph, scope, app.prefs.get('model'))
         if not d.get('token'):
             return _preview(app, plan, _detail(project, graph, scope, minutes, row['name']))
@@ -488,6 +599,8 @@ def handle(app, op, d, catalog=None):
               tr('O projeto já não está disponível.', 'The project is no longer available.'))
         return mesa_engine.simulate(d.get('graph'), d.get('samples'), d.get('target', ''))
     project = app.get('projects', pid)
+    if op in _DATA:
+        return mesa_state.handle(app, op, d, project)
     if op in _DRAFTS:
         return _draft(app, op, d, pid)
     if op == 'mesaCheck':
@@ -545,10 +658,11 @@ def tick(app, start, catalog=None):
     try:
         check(row['minutes'] in _INTERVALS, tr(*_INCOMPATIBLE))
         graph = _decode(row['spec'], strict=True)
+        expanded = _expanded(graph)
         for node in graph['nodes']:
             mesa_engine.unattended(node)
-        _ready_models(graph, app, catalog)
-        scope = _access(app.get('projects', pid), graph)
+        _ready_models(expanded, app, catalog)
+        scope = _access(app.get('projects', pid), expanded)
         check(scope == json.loads(row['scope']), tr(*_FOLDER))
     except (OSError, ValueError, TypeError, RecursionError) as exc:
         reason = str(exc) if isinstance(exc, mesa_engine.StepError) else tr(
@@ -564,7 +678,7 @@ def tick(app, start, catalog=None):
     running = app.mesa_running = (pid, cid)
     app.mesa_access = scope
 
-    def done(text, error, *, stopped=False, rejected=False):
+    def done(text, error, *, stopped=False, rejected=False, commit=None):
         # A fila do serviço chama esta função mesmo quando o utilizador cancelou.
         if getattr(app, 'mesa_running', None) is not running:
             return
@@ -575,7 +689,7 @@ def tick(app, start, catalog=None):
         if not current or not current['minutes'] or _authorization(current) != _authorization(row):
             return
         try:
-            check(_access(app.get('projects', pid), graph) == scope, tr(*_FOLDER))
+            check(_access(app.get('projects', pid), expanded) == scope, tr(*_FOLDER))
         except (ValueError, OSError):
             _pause(app, current, tr(*_FOLDER))
             return
@@ -606,6 +720,9 @@ def tick(app, start, catalog=None):
                            (_clip(message, 12000), _now(), failures, cid, pid, current['revision']))
             _record(app, current, status)
             hub.event(app, pid, label, tr('Execução agendada', 'Scheduled run'), state)
+            if status == 'ok' and commit is not None:
+                commit()
+        return status == 'ok'
 
     try:
         start(pid, graph, done)

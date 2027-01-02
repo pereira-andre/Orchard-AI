@@ -10,7 +10,7 @@ function mesaExecutionKey({nodes,edges}){
 function mesaEditor({root,find,btn,openSheet,sheet,types,notice,locked,before,paint,current,
                      selectMany,canvas,selection,blocks,clone}){
   const t=uiText
-  const inputs=['text','file','site','project']
+  const inputs=mesaData.sources
   const colors={green:t('Verde','Green'),blue:t('Azul','Blue'),amber:t('Âmbar','Amber'),
     purple:t('Roxo','Purple'),red:t('Vermelho','Red'),gray:t('Cinzento','Gray')}
   const uid=()=>'m'+crypto.getRandomValues(new Uint32Array(2)).join('')

@@ -1,4 +1,10 @@
 const symbols={
+database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
+number:'<path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/>',
+braces:'<path d="M9 3H7a2 2 0 0 0-2 2v5l-3 2 3 2v5a2 2 0 0 0 2 2h2m6-18h2a2 2 0 0 1 2 2v5l3 2-3 2v5a2 2 0 0 1-2 2h-2"/>',
+bell:'<path d="M3 17h18l-3-4V9a6 6 0 0 0-12 0v4zM10 20c1 2 3 2 4 0M12 2v1"/>',
+compare:'<path d="M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4"/>',
+inbox:'<path d="M3 12l4-8h10l4 8v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 12h5l2 3h4l2-3h5"/>',
 circuit:'<rect x="2" y="3" width="7" height="6" rx="1.6"/><rect x="15" y="15" width="7" height="6" rx="1.6"/><path d="M5.5 9v6a3 3 0 0 0 3 3H15M9 6h6"/><circle cx="18" cy="6" r="3"/>',
 play:'<path d="M6 4a1 1 0 0 1 1.6-.8l13 8a1 1 0 0 1 0 1.6l-13 8A1 1 0 0 1 6 20z" fill="currentColor" stroke="none"/>',
 branch:'<path d="M2 12h6m0 0c5 0 3-7 9-7h4m-3-3 3 3-3 3M8 12c5 0 3 7 9 7h4m-3-3 3 3-3 3"/>',
