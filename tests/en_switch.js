@@ -13,6 +13,16 @@
       await smartFlush()
       if((await rpc('smartResume')).drafts.length)throw Error('Restored a command '+command)
     }
+    // Editing a tool draft cannot turn its contents into a persisted message.
+    set('#prompt','example')
+    await smartFlush()
+    if((await rpc('smartResume')).drafts.length)throw Error('Stripped command text persisted')
+    if($('#toolsNote').hidden||!$('#toolsNote').textContent.includes('Clear'))throw Error('Missing recovery hint')
+    a('settings');set('#uiLanguage','pt');a('submit')
+    await wait(()=>$('#err')?.textContent.includes('draft'))
+    if($('#prompt').value!=='example')throw Error('Edited command lost on switching')
+    a('close')
+    set('#prompt','')
     set('#prompt','A draft to keep')
     a('settings')
     set('#uiLanguage','pt')
