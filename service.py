@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import files
 from orchard_language import tr, english, set_language
-import mesa_run, mesa_store, mesa_delivery, mesa_team
+import mesa_history, mesa_run, mesa_store, mesa_delivery, mesa_team
 import operations as ops
 import model_catalog as catalog
 import model_choice
@@ -175,6 +175,7 @@ class Orchard:
         db.executescript(library_local.SCHEMA + generation.SCHEMA + media_local.SCHEMA + routines.SCHEMA
                          + bookshelf.SCHEMA + performance.SCHEMA + smart.SCHEMA + orchard_hub.SCHEMA + orchard_flows.SCHEMA)
         mesa_store.schema(db)
+        mesa_history.schema(db)
         mesa_delivery.schema(db)
         mesa_team.schema(db)
 

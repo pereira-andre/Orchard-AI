@@ -1,0 +1,44 @@
+/* Playback uses a separate, read-only view of the diagram. */
+#mesa #ms-sheet:has(.mh-view){width:min(834px,94vw);max-height:94vh}
+#mesa .mh-view{min-width:0}
+#mesa .mh-view .mh-select{margin:0;font-weight:500;overflow:hidden;text-overflow:ellipsis}
+#mesa .mh-summary,#mesa .mh-controls,#mesa .mh-detail{display:flex;align-items:center;gap:10px;font-size:12.5px}
+#mesa .mh-summary{gap:9px;color:var(--sub);margin:13px 0}
+#mesa .mh-badge{display:inline-flex;align-items:center;gap:5px;border-radius:20px;padding:3px 10px 3px 7px;font-size:12px;font-weight:540}
+#mesa .mh-badge.good{color:var(--focus);background:var(--tint)}
+#mesa .mh-badge.warn{color:var(--red);background:color-mix(in srgb,var(--red) 10%,var(--bg))}
+#mesa .mh-viewport{width:100%;max-height:clamp(170px,34vh,300px);overflow:auto;border:1px solid var(--line);border-radius:13px;background:radial-gradient(var(--line) 1px,transparent 1.2px) 2px 2px/13px 13px,var(--side);overscroll-behavior:contain}
+#mesa .mh-plot{position:relative;margin:0 auto}
+#mesa .mh-plot>svg{display:block;position:absolute;inset:0;pointer-events:none}
+#mesa .mh-plot g{color:var(--faint)}
+#mesa .mh-plot g path{stroke:currentColor;stroke-width:1.6;fill:none}
+#mesa .mh-plot g.mh-used{color:var(--focus)}
+#mesa .mh-plot g.mh-used path{stroke-width:2.4}
+#mesa .mh-plot g.mh-ignored path{stroke-dasharray:3 4}
+#mesa .mh-plot text{fill:currentColor;font:600 10.5px -apple-system,BlinkMacSystemFont,sans-serif;paint-order:stroke;stroke-width:4px;stroke:var(--side);text-anchor:middle}
+#mesa .mh-plot .mh-node{position:absolute;background:var(--bg);border:1px solid var(--rim);border-radius:12px;width:138px;height:64px;box-shadow:var(--shadow);justify-content:flex-start;gap:8px;white-space:normal;line-height:1.15;padding:6px 9px}
+#mesa .mh-node i{display:flex;background:color-mix(in srgb,var(--mh-color) 14%,var(--bg));color:color-mix(in srgb,var(--mh-color) 82%,var(--txt));border-radius:8px;padding:6px}
+#mesa .mh-node b{font-size:12px;font-weight:570;overflow-wrap:anywhere}
+#mesa .mh-node small{font-size:11.5px;margin-top:3px}
+#mesa .mh-node[data-status=done]{border-color:color-mix(in srgb,var(--focus) 42%,var(--rim))}
+#mesa .mh-node[data-status=done] small{color:var(--focus)}
+#mesa .mh-node[data-status=skipped]{border-style:dashed;color:var(--sub)}
+#mesa .mh-node:is([data-status=error],[data-status=stopped],[data-status=rejected]) small{color:var(--red)}
+#mesa .mh-node[aria-current=step],#mesa .mh-node:enabled:hover{border-color:var(--focus);box-shadow:0 0 0 3px var(--tint)}
+#mesa .mh-controls{margin:14px 0 12px;gap:6px}
+#mesa .mh-controls button{border:1px solid var(--line);border-radius:10px;min-height:34px}
+#mesa .mh-controls [data-mh=play]{background:var(--btn);border-color:var(--btn);color:white}
+#mesa .mh-controls input[type=range]{appearance:auto;flex:1;min-width:30px;width:auto;padding:0;border:none;cursor:pointer;margin:0 6px}
+#mesa .mh-controls output{font-variant-numeric:tabular-nums;color:var(--sub);text-align:right;min-width:48px}
+#mesa .mh-detail{padding:10px 13px;border-radius:10px;background:var(--side);align-items:baseline;color:var(--sub)}
+#mesa .mh-detail strong{font-weight:570;color:var(--txt)}
+#mesa .mh-time{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+#mesa .mh-hint{margin-top:11px}
+#mesa .mh-privacy{margin-right:auto;line-height:1.35;flex:1}
+#mesa [data-mh=clear]{color:var(--sub)}
+#mesa [data-mh=clear]:hover{color:var(--red)}
+@media(max-height:585px){
+  #mesa .mh-viewport{max-height:152px}
+  #mesa #ms-sheet:has(.mh-view) .ms-scroll{padding:10px 14px}
+  #mesa .mh-summary,#mesa .mh-controls{margin:8px 0}
+}

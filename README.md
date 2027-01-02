@@ -1,6 +1,6 @@
 # Orchard AI
 
-[Português](README.pt.md) · **English** | [Version 4.0.1 · build 26](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.1) | [Agent Canvas guide](Guia-Mesa.en.md)
+[Português](README.pt.md) · **English** | [Version 4.1.0 · build 27](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.1.0) | [Agent Canvas guide](Guia-Mesa.en.md)
 
 Orchard is a local AI assistant for Mac, Windows and Linux. It groups chats and documents by project, shows the passages behind an answer and lets you review proposed code changes before applying them. With a model installed, you can chat and search your documents offline.
 
@@ -8,15 +8,28 @@ In **Agent Canvas**, [build a reusable team](#build-a-team-in-agent-canvas), [tu
 
 | Platform | Download | Getting started |
 |---|---|---|
-| macOS 26 or later · Apple Silicon | [Mac ZIP](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/Orchard-AI-4.0.1-Mac-arm64.zip) | [Mac requirements](#mac) · [Update an existing installation](#update-your-mac-to-version-401) |
-| Windows x64 | [Windows ZIP](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/Orchard-AI-4.0.1-Windows-x64.zip) | Extract the entire folder and open `OrchardAI.exe`. |
-| Linux x64 | [Linux TAR.GZ](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/Orchard-AI-4.0.1-Linux-x64.tar.gz) | Extract the entire folder and run `./OrchardAI/OrchardAI`. |
+| macOS 26 or later · Apple Silicon | [Mac ZIP](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.1.0/Orchard-AI-4.1.0-Mac-arm64.zip) | [Mac requirements](#mac) · [Update an existing installation](#update-your-mac-to-version-410) |
+| Windows x64 | [Windows ZIP](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.1.0/Orchard-AI-4.1.0-Windows-x64.zip) | Extract the entire folder and open `OrchardAI.exe`. |
+| Linux x64 | [Linux TAR.GZ](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.1.0/Orchard-AI-4.1.0-Linux-x64.tar.gz) | Extract the entire folder and run `./OrchardAI/OrchardAI`. |
 
 Chat models and the optional image generator are separate downloads. The packages contain no chats or personal data. Mac users need Orchard’s Python and MLX environment. On [Windows and Linux](#windows-and-linux), the setup wizard asks for permission to install missing components.
 
 **Choose your language** under **Settings → General → Language / Idioma**. In Portuguese, open **Definições → Geral → Idioma / Language**. Select **English**, **Português (Portugal)** or **System language** and save. The default uses Portuguese on Portuguese-language systems and English elsewhere. Finish your current task and save any drafts first. The window reloads with your existing chats and projects.
 
 The [Agent Canvas guide](Guia-Mesa.en.md) and [Windows and Linux manual](desktop/README.md) are available in English. The other detailed guides are in Portuguese.
+
+## What’s new in Agent Canvas 4.1
+
+Want to know which orders are missing from a dispatch log? Connect two **Website** blocks to **Merge → Agent → Result**. Give the agent the task “List orders missing from the dispatch log.” Open **Test → Diagnostics & estimates** to see which sources can load together, how many model calls to expect and where to fix an incomplete block. [See how the estimate works](Guia-Mesa.en.md#inspect-dependencies-and-estimate-a-run).
+
+![Two websites feed a comparison, followed by Marta and the daily brief](docs/images/mesa-inspect.en.png)
+
+- In **[Templates](Guia-Mesa.en.md#reuse-a-circuit-from-the-library)**, search examples and project designs, preview the wiring and reuse a copy without granting access.
+- **[Copilot](Guia-Mesa.en.md#review-a-circuit-with-copilot)** can suggest where to ask for human approval. Preview the change, apply it to your drawing and undo it if needed.
+- **Parallel reads** let compatible circuits read up to three independent websites, files or images at once. Review access before running. Agents and deliveries still run one at a time.
+- **[Run history](Guia-Mesa.en.md#replay-a-run-without-repeating-its-actions)** shows which branch ran and how long each step took. Replay uses local records without calling the model or sending another alert.
+
+![Following the Yes branch during playback of a request](docs/images/mesa-history.en.png)
 
 ## Safer editing and schedule recovery
 
@@ -143,7 +156,7 @@ The [optional vault](Começar.md#cofre-local) protects the database. Use [encryp
 
 **File** reads a text excerpt. Connect **Image** directly to an **Agent** with a vision model to analyze a PNG or JPEG in the project folder. **Library** searches enabled project documents and cites its sources. **Website** reads a public HTTPS page and requires internet access. Review these sources, saved data and deliveries before granting access, including those inside subcircuits. **Code** supports a limited set of text expressions and cannot run terminal commands.
 
-To repeat a circuit, save it and click the clock. Review the requested access before approving an interval of 1, 6 or 24 hours. Keep the computer awake, Orchard running and the vault unlocked. The clock shows the most recent scheduled result. Saving changes to the execution steps pauses the schedule and clears that result. Circuits with **Approval** or a manual signal require a manual run. For built-in price and text alerts, see [Automations](#schedule-a-task).
+To repeat a circuit, save it and click the clock beside **Save**. Review the requested access before approving an interval of 1, 6 or 24 hours. Keep the computer awake, Orchard running and the vault unlocked. The clock shows the most recent scheduled result. Saving changes to the execution steps pauses the schedule and clears that result. Circuits with **Approval** or a manual signal require a manual run. For built-in price and text alerts, see [Automations](#schedule-a-task).
 
 ## Optional LocalMaxxer on Mac
 
@@ -244,6 +257,7 @@ Use **Settings → Advanced → Developer recovery** to restore the code and the
 
 | Release | Highlights | Mac package |
 |---|---|---|
+| [4.1.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.1.0) | Agent Canvas copilot, diagnostics, parallel reads, replay and circuit library | [Orchard-AI-4.1.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.1.0/Orchard-AI-4.1.0-Mac-arm64.zip) |
 | [4.0.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.1) | Safer drafts, clearer schedules and agent checks | [Orchard-AI-4.0.1-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/Orchard-AI-4.0.1-Mac-arm64.zip) |
 | [4.0.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.0) | Persistent teams, live wire inspection and subcircuit updates | [Orchard-AI-4.0.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.0/Orchard-AI-4.0.0-Mac-arm64.zip) |
 | [3.9.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.9.0) | Typed wires, memory, events, reports and reusable subcircuits | [Orchard-AI-3.9.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.9.0/Orchard-AI-3.9.0-Mac-arm64.zip) |
@@ -270,23 +284,23 @@ Use **Settings → Advanced → Developer recovery** to restore the code and the
 | [1.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.1) | Reasoning and tools | [Orchard-AI-1.1.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.1/Orchard-AI-1.1.zip) |
 | [1.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.0) | First local release | [Orchard-AI-1.0.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.0/Orchard-AI-1.0.zip) |
 
-## Update your Mac to version 4.0.1
+## Update your Mac to version 4.1.0
 
-Compatible builds of 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0, 2.6.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.4.1, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0 and 4.0.0 can upgrade directly to 4.0.1. Quit Orchard with **⌘Q** and make a private backup of `~/Library/Application Support/Orchard AI`.
+Compatible builds of 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0, 2.6.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.4.1, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0, 4.0.0 and 4.0.1 can upgrade directly to 4.1.0. Quit Orchard with **⌘Q** and make a private backup of `~/Library/Application Support/Orchard AI`.
 
-From [release 4.0.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.0.1), download the **Mac-arm64** ZIP, the [.command installer](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/Instalar-Orchard-AI-4.0.1.command) and [SHA256SUMS.txt](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.0.1/SHA256SUMS.txt) into the same folder. In Terminal, verify both checksums from that folder.
+From [release 4.1.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v4.1.0), download the **Mac-arm64** ZIP, the [.command installer](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.1.0/Instalar-Orchard-AI-4.1.0.command) and [SHA256SUMS.txt](https://github.com/pereira-andre/Orchard-AI/releases/download/v4.1.0/SHA256SUMS.txt) into the same folder. In Terminal, verify both checksums from that folder.
 
 ```sh
 grep -E 'Mac-arm64|[.]command$' SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
-If both checks pass, open `Instalar-Orchard-AI-4.0.1.command` and type `INSTALL` or `INSTALAR` to confirm. The installer saves the previous app for recovery. Check the installed version and reopen an existing chat.
+If both checks pass, open `Instalar-Orchard-AI-4.1.0.command` and type `INSTALL` or `INSTALAR` to confirm. The installer saves the previous app for recovery. Check the installed version and reopen an existing chat.
 
 For subsequent updates, use [Tools → Maintenance → Updates](Guia-Manutencao.md#atualizar-pelo-github). The built-in check uses GitHub CLI or a read-only token. Automatic checks are optional and installation requires confirmation.
 
 ## Restore an earlier version
 
-**Before opening a version without vault support, turn off encryption in 4.0.1.** Pause agents and automations before downgrading. Version 2.5.0 presents summaries and tasks involving prices, excerpts or additional reminders as local reminders. Avoid editing them there to preserve their 2.6.0 rules.
+**Before opening a version without vault support, turn off encryption in 4.1.0.** Pause agents and automations before downgrading. Version 2.5.0 presents summaries and tasks involving prices, excerpts or additional reminders as local reminders. Avoid editing them there to preserve their 2.6.0 rules.
 
 1. Quit Orchard AI with **⌘Q**. Save a copy of the current app and `~/Library/Application Support/Orchard AI` before opening an older version. All versions share the local database.
 2. Choose a version under [Releases](https://github.com/pereira-andre/Orchard-AI/releases). Download its Mac ZIP and **SHA256SUMS.txt**. The “Source code” archives contain the project’s source files. Choose the ZIP whose name starts with Orchard-AI to get the app.
@@ -297,7 +311,7 @@ The Mac apps are signed locally. If macOS blocks a downloaded package, use a tru
 
 ## Build from source
 
-Version 4.0.1 keeps your history and reuses installed models. Document search uses a local word index and needs no additional model. The service creates new database tables on startup. Install the optional image generator separately as described in the [image guide](Começar.md#imagens).
+Version 4.1.0 keeps your history and reuses installed models. Document search uses a local word index and needs no additional model. The service creates new database tables on startup. Install the optional image generator separately as described in the [image guide](Começar.md#imagens).
 
 On Mac, install the Xcode build tools and run `./build.sh` from the project root. The resulting app is at `build/Orchard AI.app`.
 

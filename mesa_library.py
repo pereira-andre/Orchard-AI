@@ -1,4 +1,6 @@
 """Private project templates, design revisions and visual annotations."""
+import json
+
 import files
 from orchard_language import tr
 from orchard_hub import check
@@ -9,7 +11,7 @@ VERSIONS = 12
 TEMPLATES = 32
 COLORS = {'green', 'blue', 'amber', 'purple', 'red', 'gray'}
 ACTIONS = {'mesaClearVersions', 'mesaVersions', 'mesaRestoreDraft', 'mesaTemplates', 'mesaMakeTemplate',
-           'mesaTemplate', 'mesaDeleteTemplate'}
+           'mesaTemplate', 'mesaDeleteTemplate', 'mesaRenameTemplate', 'mesaTemplateFit'}
 _MISSING = ('O desenho já não está disponível. Volta a abrir a lista.',
             'That design is no longer available. Reopen the list.')
 
@@ -83,6 +85,20 @@ def restore_record(record):
                   spec=store._restored_spec(record['spec']))
 
 
+def _overview(graph):
+    """Emit only counts and block kinds, including nested capabilities."""
+    kinds = set()
+
+    def walk(nodes):
+        for node in nodes:
+            kinds.add(node['type'])
+            if node['type'] == 'subcircuit' and node['config']['design']:
+                walk(json.loads(node['config']['design'])['nodes'])
+
+    walk(graph['nodes'])
+    return dict(blocks=len(graph['nodes']), types=sorted(kinds))
+
+
 def handle(app, op, d, pid):
     import mesa_store as store
     db = app.db
@@ -92,6 +108,24 @@ def handle(app, op, d, pid):
         query, owner = ' FROM orchard_circuit_versions WHERE circuit=?', circuit['id']
     else:
         query, owner = ' FROM orchard_mesa_templates WHERE pid=?', pid
+    if op == 'mesaTemplateFit':
+        # Preview an insertion in the current drawing. The normal validator
+        # also enforces nested depth, expanded size and a unique Text input.
+        # Do not resolve profiles or open a source to render the gallery.
+        store._portable(dict(name='Preview', graph=d.get('graph')))
+        return dict(fits=True)
+    if op == 'mesaTemplates' and d.get('overview') is True:
+        rows = db.execute('SELECT id,name,created,spec' + query + ' ORDER BY rowid DESC', (owner,))
+        items = []
+        for row in rows:
+            item = dict(id=row['id'], name=row['name'], created=row['created'])
+            try:
+                item.update(_overview(store._decode(row['spec'])))
+            except ValueError:
+                # A damaged entry must remain deletable without hiding its peers.
+                item.update(blocks=0, types=[])
+            items.append(item)
+        return dict(items=items)
     if op in ('mesaVersions', 'mesaTemplates'):
         rows = db.execute('SELECT id,name,created' + query + ' ORDER BY rowid DESC', (owner,))
         return dict(items=[dict(row) for row in rows])
@@ -112,6 +146,11 @@ def handle(app, op, d, pid):
     check(isinstance(key, str) and key, tr(*_MISSING))
     row = db.execute('SELECT name,spec' + query + ' AND id=?', (owner, key)).fetchone()
     check(row, tr(*_MISSING))
+    if op == 'mesaRenameTemplate':
+        name = routines._text(d.get('name'), 80, True)
+        check(row['name'] == d.get('previous'), tr(*_MISSING))
+        db.execute('UPDATE orchard_mesa_templates SET name=? WHERE id=? AND pid=?', (name, key, pid))
+        return dict(saved=True)
     if op == 'mesaDeleteTemplate':
         db.execute('DELETE FROM orchard_mesa_templates WHERE id=? AND pid=?', (key, pid))
         return dict(deleted=True)

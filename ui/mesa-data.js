@@ -203,15 +203,34 @@ function mesaRecords({call,openSheet,ask,btn,sheet,notice,active,types,describe,
     if(Array.from(design).length>256000)throw Error(t('O desenho excede 256 000 caracteres.','The design exceeds 256,000 characters.'))
     return {name:it.name,design}
   }
-  function applyCopy(n,config){
+  function candidateGraph(n,config){
+    const parent=graph()
+    return {...parent,nodes:parent.nodes.map(b=>b===n?{...b,config}:b)}
+  }
+  async function applyCopy(candidate){
+    const {n,config,id,revision}=candidate
+    const panel=sheet.firstElementChild
+    const valid=()=>ready()&&sheet.open&&sheet.firstElementChild===panel&&current()===n&&
+      (!n.config.design||proposal===candidate)
+    if(!valid())return false
+    // Saved drafts may still have missing wires. Check the entire candidate,
+    // including the parent's size and depth limits, before changing undo history.
+    await call('TemplateFit',{graph:candidateGraph(n,config)})
+    if(!valid())return false
+    const list=await savedDesigns()
+    if(!valid())return false
+    if(!list.some(s=>s.id===id&&s.revision===revision))
+      throw Error(t('O circuito mudou entretanto. Compara as versões de novo.','The circuit has changed. Compare versions again.'))
     before()
     n.config=config
     sheet.close()
     paint()
+    return true
   }
   function bindSub(el){
     const n=current(), it=choices[Number(el.dataset.index)]
-    if(n?.type==='subcircuit'&&!n.config.design&&it)applyCopy(n,copySettings(it))
+    if(n?.type==='subcircuit'&&!n.config.design&&it)
+      return applyCopy({n,config:copySettings(it),id:it.id,revision:it.revision})
   }
   async function savedDesigns(){
     const list=(await call('List')).items
@@ -241,8 +260,7 @@ function mesaRecords({call,openSheet,ask,btn,sheet,notice,active,types,describe,
     if(changes){
       // Check the complete parent, including nested size/depth limits. No new settings
       // reach the editor until the user applies this exact, reviewed revision.
-      const candidate={...graph(),nodes:graph().nodes.map(b=>b===n?{...b,config}:b)}
-      const check=await call('Check',{graph:candidate})
+      const check=await call('Check',{graph:candidateGraph(n,config)})
       if(!ready()||current()!==n)return
       const problems=check.issues.filter(i=>i.node===n.id)
       proposal={n,config,id:it.id,revision:it.revision}
@@ -261,11 +279,7 @@ function mesaRecords({call,openSheet,ask,btn,sheet,notice,active,types,describe,
   async function updateSub(){
     const saved=proposal
     if(!saved||current()!==saved.n)return
-    const list=await savedDesigns()
-    if(!ready()||current()!==saved.n||proposal!==saved||!sheet.open)return
-    if(!list.some(s=>s.id===saved.id&&s.revision===saved.revision))
-      throw Error(t('O circuito mudou entretanto. Compara as versões de novo.','The circuit has changed. Compare versions again.'))
-    applyCopy(saved.n,saved.config)
+    if(!await applyCopy(saved))return
     notice(t('Cópia atualizada. Podes desfazer antes de guardar.','Copy updated. You can undo this before saving.'))
   }
   function inspectSub(){
@@ -281,7 +295,8 @@ function mesaRecords({call,openSheet,ask,btn,sheet,notice,active,types,describe,
     }).join(''),btn('chooseSub','folder',t('Trocar circuito','Replace circuit')))
   }
   sheet.addEventListener('close',()=>{if(!sheet.open){entry=null;record=null;choices=[];proposal=null}})
-  return {sync:{chooseSub:()=>chooseSub(),bindSub,inspectSub},async:{
+  return {sync:{chooseSub:()=>chooseSub(),inspectSub},async:{
+    bindSub,
     compareSub:()=>compareSub(),reviewSub:el=>compareSub(choices[Number(el.dataset.index)]?.id),updateSub,
     inbox,openEntry,data,openRecord,openInbox:inbox,
     deleteEntry:()=>remove('InboxDelete',{entry:entry.id},inbox),

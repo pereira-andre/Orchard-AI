@@ -106,6 +106,7 @@ const mesa=(()=>{
         <div class="ms-mode">${btn('simple','bulb',uiText('Simples','Simple'))}${btn('advanced','circuit',uiText('Avançado','Advanced'))}</div>
         <div class="ms-strip">
           ${btn('searchBlocks','search','',uiText('Procurar blocos · ⌘/Ctrl K','Find blocks · ⌘/Ctrl K'))}
+          ${btn('history','clock','',uiText('Histórico de execuções','Run history'))}
           ${btn('note','pin','',uiText('Adicionar nota','Add note'))}
           ${btn('pasteBlocks','doc','',uiText('Colar blocos','Paste blocks'))}
         </div>
@@ -114,7 +115,7 @@ const mesa=(()=>{
         <div id="ms-team"></div>
         <div class="ms-blocks">${palette()}</div>
         <div class="ms-records">${btn('inbox','inbox',uiText('Caixa','Inbox'))}${btn('data','database',uiText('Dados','Data'))}</div>
-        <div class="ms-examples">${btn('autosave','save',uiText('Auto. desligado','Autosave off'))}${btn('examples','book',uiText('Exemplos','Examples'))}${btn('help','bulb',uiText('Como usar','How to use'))}</div>
+        <div class="ms-examples">${btn('browseLibrary','folder',uiText('Modelos','Templates'))}${btn('autosave','save',uiText('Auto. desligado','Autosave off'))}${btn('examples','book',uiText('Exemplos','Examples'))}${btn('help','bulb',uiText('Como usar','How to use'))}</div>
       </div>
       <div class="ms-area">
         <div id="ms-host"></div>
@@ -188,6 +189,12 @@ const mesa=(()=>{
     const records=mesaRecords({call,openSheet,ask,btn,sheet,notice,active,types,describe:describeHere,items:()=>items,graph:()=>graph,member:id=>team.get(id),current:()=>node(selected),before,paint})
     const team=mesaTeam({root,call,openSheet,ask,btn,sheet,notice,active,projectId,current:()=>node(selected),
       before,paint,change,add:addMember,types})
+    let parallel=true, recordHistory=true
+    const inspect=mesaInspect({call:(op,data)=>call(op,{...data,parallel}),openSheet,sheet,btn,graph:()=>graph,select,types,member:id=>team.get(id),active:()=>active()&&!job})
+    const playback=mesaHistory({call,openSheet,sheet,btn,ask,active,types,labels})
+    const copilot=mesaCopilot({call,openSheet,sheet,btn,types,active,graph:()=>graph,select,
+      replace:(next,id)=>{before();graph=next;select(id);canvas.fit()},
+      begin:id=>{dropRetry();notice('');job=id;run=Object.create(null);result={state:'running',plan:true,copilot:true}}})
     // A portable design never selects a profile. Rebind the local copy, even when
     // references are several levels down, without changing the saved source.
     function teamLinks(n,selectProfile){
@@ -454,7 +461,7 @@ const mesa=(()=>{
       runBtn.innerHTML=job?icon('stop',15)+uiText('Parar','Stop'):icon('play',16)+uiText('Executar','Run')
       const status=find('#ms-status')
       status.disabled=!result&&!job
-      status.textContent=waiting?uiText('A aguardar confirmação','Awaiting confirmation'):automatic?uiText('Execução agendada','Scheduled run'):job?(result?.plan?uiText('A desenhar…','Designing…'):uiText('A executar…','Running…')):
+      status.textContent=waiting?uiText('A aguardar confirmação','Awaiting confirmation'):automatic?uiText('Execução agendada','Scheduled run'):job?(result?.copilot?uiText('A analisar…','Reviewing…'):result?.plan?uiText('A desenhar…','Designing…'):uiText('A executar…','Running…')):
         result?labels[result.state]+uiText(' · Ver passos',' · View steps'):counts(graph)
       status.classList.toggle('ms-on',!!result)
       find('#ms-hint').hidden=!!(result||job||!graph.nodes.length||selection.length||item.id)
@@ -486,7 +493,8 @@ const mesa=(()=>{
       if(!dirty())return apply()
       ask(uiText('Trocar de circuito?','Switch circuits?'),`<p>${uiText('As alterações que ainda não guardaste em «'+esc(title.value)+'» vão perder-se.', 'You will lose unsaved changes to “'+esc(title.value)+'”.')}</p>`,uiText('Descartar e abrir','Discard and open'),apply,true)
     }
-    const archive=mesaLibrary({call,ref,openSheet,ask,btn,sheet,
+    const archive=mesaLibrary({call,ref,openSheet,ask,btn,sheet,types,examples,sample,describe:describeHere,member:id=>team.get(id),
+      insert:p=>editor.add('subcircuit',undefined,undefined,{},p),
       current:()=>({name:title.value,graph}),
       openDraft:(draft,history)=>change(history?{...item,...draft}:draft,true)
     })
@@ -546,7 +554,7 @@ const mesa=(()=>{
       notice(uiText('Circuito guardado em ','Circuit saved in ')+project().name+'.')
     }
     async function applySchedule(){
-      const data={...ref(),minutes:Number(find('#ms-minutes').value)}
+      const data={...ref(),minutes:Number(find('#ms-minutes').value),parallel}
       sheet.close()
       if(data.minutes&&!await checkBlocks({graph,automatic:true}))return
       const res=await call('Schedule',data)
@@ -562,10 +570,12 @@ const mesa=(()=>{
     }
     function plan(){
       openSheet(uiText('Criar com IA','Create with AI'),`<p>${uiText('Descreve as entradas, as tarefas e o resultado. O modelo local vai propor um novo circuito para reveres.','Describe the inputs, tasks and result. The local model will draft a circuit for you to review.')}</p>
+        ${graph.nodes.length?btn('copilot','wand',uiText('Analisar este circuito com o copiloto','Review this circuit with Copilot'),'','ms-outline'):''}
         <label>${uiText('O que queres automatizar?','What would you like to automate?')}<textarea id="ms-request" maxlength="4000" rows="5" placeholder="${uiText('Lê o ficheiro notas.txt, pede à Rita para extrair prazos e mostra o resultado.','Read notes.txt, ask Rita to extract deadlines and show the result.')}"></textarea></label>
         <p>${uiText('O modelo recebe o pedido e os tipos de bloco da Mesa. A proposta só é executada quando o pedires.','The model receives your request and the available block types. The circuit runs only when you ask.')}</p>`,
         btn('dismiss','',uiText('Cancelar','Cancel'))+btn('generate','wand',uiText('Criar proposta','Create draft'),'','ms-primary'))
       find('#ms-request').value=request
+      find('#ms-request').oninput=e=>{request=e.target.value}
       find('#ms-request').focus()
     }
     function preview(p){
@@ -616,12 +626,18 @@ const mesa=(()=>{
       if(!graph.nodes.length)return runHistory()
       const row=(key,symbol,label,tip)=>'<button data-m="'+key+'" class="ms-row">'+icon(symbol,19)+'<span>'+label+'<small>'+tip+'</small></span>'+icon('chev',14)+'</button>'
       openSheet(uiText('Testar o circuito','Test circuit'),
+        row('copilot','wand',uiText('Copiloto','Copilot'),uiText('Analisa este desenho com o modelo local e revê sugestões.','Review this design with the local model and explore suggestions.'))+
+        row('inspectPlan','search',uiText('Diagnóstico e previsão','Diagnostics & estimates'),uiText('Consulta dependências, recursos e problemas antes de executar.','See dependencies, costs and issues before running.'))+
+        row('history','clock',uiText('Histórico de execuções','Run history'),uiText('Reproduz o percurso sem voltar a executar.','Replay the path without running the circuit again.'))+
         row('check','check',uiText('Verificar blocos','Check blocks'),uiText('Verifica ligações, campos, modelos e ficheiros sem abrir o conteúdo.','Check connections, fields, models and files without reading the contents.'))+
         row('samples','text',uiText('Simular com amostras','Simulate with samples'),uiText('Experimenta o percurso offline sem ler origens nem chamar modelos.','Preview the path offline without reading sources or calling models.'))+
         row('steps','play',uiText('Executar passo a passo','Run step by step'),uiText('Execução real. Confirmas cada bloco antes de avançar.','Live run. Confirm each block before moving on.'))+
+        '<label class="ms-parallel"><input id="ms-parallel" type="checkbox" '+(parallel?'checked':'')+'>'+uiText('Ler origens independentes em paralelo · até três','Read independent sources in parallel · up to three')+'</label>'+
+        '<label class="ms-parallel"><input id="ms-record" type="checkbox" '+(recordHistory?'checked':'')+'>'+uiText('Guardar percurso manual sem conteúdos · nesta sessão','Keep manual run paths without contents · this session')+'</label>'+
         row('runHistory','clock',uiText('Execuções desta sessão','Runs this session'),uiText('Consulta dados e motivos de interrupção até saíres da Mesa.','Review inputs, outputs and stop reasons until you close the canvas.'))+
         (checkpoint?row('retry','undo',uiText('Repetir a partir da falha','Retry from failure'),uiText('Reutiliza leituras e respostas anteriores durante 15 minutos.','Reuse earlier reads and responses for up to 15 minutes.')):''))
     }
+    sheet.addEventListener('change',e=>{if(e.target.id==='ms-parallel')parallel=e.target.checked;if(e.target.id==='ms-record')recordHistory=e.target.checked})
     function samples(){
       const fields=graph.nodes.filter(n=>mesaData.sources.includes(n.type)||['library','agent'].includes(n.type)).map(n=>{
         const agent=n.type==='agent', hint=agent?uiText('Em branco, passa a entrada.','Leave blank to pass the input through.'):uiText('Texto de exemplo','Sample text')
@@ -717,7 +733,7 @@ const mesa=(()=>{
       stop.setAttribute('aria-label',stop.title)
     }
     async function execute(target='', {stepwise=false,retry='',isolated=null}={}){
-      const data={graph:isolated||graph,target,stepwise,retry}
+      const data={graph:isolated||graph,target,stepwise,retry,parallel,recordHistory,circuit:item.id||''}
       if(!await checkBlocks(data))return
       const res=await call('Review',data)
       const start=async()=>{
@@ -776,7 +792,10 @@ const mesa=(()=>{
       }
       if(waiting){waiting=null;confirm=null;sheet.close()}
       job=''
-      if(result?.plan){
+      if(result?.copilot){
+        result=null
+        if(e.state!=='stopped')copilot.answer(e.plan,e.error)
+      }else if(result?.plan){
         result=null
         if(e.plan){request='';preview(e.plan)}
         else if(e.state==='error')notice(e.error+uiText(' Volta a «Criar com IA» para ajustar o pedido.',' Return to Create with AI to adjust your request.'))
@@ -785,6 +804,8 @@ const mesa=(()=>{
         if(e.rejected)e={...e,state:'rejected'}
         result=e
         if(e.retry&&!lastRun?.isolated)checkpoint={job:e.job,node:e.node,target:lastRun?.target,stepwise:lastRun?.stepwise}
+        // A faster source may have completed before an earlier branch failed.
+        for(const id of e.finishedReads||[])if(run[id]?.state==='running')run[id].state='done'
         if((e.state==='error'||e.rejected)&&e.node)run[e.node]={...run[e.node],state:e.state,text:e.error}
         if(e.state!=='done')for(const s of Object.values(run))if(['running','waiting'].includes(s.state))s.state='stopped'
         remember(e)
@@ -820,6 +841,8 @@ const mesa=(()=>{
         return
       }
       if(job&&!(waiting&&key==='accept')&&!['dismiss','run','hide','report','fit','plus','minus','focus'].includes(key))return
+      if(!locked()&&key==='insertTemplate')return archive.insert()
+      if(!locked()&&key==='inspectFocus')return inspect.focus(el)
       if(!locked()&&Object.hasOwn(team.sync,key))return team.sync[key](el)
       if(!locked()&&Object.hasOwn(records.sync,key))return records.sync[key](el)
       if(!locked()&&Object.hasOwn(editor.commands,key))return editor.commands[key](el)
@@ -857,6 +880,9 @@ const mesa=(()=>{
         case 'examples':return openSheet(uiText('Começar com um exemplo','Start with an example'),examples.map(([name,detail,t],i)=>
           `<button data-example="${i}" class="ms-row">${icon(types[t[1]][1],19)}<span>${esc(name)}<small>${esc(detail)}</small></span>${icon('chev',14)}</button>`).join(''))
         case 'example':return change(sample(Number(el.dataset.example)))
+        case 'copilot':return copilot.open()
+        case 'copilotFocus':return copilot.focus(el)
+        case 'copilotApply':return copilot.apply()
         case 'plan':return plan()
         case 'help':return openSheet(uiText('Como usar a Mesa','How to use the canvas'),
           `<p><b>${uiText('1. Monta.','1. Build.')}</b>${uiText(' Clica num bloco ou arrasta-o. Seleciona-o para mudar o nome e as opções.',' Click or drag a block to add it. Select it to change its name and settings.')}</p>
@@ -914,6 +940,11 @@ const mesa=(()=>{
               return await execute(checkpoint.target,{retry:checkpoint.job,stepwise:checkpoint.stepwise})
             }
             return
+          case 'copilotAsk':return await copilot.ask()
+          case 'copilotChange':return await copilot.preview(el)
+          case 'history':return await playback.open()
+          case 'inspectPlan':return await inspect.open()
+          case 'browseLibrary':case 'chooseDesign':case 'renameTemplate':case 'duplicateTemplate':case 'openExample':
           case 'clearVersions':case 'templates':case 'versions':case 'useTemplate':case 'removeTemplate':
           case 'createTemplate':case 'saveTemplate':case 'restoreDraft':
             return await archive.act(key,el)

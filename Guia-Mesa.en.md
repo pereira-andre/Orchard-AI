@@ -1,10 +1,71 @@
 # Agent Canvas
 
-[Português](Guia-Mesa.md) · [Orchard AI 4.0.1](README.md)
+[Português](Guia-Mesa.md) · [Orchard AI 4.1.0](README.md)
 
 Connect text, images, structured data and local agents into a circuit you can test one block at a time and run again later. Select a project and open **Agent Canvas** in the sidebar. Choose **Save** to keep a circuit in the project or [export it as JSON](#share-a-circuit-as-json) to share it.
 
 This guide uses the English interface. To switch, select **English** under **Settings → General → Language / Idioma**. Saved circuits keep their original names and instructions.
+
+## Reuse a circuit from the library
+
+1. Open **Templates** in the Agent Canvas sidebar. Choose **This project** for your own designs or **Examples** for guided starting points. Search by name or block type. For example, filter by **With decisions** and choose **Request routing**.
+2. Follow the wires in the preview. Expand **View inputs and block settings** to inspect the text, paths, website addresses, models and project data the blocks would use. Previewing a design leaves websites, files and models untouched.
+3. Choose **Open as draft**. Change the input to “Not urgent” and run the example. Follow the branch to **Standard queue**. Choose **Save** to keep the new circuit.
+
+![The circuit library shows two review agents, their connections and the local model requirement](docs/images/mesa-gallery.en.png)
+
+**Save as template** stores the drawing currently on the canvas in this project. The copy icon in the preview saves the selected example or duplicates a template. Rename or delete a project template without changing its existing copies. Each project can hold 32 templates.
+
+**Insert subcircuit** adds an independent block to your current drawing. The option appears when the design has one **Text** block, at least one **Result** and fits the circuit limits. Connect an input and an output. The incoming wire supplies the text, so the template’s original text input stays out of the embedded copy. **Undo** removes the insertion.
+
+Templates retain block settings, paths, instructions and local team links. Check them before saving. Opening a copy carries over no results, schedules or permissions. A linked agent still uses its current local profile when the circuit runs. Review its access before approving the run.
+
+## Inspect dependencies and estimate a run
+
+Open **Test → Diagnostics & estimates**. Orchard checks the drawing, local profiles, installed models and file metadata. This check leaves the circuit idle. It does not read the contents of source files, contact websites, start a model or grant permissions.
+
+- Select a block in **Dependencies** to highlight its incoming and outgoing wires. **Show block** takes you to its settings. On a condition, the dashed wire is the **No** branch. Scroll sideways to see later stages in wide drawings.
+- If a check fails, the panel highlights the affected block and explains the problem. Choose **Show block**, make the change and check again. For help with the design, choose **Copilot**.
+
+![A missing task in the Marta block and a shortcut to its settings](docs/images/mesa-repair.en.png)
+
+### Read independent sources in parallel
+
+To try parallel reads, connect two **Website** blocks to **Merge**, then add **Agent → Result**. The first stage can read both websites together. The agent receives the combined text in wire order. To compare plans, go back to **Test**, turn off **Read independent sources in parallel** and reopen the estimate.
+
+Orchard selects this option when you open the canvas. Check the access request before you allow a run. Schedules use the plan you approved. To change it, set the option in **Test** and review the schedule again using the clock beside **Save**.
+
+A stage groups steps by data dependency. Only independent **Website**, **File** and **Image** inputs can run together, up to three reads at a time. Agents and deliveries run in sequence. Circuits with a subcircuit, supervisor, approval or wait run sequentially. Step-by-step runs, partial tests and retries also read one source at a time.
+
+### Understand the estimate
+
+Open **Resources and assumptions** for local memory, disk space, source counts and benchmark data where available. Orchard estimates one pass using 30–120 output tokens per agent and 4–24 per supervisor. It uses saved model throughput and includes measured first-response latency at the high end. Without a local measurement it assumes 5–20 tokens per second. It includes timers, source reads and embedded steps. The diagram shows only the main circuit. A conditional notification can show **0–1 deliveries**. The upper estimate includes both branches, even when only one can run. Manual response time and retries are extra. Loading, long answers and network delays can push a run outside the range.
+
+## Review a circuit with Copilot
+
+1. Open **Examples → Meeting notes** for a simple **Text → Agent → Result** circuit. Choose **Test → Copilot**. The numbered buttons take you to the corresponding blocks.
+2. Ask “Where can I approve the next steps before delivery?” and choose **Ask local AI**. The model receives your full question, numbered block types, connections and available changes. Orchard omits block names, settings, instructions and source contents.
+3. The model can recommend one of the available edits or suggest **View diagnostics**. You can also choose a local edit directly, even without a model. Select **Ask for approval before continuing** and check that the preview puts **Approval** between the agent and the result. A circuit with **Approval** requires a manual run.
+4. Choose **Apply to drawing** to add the block. You can **Undo** the change. Review the drawing before you choose **Save** or **Run**. Copilot does neither automatically.
+
+![Copilot shows the numbered blocks, a question about delivery and the edits available for this circuit](docs/images/mesa-copilot.en.png)
+
+The available edits depend on the wiring. For example, you can add a result to an unused exit or trim whitespace before a delivery. If no edit fits, open **Diagnostics & estimates** and select a block to change it yourself.
+
+## Replay a run without repeating its actions
+
+1. Open **Examples → Request routing**, save the circuit and choose **Run**.
+2. Open **Test → Run history** or select the clock in the block palette. Choose the run by name and date. The diagram shows the recorded connections and the chosen **Yes** or **No** branch.
+3. Select a block to jump to its step. Use the arrows, slider or **Play** to follow the order in which the steps finished. Playback advances at a steady pace. The detail below shows the recorded duration and time since the start. Overlapping work can make the sum of step durations longer than the run itself.
+4. To remove the project's playback records, choose the trash icon and confirm. Circuits, schedules, the latest scheduled result and inbox deliveries stay in place.
+
+Orchard keeps up to 30 recorded runs per project locally, including scheduled runs. In **Test**, clear **Keep manual run paths without contents** to turn off recording for manual runs until you leave the canvas. Scheduled runs still record their paths.
+
+A record contains the time, run mode, connections, block types, status, chosen branches and timings. It excludes prompts, custom block names, settings, inputs, outputs and error text. Saved circuits use their current names in the list. Deleting a circuit also removes its linked playback records. JSON exports and portable restores exclude the records.
+
+The clock beside **Save** manages schedules. The scheduling log in **Control Center** shows status and time for up to ten runs per circuit. Clearing playback records leaves this log intact.
+
+Playback never contacts a model, opens a file or repeats a delivery. For the actual inputs and results of recent manual runs, open **Test → Runs this session** before leaving the canvas.
 
 ## Safer editing and schedule recovery
 
@@ -154,7 +215,7 @@ To try an import, open [mesa-demo.en.json](docs/examples/mesa-demo.en.json) on G
 1. Open the circuit you want to share. Click **Agent Canvas** at the top left and choose **Export JSON → Choose destination**. Orchard exports the current design, including unsaved edits.
 2. **The exported file is plain text, even when the vault is enabled.** It contains the name and design, including block settings, group names and notes. Review these along with relative paths, URLs, instructions and model references before sending it. A **Subcircuit** includes a copy of its inner design, so check that copy as well. The file excludes original documents, model weights, approvals, schedules, results, inbox items and stored project values. Orchard replaces team profile IDs with `unbound`, including in nested designs. The block names and additional tasks remain visible. Profile instructions, tools and memory stay out of the design file.
 3. In the destination project, open **Agent Canvas → Import JSON** and select the file. Review the listed blocks and choose **Open copy**. Orchard flags missing files and models during import. It checks local metadata without reading file contents. You can repair the highlighted blocks in the draft. Orchard opens an unsaved copy without running or scheduling it.
-4. Adjust the file and model references for the destination computer. Select **Save** to keep the copy and **Test to here** to test one branch at a time. If you want it to run on a schedule, approve the schedule using the clock. For a missing team link, select the block and choose **Replace**. For links inside a subcircuit, select **Team links**, choose a local profile for each agent and select **Apply**. This repairs the embedded copy and leaves the original circuit unchanged.
+4. Adjust the file and model references for the destination computer. Select **Save** to keep the copy and **Test to here** to test one branch at a time. If you want it to run on a schedule, approve the schedule using the clock beside **Save**. For a missing team link, select the block and choose **Replace**. For links inside a subcircuit, select **Team links**, choose a local profile for each agent and select **Apply**. This repairs the embedded copy and leaves the original circuit unchanged.
 
 Orchard imports versions 1 through 5 of its `orchard-mesa` format, up to 2 MiB per file. Export chooses the lowest version that supports all features in the design.
 
@@ -343,13 +404,13 @@ A subcircuit takes the outer input in place of its single **Text** source. Other
 
 For a manual run, review access to files, images, websites, library documents, project data, automation alerts and inbox deliveries, including steps inside subcircuits. Check file paths, URLs, keys and tables before allowing access. Each website receives the requested URL and your IP address. For linked agents, check each profile’s effective model, tools, memory and limits.
 
-1. Save the circuit and click the clock. Choose an interval of 1, 6 or 24 hours.
+1. Save the circuit and click the clock beside **Save**. Choose an interval of 1, 6 or 24 hours.
 2. Click **Review schedule**. Check the project, sources and interval before selecting **Allow**. The first run takes place after the selected interval.
 3. Open the clock again to check the next run and the latest scheduled result, up to 12,000 characters. To pause, choose **Not scheduled → Review schedule**.
 
 Orchard needs to be running with the computer awake and the vault unlocked. To keep schedules active when you close the window, check **Automations → Background and notifications**. The canvas cannot wake your computer. The **Monitor a web page** example summarizes the page as it stands. To track changes, add **Compare** with a previous value or use **Automations**.
 
-Renaming the circuit or its blocks, moving them, grouping them or editing notes keeps the approved schedule, next run, history and latest result. Saving changes to blocks, settings or wiring that affect execution pauses the schedule and clears the previous result and run history. Review access from the clock to resume.
+Renaming the circuit or its blocks, moving them, grouping them or editing notes keeps the approved schedule, next run, history and latest result. Saving changes to blocks, settings or wiring that affect execution pauses the schedule and clears the previous scheduled result and the schedule’s status log. The project keeps its separate [playback records](#replay-a-run-without-repeating-its-actions). Review access from the clock beside **Save** to resume.
 
 Each linked block uses the current profile, even inside a saved subcircuit. When you edit a profile or switch the model used by a **Current** profile, review the schedule again. If the approval no longer matches at the next scheduled check, Orchard pauses the circuit before it runs.
 

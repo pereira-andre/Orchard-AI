@@ -637,11 +637,74 @@ def _run(valid, children, pause_before, parent='', bound=None):
                            outputType='decision' if kind == 'condition' else result.kind)
             values[ident, port] = result
         except ValueError as exc:
-            raise StepError(node, str(exc)) from None
+            error = StepError(node, str(exc))
+            error.origin = getattr(exc,'origin',node['id'])
+            raise error from None
     if len(outputs) == 1:
         return outputs[0]
     if outputs:
         return data.Value(checked_value('\n\n'.join(v.text for v in outputs)))
+
+
+def review_prompt(description, graph):
+    """The local model gets the wiring and the explicit question, never source contents."""
+    goal = _string(description, 1000).strip()
+    valid = validate(graph)
+    nodes = valid['nodes']
+    _check(nodes, tr('Adiciona um bloco à Mesa.', 'Add a block to the canvas.'))
+    order = {n['id']:i+1 for i,n in enumerate(nodes)}
+    rows = [f"{i}. {node['type']}" for i,node in enumerate(nodes,1)]
+    wires = [f"{order[e['from']]} ({e['port']}) -> {order[e['to']]}" for e in valid['edges']]
+    # Use block numbers only. Never include user-controlled labels, IDs or config.
+    kinds = {n['id']:n['type'] for n in nodes}
+    choices, labels = [], []
+
+    def add(kind, i, j, port, description):
+        choices.append(dict(kind=kind, source=i, target=j, port=port))
+        labels.append(f'{len(choices)}. {description}')
+
+    if len(nodes) < MAX_NODES and len(valid['edges']) < MAX_EDGES:
+        connected = {(e['from'],e['port']) for e in valid['edges']}
+        for ident, kind in kinds.items():
+            if kind == 'output':
+                continue
+            for port in (['yes','no'] if kind == 'condition' else ['out']):
+                if (ident,port) not in connected:
+                    i = order[ident]
+                    add('output', i, 0, port, f'{i} ({port}) -> '+tr('novo resultado','new output'))
+        for e in valid['edges']:
+            source = kinds[e['from']]
+            if source in ('approval','supervisor') or kinds[e['to']] not in ('notify','document','output'):
+                continue
+            i,j = order[e['from']],order[e['to']]
+            add('approval', i, j, e['port'], f'{i} -> '+tr('aprovação humana (manual)','human approval (manual)')+f' -> {j}')
+            if source in ('agent','text','site','file','library'):
+                add('fn', i, j, e['port'], f'{i} -> '+tr('remover espaços nas margens','trim whitespace')+f' -> {j}')
+    add('inspect', 0, 0, '', tr('Ver o diagnóstico sem alterar o circuito','Inspect diagnostics without editing'))
+    question = '\n'.join([tr('Blocos','Blocks'), *rows, tr('Ligações','Wires'), *wires,
+                           tr('Pedido do utilizador','User request'), goal,
+                           tr('Opções permitidas','Allowed choices'), *labels])
+    return question, choices
+
+
+def review_answer(value, choices):
+    """Only return a service-owned selector and a short plain-text explanation."""
+    if not isinstance(value, str) or len(value) > 4000:
+        return None
+    try:
+        answer = json.loads(re.sub(r'^```(?:json)?\s*|\s*```$', '', value.strip(), flags=re.I))
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(answer, dict) or set(answer) != {'choice','reason'}:
+        return None
+    i,reason = answer['choice'],answer['reason']
+    if type(i) is not int or not 1 <= i <= len(choices) or not isinstance(reason, str):
+        return None
+    reason = ' '.join(reason.split())
+    if not reason or len(reason)>240 or any(0xd800 <= ord(c) <= 0xdfff for c in reason):
+        return None
+    return dict(review=reason, suggestion=choices[i-1])
+
 
 
 def plan_prompt(description, graph):

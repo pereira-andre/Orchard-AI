@@ -102,12 +102,25 @@ function mesaEditor({root,find,btn,openSheet,sheet,types,notice,locked,before,pa
     sheet.close()
     add(type,context.x,context.y,context)
   }
+  function fitsDrawing(extra){
+    // Include the children of each embedded copy, just like mesa_engine.validate.
+    let budget=128
+    function count(nodes,depth){
+      if(depth>3||(budget-=nodes.length)<0)return false
+      return nodes.every(n=>n.type!=='subcircuit'||!n.config?.design||
+        count(JSON.parse(n.config.design).nodes,depth+1))
+    }
+    try{if(count(current().nodes,0)&&count(extra,0))return true}catch{}
+    notice(t('Limite de 128 blocos, incluindo subcircuitos.','Limit of 128 blocks, including subcircuits.'))
+    return false
+  }
   function add(type,x,y,c=route(),preset){
     if(locked()||!allowed(type,c))return
     const g=current(), wire=g.edges[c.edge], prev=node(wire?.from||c.id)||anchor()
     if(g.nodes.length>=32)return notice(t('O circuito já tem 32 blocos.','The circuit already has 32 blocks.'))
     if((wire||c.id)&&g.edges.length>=64)return notice(t('O circuito já tem 64 ligações.','The circuit already has 64 connections.'))
     if(c.id&&!node(c.id)||c.edge!=null&&!wire)return
+    if(!fitsDrawing([{type,config:preset?.config}]))return
     if(x===undefined){
       const p=canvas.center()
       x=!prev?p.x:inputs.includes(type)?Math.min(...g.nodes.map(n=>n.x)):prev.x+(prev.type==='output'?0:282)
@@ -144,6 +157,7 @@ function mesaEditor({root,find,btn,openSheet,sheet,types,notice,locked,before,pa
     const g=current(), {nodes,edges,groups}=clone(clipboard)
     if(g.nodes.length+nodes.length>32||g.edges.length+edges.length>64||(g.groups||[]).length+groups.length>16)
       return notice(t('A cópia ultrapassa o limite do circuito.','This copy exceeds the circuit limit.'))
+    if(!fitsDrawing(nodes))return
     const ids=new Map(nodes.map(n=>[n.id,uid()]))
     let dy=152
     while(nodes.some(b=>g.nodes.some(n=>Math.abs(b.x-n.x)<228&&Math.abs(b.y+dy-n.y)<116)))dy+=152

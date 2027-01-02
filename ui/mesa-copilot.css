@@ -1,0 +1,10 @@
+#mesa .mo-map{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 16px;max-height:105px;overflow:auto}
+#mesa .mo-map button{min-height:28px;background:var(--side);font-size:12px;padding:4px 9px;white-space:normal;overflow-wrap:anywhere;text-align:left}
+#mesa .mo-map button:hover{background:var(--tint)}
+#mesa .mo-panel h3{margin:17px 0 4px;font-size:13px;font-weight:600}
+#mesa .mo-panel .ms-row{min-height:54px}
+#mesa .mo-answer{padding:14px;background:var(--side);border-radius:11px;overflow-wrap:anywhere;margin:10px 0 16px}
+#mesa .mo-answer b{color:var(--focus);font-weight:600}
+#mesa .mo-answer p{margin:8px 0 0;white-space:pre-wrap;color:inherit;line-height:1.55}
+#ms-sheet .ms-parallel{display:flex;align-items:center;gap:10px;margin:8px 0;padding:4px 9px;cursor:pointer;font-size:13px}
+#ms-sheet .ms-parallel input[type=checkbox]{width:15px;height:15px;flex:none;margin:0;accent-color:var(--focus)}

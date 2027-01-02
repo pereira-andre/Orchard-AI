@@ -1,10 +1,71 @@
 # Mesa de agentes
 
-[English](Guia-Mesa.en.md) · [Orchard AI 4.0.1](README.pt.md)
+[English](Guia-Mesa.en.md) · [Orchard AI 4.1.0](README.pt.md)
 
 A Mesa liga textos, imagens, dados estruturados e agentes locais num circuito que podes testar por partes e repetir. Escolhe um projeto e abre **Mesa de agentes** na barra lateral. Usa **Guardar** para conservar o circuito no projeto ou [exporta um ficheiro JSON](#partilhar-um-circuito-em-json) para o partilhares.
 
 Este guia segue os nomes da interface portuguesa. Podes mudar o idioma em **Definições → Geral → Idioma / Language**. Os circuitos que já guardaste mantêm os nomes e as instruções originais.
+
+## Reutilizar um circuito da biblioteca
+
+1. Abre **Modelos** na barra lateral da Mesa. Escolhe **Neste projeto** para ver os teus desenhos ou **Exemplos** para começar com sugestões guiadas. Pesquisa por nome ou tipo de bloco. Experimenta o filtro **Com decisões** e escolhe **Triagem de pedidos**.
+2. Segue os cabos na pré-visualização. Abre **Ver entradas e opções dos blocos** para rever os textos, caminhos, endereços, modelos e dados do projeto que os blocos iriam usar. A pré-visualização não consulta sites, não abre ficheiros e não chama o modelo.
+3. Escolhe **Abrir como rascunho**. Muda a entrada para «Não é urgente» e executa o exemplo. Segue o ramo até **Fila normal**. Escolhe **Guardar** para manter o novo circuito.
+
+![A biblioteca mostra a triagem de pedidos, os dois ramos e os dados necessários](docs/images/mesa-gallery.png)
+
+**Guardar como modelo** guarda o desenho que tens na Mesa neste projeto. O ícone de cópia na pré-visualização guarda o exemplo selecionado ou duplica um modelo. Podes mudar o nome ou apagar um modelo do projeto sem alterar as cópias existentes. Cada projeto admite 32 modelos de circuito.
+
+**Inserir subcircuito** acrescenta um bloco independente ao desenho atual. A opção aparece quando o desenho tem um único bloco **Texto**, pelo menos um **Resultado** e respeita os limites do circuito. Liga uma entrada e uma saída. O cabo de entrada fornece o texto, pelo que o texto original da entrada do modelo fica fora da cópia incorporada. **Desfazer** remove a inserção.
+
+Os modelos guardam as opções dos blocos, os caminhos, as instruções e as ligações à equipa local. Revê tudo antes de guardar. A cópia abre sem resultados, horários ou autorizações. Cada agente ligado continua a usar o perfil local atual quando o circuito corre. Revê os acessos antes de aprovar a execução.
+
+## Ver dependências e prever uma execução
+
+Abre **Testar → Diagnóstico e previsão**. O Orchard verifica o desenho, os perfis locais, os modelos instalados e os metadados dos ficheiros. O circuito fica parado. Esta verificação não lê o conteúdo dos ficheiros de origem, não contacta sites, não inicia modelos nem concede permissões.
+
+- Seleciona um bloco em **Dependências** para destacar os cabos de entrada e saída. **Ver bloco** abre as opções desse bloco. Na condição, o cabo tracejado marca o ramo **Não**. Em desenhos largos, desloca o diagrama para os lados para ver as fases seguintes.
+- Se a verificação falhar, o painel destaca o bloco afetado e explica o problema. Escolhe **Ver bloco**, faz a alteração e volta a verificar. Para obter ajuda com o desenho, escolhe **Copiloto**.
+
+![A Mesa indica que falta preencher a condição e permite abrir o bloco](docs/images/mesa-repair.png)
+
+### Ler origens independentes em paralelo
+
+Para experimentar leituras paralelas, liga dois blocos **Site** a **Juntar** e acrescenta **Agente → Resultado**. A primeira fase pode ler os dois sites ao mesmo tempo. O agente recebe o texto combinado pela ordem dos cabos. Para comparar, regressa a **Testar**, desativa **Ler origens independentes em paralelo** e volta a abrir a previsão.
+
+Esta opção fica selecionada quando abres a Mesa. Confirma o pedido de acesso antes de autorizar a execução. Os agendamentos usam o plano que aprovaste. Para o alterar, ajusta a opção em **Testar** e volta a rever o horário no relógio junto a **Guardar**.
+
+Cada fase agrupa os passos de acordo com as suas dependências. Só as entradas independentes de **Site**, **Ficheiro** e **Imagem** podem correr em conjunto, até três leituras de cada vez. Os agentes e as entregas seguem em sequência. Os circuitos com subcircuitos, supervisão, aprovação ou espera são sequenciais. As execuções passo a passo, os testes parciais e as repetições após falha também leem uma origem de cada vez.
+
+### Perceber a previsão
+
+Abre **Recursos e cálculo** para consultar a memória local, o espaço em disco, a contagem de origens e os resultados de desempenho disponíveis. O Orchard estima uma passagem com 30–120 tokens de saída por agente e 4–24 por supervisor. Usa a velocidade medida no teste local e inclui o tempo até à primeira resposta no extremo superior. Sem medição local, assume 5–20 tokens por segundo. Inclui os temporizadores, a leitura das origens e os passos incorporados. O diagrama mostra apenas o circuito principal. Uma notificação condicional pode indicar **0–1 entregas**. A previsão superior inclui os dois ramos, mesmo quando só um pode correr. Acresce o tempo das respostas manuais e de novas tentativas. O carregamento, as respostas longas e os atrasos da rede podem levar a execução para fora do intervalo.
+
+## Rever um circuito com o Copiloto
+
+1. Abre **Exemplos → Notas da reunião** para experimentar um circuito simples de **Texto → Agente → Resultado**. Escolhe **Testar → Copiloto**. Os botões numerados levam-te aos respetivos blocos.
+2. Pergunta «Onde posso aprovar os próximos passos antes da entrega?» e escolhe **Analisar com IA**. O modelo local recebe a pergunta completa, os tipos de bloco numerados, as ligações e as alterações disponíveis. O Orchard omite nomes, configurações, instruções e conteúdos das origens.
+3. O modelo pode recomendar uma das alterações disponíveis ou sugerir **Ver diagnóstico**. Também podes escolher uma alteração local diretamente, mesmo sem modelo. Seleciona **Pedir aprovação antes de continuar** e confirma na pré-visualização que a **Aprovação** fica entre o agente e o resultado. Um circuito com **Aprovação** exige execução manual.
+4. Escolhe **Aplicar ao desenho** para adicionar o bloco. Podes usar **Desfazer** para voltar atrás. Revê o desenho antes de escolher **Guardar** ou **Executar**. O Copiloto não faz nenhuma destas ações automaticamente.
+
+![O Copiloto recebe uma pergunta sobre uma entrega semanal e sugere ligar uma saída a um resultado](docs/images/mesa-copilot.png)
+
+As alterações disponíveis dependem das ligações. Por exemplo, podes acrescentar um resultado a uma saída livre ou remover espaços nas margens do texto antes da entrega. Se nenhuma opção servir, abre **Diagnóstico e previsão** e escolhe um bloco para o alterares.
+
+## Rever uma execução sem repetir as ações
+
+1. Abre **Exemplos → Triagem de pedidos**, guarda o circuito e escolhe **Executar**.
+2. Abre **Testar → Histórico de execuções** ou escolhe o relógio na paleta de blocos. Seleciona a execução pelo nome e pela data. O desenho mostra as ligações registadas e o ramo escolhido, **Sim** ou **Não**.
+3. Seleciona um bloco para saltar para o respetivo passo. Usa as setas, o cursor ou **Reproduzir** para seguir a ordem de conclusão dos passos. A reprodução avança a um ritmo regular. Em baixo, podes ver a duração registada e o tempo desde o início. Quando vários passos decorrem em paralelo, a soma das durações pode exceder a duração da execução.
+4. Para eliminar os registos de reprodução do projeto, escolhe o ícone do lixo e confirma. Os circuitos, horários, o último resultado agendado e as entregas na Caixa mantêm-se.
+
+O Orchard guarda localmente até 30 execuções por projeto, incluindo as agendadas. Em **Testar**, desmarca **Guardar percurso manual sem conteúdos** para desligar o registo das execuções manuais até saíres da Mesa. O registo dos percursos agendados continua ativo.
+
+Cada registo inclui a data, o modo de execução, as ligações, os tipos de bloco, os estados, os ramos escolhidos e os tempos. Ficam de fora os pedidos, nomes personalizados dos blocos, configurações, entradas, saídas e textos de erro. A lista mostra o nome atual dos circuitos guardados. Apagar um circuito também elimina os registos ligados a esse circuito. A exportação em JSON e o restauro portátil excluem estes registos.
+
+O relógio junto a **Guardar** permite gerir horários. O histórico de agendamentos no **Centro de controlo** mostra o estado e a hora de até dez execuções por circuito. Limpar os registos de reprodução mantém este histórico.
+
+A reprodução nunca chama um modelo, abre um ficheiro ou repete uma entrega. Para consultar as entradas e os resultados das últimas execuções manuais, abre **Testar → Execuções desta sessão** antes de saíres da Mesa.
 
 ## Edição e recuperação de horários
 
@@ -148,7 +209,7 @@ Para experimentar, abre [mesa-demo.json](docs/examples/mesa-demo.json) no GitHub
 1. Abre o circuito que queres partilhar. Clica em **Mesa de agentes** no canto superior esquerdo e escolhe **Exportar JSON → Escolher destino**. O Orchard exporta o desenho atual, incluindo as alterações por guardar.
 2. **O ficheiro fica em texto simples, mesmo com o cofre ativo.** Inclui o nome e o desenho com as configurações dos blocos, os nomes dos grupos e as notas. Revê estes dados, os caminhos relativos, os endereços, as instruções e os modelos indicados antes de o enviares. Um **Subcircuito** inclui uma cópia do desenho interno. Revê também essa cópia. Ficam de fora os documentos originais, os pesos dos modelos, as autorizações, os horários, os resultados, as entregas da caixa e os valores guardados no projeto. O Orchard substitui os identificadores dos perfis por `unbound`, mesmo nos desenhos internos. Os nomes dos blocos e as tarefas adicionais continuam visíveis. As instruções do perfil, as ferramentas e a memória individual ficam de fora.
 3. No projeto de destino, abre **Mesa de agentes → Importar JSON** e escolhe o ficheiro. Revê os blocos indicados e escolhe **Abrir cópia**. O circuito fica por guardar. O Orchard não o executa nem o agenda. A importação verifica os metadados locais e assinala os ficheiros e modelos em falta, sem ler o conteúdo. Podes corrigir os blocos assinalados no rascunho.
-4. Adapta as referências aos ficheiros e modelos locais. Escolhe **Guardar** para manter a cópia e **Testar até aqui** para verificar um ramo de cada vez. Se quiseres agendá-la, autoriza o horário no relógio. Se faltar uma ligação à equipa, seleciona o bloco e escolhe **Trocar**. Se houver ligações num subcircuito, abre **Ligações à equipa**, escolhe um perfil local para cada agente e seleciona **Aplicar**. A correção afeta apenas a cópia incorporada e mantém o circuito original intacto.
+4. Adapta as referências aos ficheiros e modelos locais. Escolhe **Guardar** para manter a cópia e **Testar até aqui** para verificar um ramo de cada vez. Se quiseres agendá-la, autoriza o horário no relógio junto a **Guardar**. Se faltar uma ligação à equipa, seleciona o bloco e escolhe **Trocar**. Se houver ligações num subcircuito, abre **Ligações à equipa**, escolhe um perfil local para cada agente e seleciona **Aplicar**. A correção afeta apenas a cópia incorporada e mantém o circuito original intacto.
 
 A Mesa importa as versões 1 a 5 do formato `orchard-mesa`, até 2 MiB por ficheiro. A exportação escolhe a versão mais antiga compatível com todas as funções do desenho.
 
@@ -337,13 +398,13 @@ O subcircuito recebe a entrada exterior no lugar da sua única origem **Texto**.
 
 Nas execuções manuais, revê os acessos a ficheiros, imagens, sites, documentos da biblioteca, dados do projeto, alertas das automatizações e entregas na caixa, incluindo os passos dos subcircuitos. Confirma caminhos, endereços, chaves e tabelas antes de autorizar. Cada site recebe o endereço pedido e o teu IP. Nos agentes ligados à equipa, confirma o modelo em uso, as ferramentas, a memória e os limites de cada perfil.
 
-1. Guarda o circuito e clica no relógio. Escolhe um intervalo de 1, 6 ou 24 horas.
+1. Guarda o circuito e clica no relógio junto a **Guardar**. Escolhe um intervalo de 1, 6 ou 24 horas.
 2. Clica em **Rever horário**. Confirma o projeto, as origens e a frequência antes de escolher **Autorizar**. A primeira execução tem lugar após o intervalo escolhido.
 3. Volta ao relógio para consultar o próximo horário e o último resultado agendado, até 12 000 caracteres. Para suspender, escolhe **Sem agendamento → Rever horário**.
 
 O Orchard tem de estar aberto, o computador acordado e o cofre desbloqueado. Para fechar a janela e manter as tarefas ativas, consulta **Automatizações → Segundo plano e notificações**. A Mesa não acorda o computador. O exemplo **Vigiar uma página** resume o conteúdo atual. Para acompanhar alterações, acrescenta **Comparar** com o valor anterior ou usa [Automatizações](Começar.md#automatizações-e-agendamentos).
 
-Mudar o nome do circuito ou dos blocos, deslocá-los, agrupá-los ou editar notas mantém a autorização, a próxima execução, o histórico e o último resultado. Guardar alterações aos blocos, definições ou ligações que afetem a execução pausa o agendamento e limpa o resultado anterior e o histórico de execuções. Revê os acessos no relógio para o retomar.
+Mudar o nome do circuito ou dos blocos, deslocá-los, agrupá-los ou editar notas mantém a autorização, a próxima execução, o histórico e o último resultado. Guardar alterações aos blocos, definições ou ligações que afetem a execução pausa o agendamento e limpa o resultado e o histórico de estados desse agendamento. O projeto mantém os [registos de reprodução](#rever-uma-execução-sem-repetir-as-ações) em separado. Revê os acessos no relógio junto a **Guardar** para retomar o agendamento.
 
 Cada bloco ligado usa o perfil atual, mesmo num subcircuito guardado. Se editares um perfil ou mudares o modelo usado por um perfil com a opção **Atual**, revê o agendamento. Se a autorização já não corresponder na próxima verificação agendada, o Orchard pausa o circuito antes de o executar.
 

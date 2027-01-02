@@ -1,0 +1,16 @@
+  const node=(id,type,config={})=>({id,type,config})
+  const chain=nodes=>({nodes,edges:nodes.slice(1).map((n,i)=>({from:nodes[i].id,to:n.id,port:'out'}))})
+  const design=JSON.stringify(chain([node('i','text',{text:''}),
+    ...Array.from({length:30},(_,i)=>node('f'+i,'fn',{op:'trim'})),node('o','output')]))
+  const graph=chain([node('start','text',{text:'example'}),node('copy','subcircuit',{name:'Set',design}),node('end','output')])
+  await rpc('mesaSave',{pid,name:'Limits',graph})
+  a('mesa');await wait(()=>document.querySelector('#ms-title:enabled'))
+  const number=()=>document.querySelectorAll('#mesa .mc-node').length
+  const press=key=>document.querySelector('#mesa .mc-board').dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,metaKey:true}))
+  click('#mesa [data-node=copy] .mc-face')
+  press('d');press('d')
+  if(number()!==5)throw Error('Valid copy rejected')
+  press('d')
+  if(number()!==5||!document.querySelector('#ms-notice').textContent.includes('128'))throw Error('Allowed a fourth nested copy')
+  click('#mesa [data-m=undo]')
+  if(number()!==4)throw Error('Invalid copy changed undo history')

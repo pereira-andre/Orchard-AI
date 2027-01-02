@@ -35,7 +35,7 @@
   m('dismiss');m('save');await ready()
   m('new');m('simple');await ready()
   add('text');field('text','Amostra independente')
-  add('subcircuit');m('chooseSub');m('bindSub')
+  add('subcircuit');m('chooseSub');m('bindSub');await ready()
   add('output');m('run');await done()
   check(q('#ms-side pre').textContent==='[ ] Amostra independente','Substituição da entrada')
   m('save');await ready()

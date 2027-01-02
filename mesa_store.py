@@ -272,6 +272,26 @@ def _expanded(graph):
     return flat
 
 
+def parallel_reads(graph):
+    """Only independent roots. Never speculate across a gate or a nested design."""
+    if any(n['type'] in {'approval','supervisor','wait','subcircuit'} for n in graph['nodes']):
+        return []
+    incoming = {e['to'] for e in graph['edges']}
+    ids = [n['id'] for n in graph['nodes']
+           if n['type'] in {'site','file','image'} and n['id'] not in incoming]
+    return ids if len(ids) > 1 else []
+
+
+def _execution_scope(graph, app, catalog, project, parallel):
+    check(type(parallel) is bool, tr(*_EXPIRED))
+    scope = _run_scope(graph, app, catalog, project)
+    if parallel:
+        reads = parallel_reads(graph)
+        if reads:
+            scope['parallelReads'] = reads
+    return scope
+
+
 def _run_scope(graph, app, catalog, project):
     """Check all agents in the requested run before a website, model or file can be read."""
     team = {}
@@ -400,6 +420,9 @@ def read_image(scope, path):
 def _detail(project, graph, scope, interval=0, name=''):
     project_name = ''.join(c for c in project['name'] if c.isprintable())
     lines = [tr(f"Projeto «{project_name}»", f"Project “{project_name}”")]
+    if scope.get('parallelReads'):
+        lines.append(tr('Ler até três origens independentes em simultâneo. Uma pode começar antes de outra falhar.',
+                        'Read up to three independent sources at once. One may start before another fails.'))
     if interval:
         lines.extend([tr(f"Executar «{name}» {tr(*_INTERVALS[interval])}. A primeira execução será daqui a {interval // 60} h.",
                       f"Run “{name}” {tr(*_INTERVALS[interval])}. The first run starts in {interval // 60} h."),
@@ -517,7 +540,8 @@ def _diagnose(app, project, d, catalog):
         except (ValueError, OSError) as exc:
             message = str(exc) if isinstance(exc, ValueError) else tr('Verifica o acesso à pasta.', 'Check folder access.')
             problems.append(mesa_engine.StepError(node, message))
-    return dict(issues=[dict(node=getattr(e, 'node_id', ''), message=str(e)) for e in problems])
+    return dict(issues=[dict(node=getattr(e, 'node_id', ''), message=str(e)) for e in problems],
+                parallelReads=parallel_reads(graph) if d.get('parallel',True) is True and not target else [])
 
 
 def _retry_graph(graph, failed=None):
@@ -545,7 +569,8 @@ def _manual(app, d, review, catalog):
     project = app.get('projects', pid)
     graph = mesa_engine.validate(d.get('graph'), strict=True, target=target)
     expanded = _expanded(graph)
-    scope = _run_scope(expanded, app, catalog, project)
+    scope = _execution_scope(expanded, app, catalog, project,
+                             False if target or d.get('stepwise') or d.get('retry') else d.get('parallel', False))
     needs_access = bool(scope['chains'] or scope['sites'] or scope.get('private') or scope.get('team'))
     stepwise, retry = d.get('stepwise', False), d.get('retry', '')
     check(type(stepwise) is bool and type(retry) is str, tr(*_EXPIRED))
@@ -656,7 +681,7 @@ def _schedule(app, d, project, row, catalog):
         expanded = _expanded(graph)
         for node in graph['nodes']:
             mesa_engine.unattended(node)
-        scope = _run_scope(expanded, app, catalog, project)
+        scope = _execution_scope(expanded, app, catalog, project, d.get('parallel', False))
         plan = ('schedule', project, cid, row['revision'], minutes, graph, scope, app.prefs.get('model'))
         if not d.get('token'):
             return _preview(app, plan, _detail(project, graph, scope, minutes, row['name']))
@@ -767,8 +792,10 @@ def tick(app, start, catalog=None):
         expanded = _expanded(graph)
         for node in graph['nodes']:
             mesa_engine.unattended(node)
-        scope = _run_scope(expanded, app, catalog, app.get('projects', pid))
         saved = json.loads(row['scope'])
+        check(isinstance(saved, dict), tr(*_INCOMPATIBLE))
+        parallel = 'parallelReads' in saved
+        scope = _execution_scope(expanded, app, catalog, app.get('projects', pid), parallel)
     except (OSError, ValueError, TypeError, RecursionError) as exc:
         reason = str(exc) if isinstance(exc, mesa_engine.StepError) else tr(
             'Revê o circuito e os acessos.', 'Review the circuit and its permissions.')
@@ -798,7 +825,7 @@ def tick(app, start, catalog=None):
         if not current or not current['minutes'] or _authorization(current) != _authorization(row):
             return
         try:
-            final_scope = _run_scope(expanded, app, catalog, app.get('projects', pid))
+            final_scope = _execution_scope(expanded, app, catalog, app.get('projects', pid), parallel)
         except (ValueError, OSError):
             return _pause(app, current, tr('Revê o circuito e os acessos.', 'Review the circuit and its permissions.'))
         if final_scope != scope:

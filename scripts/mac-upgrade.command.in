@@ -18,10 +18,10 @@ if [[ ! -x "$python" ]]; then
     message "Falta o Python local do Orchard. Mantive a instalação atual." "Orchard's local Python environment is missing. The current installation is unchanged."
     exit 1
 fi
-message "Orchard AI 4.0.1 · Atualização local" "Orchard AI 4.0.1 · Local update"
+message "Orchard AI 4.1.0 · Atualização local" "Orchard AI 4.1.0 · Local update"
 message "A versão anterior será guardada para recuperação. As conversas e os modelos mantêm-se." "The previous version will be kept for recovery. Your chats and models stay in place."
 message "Conclui primeiro qualquer atualização pendente. Guarda uma cópia segura dos teus dados e fecha o Orchard AI com ⌘Q." "Finish any pending update, back up your data and quit Orchard AI with ⌘Q before continuing."
-message "Escreve INSTALAR para atualizar e abrir a versão 4.0.1 ou carrega em Enter para cancelar." "Type INSTALL to update and open version 4.0.1, or press Enter to cancel."
+message "Escreve INSTALAR para atualizar e abrir a versão 4.1.0 ou carrega em Enter para cancelar." "Type INSTALL to update and open version 4.1.0, or press Enter to cancel."
 read -r answer
 if [[ "$answer" != INSTALAR && "$answer" != INSTALL ]]; then
     message "Instalação cancelada." "Installation canceled."
@@ -36,7 +36,7 @@ import hashlib, os, subprocess, sys, tempfile, time
 def tr(pt,en):
     return pt if os.environ.get('ORCHARD_LANGUAGE')=='pt' else en
 from pathlib import Path
-archive=Path('Orchard-AI-4.0.1-Mac-arm64.zip')
+archive=Path('Orchard-AI-4.1.0-Mac-arm64.zip')
 expected='@DIGEST@'
 if hashlib.sha256(archive.read_bytes()).hexdigest()!='@SHA256@':
     sys.exit(tr('O pacote foi alterado. Instalação cancelada.', 'Package contents changed. Installation canceled.'))
@@ -46,8 +46,8 @@ with tempfile.TemporaryDirectory() as folder:
     sys.path.insert(0,str(package/'Contents/Resources'))
     import versions
     versions.validate(package)
-    if versions.digest(versions.TARGET) not in ('b1ac1252530bf2c2786e28c9bbffc907d816f8b172e15c0dd65e1105050211f3', 'f187b1f05959ca8df3bd3ef895ea49e79dd3a670a6775f7533f0ecc9325c5af8', '43587327232b425396673eaf6d16663053fe5ac9280f4b0a840008e2a739bb29', '7405787d3ab629e15decaa4812ce3f0ce94e459936d6a4273a8ddbd203bd120c', '0b8cbd24d706ac669c4fd571f16f39d81289be9261af1cb9311a23316cfe916d', '14156465be33f2d5ab5112d0d7ed8ebb805ae23f56739e1f77f8d24678598fa8', 'ec1596fa9923f8c41ad8cc7a302c97b6625e4e349ba73034415bc3fa5b7211da', '7bcec226587591155e6c20d29515de2fb8ed4884e0e80adeb4acdca2c80ee8fa', '79d5193e53297ff6d3946ad973c0d4e237f55e0f0a3176409d136f6891109282', 'c29035860da15f71f4aac548e38b6d53e534153dbad035919a4ccf998e7dbb52', 'ce17897719a1dc073b538c3087919a4bcb48fecb9541c5277e8fdec612aade28', '9f7a783e1f5b4649b9d4f093b83302d18daf084434db46838a951dd9e7ab43ed', 'caa5c74148e09603ca3835dbc487189094509c6a0eb2c5b7f13d284db3496c06', '61ce1c7de7f3a52512c107dd0e395665132a3f9de8b263c35f0497047e7e9912', '9cb5cea93d55c7cd822b3fe9c65cb53416857ad0d058b8d9137486e1f2584de1', '399ad2a45680c67890721d841af3661853e4f5c9a1ef6cd2138c67071cb5aac0', '215080e6c04b715d667ce28cfa5fe1df31220f515c330c6369a03405e0e9abc2', '2d569c3c8dbacbffe81734ea242f8d0da053287b3501babf0e53a7704e5a5374', 'bfa0eaa466d92e74f11432eda3ef929a6920bd00f0bd5740b39963fb6df21226', 'a102ffbc14d1657ef173ed9e8878e6005bacd5813dafe5abeaf695274267fff5', '90e018248ebaaee843a67634ed4cb157d4cf407120361bb00df229a7583f60d8'):
-        sys.exit(tr('A aplicação instalada já não é a versão 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0, 2.6.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.4.1, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0 ou 4.0.0 prevista. Mantive a versão atual.', 'The installed app does not match a supported release through 4.0.0. Your installation is unchanged.'))
+    if versions.digest(versions.TARGET) not in ('b1ac1252530bf2c2786e28c9bbffc907d816f8b172e15c0dd65e1105050211f3', 'f187b1f05959ca8df3bd3ef895ea49e79dd3a670a6775f7533f0ecc9325c5af8', '43587327232b425396673eaf6d16663053fe5ac9280f4b0a840008e2a739bb29', '7405787d3ab629e15decaa4812ce3f0ce94e459936d6a4273a8ddbd203bd120c', '0b8cbd24d706ac669c4fd571f16f39d81289be9261af1cb9311a23316cfe916d', '14156465be33f2d5ab5112d0d7ed8ebb805ae23f56739e1f77f8d24678598fa8', 'ec1596fa9923f8c41ad8cc7a302c97b6625e4e349ba73034415bc3fa5b7211da', '7bcec226587591155e6c20d29515de2fb8ed4884e0e80adeb4acdca2c80ee8fa', '79d5193e53297ff6d3946ad973c0d4e237f55e0f0a3176409d136f6891109282', 'c29035860da15f71f4aac548e38b6d53e534153dbad035919a4ccf998e7dbb52', 'ce17897719a1dc073b538c3087919a4bcb48fecb9541c5277e8fdec612aade28', '9f7a783e1f5b4649b9d4f093b83302d18daf084434db46838a951dd9e7ab43ed', 'caa5c74148e09603ca3835dbc487189094509c6a0eb2c5b7f13d284db3496c06', '61ce1c7de7f3a52512c107dd0e395665132a3f9de8b263c35f0497047e7e9912', '9cb5cea93d55c7cd822b3fe9c65cb53416857ad0d058b8d9137486e1f2584de1', '399ad2a45680c67890721d841af3661853e4f5c9a1ef6cd2138c67071cb5aac0', '215080e6c04b715d667ce28cfa5fe1df31220f515c330c6369a03405e0e9abc2', '2d569c3c8dbacbffe81734ea242f8d0da053287b3501babf0e53a7704e5a5374', 'bfa0eaa466d92e74f11432eda3ef929a6920bd00f0bd5740b39963fb6df21226', 'a102ffbc14d1657ef173ed9e8878e6005bacd5813dafe5abeaf695274267fff5', '90e018248ebaaee843a67634ed4cb157d4cf407120361bb00df229a7583f60d8', 'cb72b551aaf4b31110defed246b92cb8eb701220c65b87318ae2c1eb44aac3f9'):
+        sys.exit(tr('A aplicação instalada já não é a versão 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0, 2.6.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.4.1, 3.5.0, 3.6.0, 3.7.0, 3.8.0, 3.9.0, 4.0.0 ou 4.0.1 prevista. Mantive a versão atual.', 'The installed app does not match a supported release through 4.0.1. Your installation is unchanged.'))
     previous=versions._record(versions.BASE)
     if previous and not (previous[0]/'confirmada').is_file():
         sys.exit(tr('Conclui primeiro a atualização anterior. Reabre o Orchard de imediato e, após o arranque, fecha-o e volta a executar este instalador.', 'Finish the previous update first. Reopen Orchard now, wait for startup, quit it, then rerun this installer.'))
@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory() as folder:
         print(tr('A confirmar o arranque da nova versão…', 'Checking that the new version starts…'))
         for _ in range(90):
             if (record[0]/'confirmada').is_file():
-                print(tr('Orchard AI 4.0.1 instalado. Confirma a versão nas Definições.', 'Orchard AI 4.0.1 installed. Check the version in Settings.'))
+                print(tr('Orchard AI 4.1.0 instalado. Confirma a versão nas Definições.', 'Orchard AI 4.1.0 installed. Check the version in Settings.'))
                 break
             time.sleep(1)
         else:

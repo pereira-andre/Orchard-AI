@@ -336,7 +336,7 @@ function mesaTeam({root,call,openSheet,ask,btn,sheet,notice,active,projectId,cur
     // Never reuse a pending profile authorization after an automatic run.
     const revise=draft&&find('[data-m=teamRevise]')
     if(revise)edit(draft)
-    if(!banner&&(find('.mt-sheet,[data-link-index]')||line.length&&find('[data-m=accept]'))){
+    if(!banner&&(find('.mt-sheet,[data-link-index],#ms-template-name,#ms-question')||line.length&&find('[data-m=accept]'))){
       for(const b of sheet.querySelectorAll('button:enabled:not([data-m=dismiss])')){
         b.dataset.mtPaused=''
         b.disabled=true
