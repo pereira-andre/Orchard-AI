@@ -1,7 +1,6 @@
 """Cross-project pause and manual run timing. Only private fixtures and simulated time."""
 from pathlib import Path
 import tempfile
-import threading
 import unittest
 from unittest.mock import patch
 
@@ -11,7 +10,7 @@ import orchard_flows
 import service
 
 
-class GlobalPause(unittest.TestCase):
+class AutomationFixture:
     def setUp(self):
         base = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.enterContext(patch.object(service, 'emit'))
@@ -59,6 +58,8 @@ class GlobalPause(unittest.TestCase):
         review = self.call('mesaSchedule', **request)
         return self.call('mesaSchedule', **request, token=review['token'])['item']
 
+
+class GlobalPause(AutomationFixture, unittest.TestCase):
     def test_only_circuit_is_visible_and_authorization_revoked(self):
         circuit = self.circuit()
         self.assertEqual(self.call('routineList')['summary']['active'], 1)
@@ -158,3 +159,212 @@ class GlobalPause(unittest.TestCase):
         item = self.call('flowList',pid='separate')[0]
         self.assertEqual(item['due'],expected)
         self.assertEqual(len(item['history']),2)
+
+
+class ControlCenter(AutomationFixture, unittest.TestCase):
+    def item(self, kind):
+        return next(r for r in self.call('routineControl')['rows'] if r['kind'] == kind)
+
+    def ref(self, kind):
+        row = self.item(kind)
+        return {key:row[key] for key in ('pid','key','version')}
+
+    def review(self, kind, intent):
+        ref = self.ref(kind)
+        grant = self.call('routineControlReview', **ref, intent=intent)
+        return dict(**ref, token=grant['token'])
+
+    def test_local_resources_and_sanitized_task_list(self):
+        import control_center
+        self.routine(note='PRIVATE_NOTE')
+        self.rule()
+        self.circuit()
+        with patch.object(control_center.model_choice, '_ram', return_value=(8<<30, 2<<30)), \
+                patch.object(service.catalog, 'available', side_effect=AssertionError), \
+                patch.object(self.app, 'start_model', side_effect=AssertionError):
+            data = self.call('routineControl', view='resources')
+        self.assertEqual({i['kind'] for i in data['rows']}, {'routine','flow','circuit'})
+        self.assertEqual((data['resources']['ramMiB'],data['resources']['availableMiB']),(8192,2048))
+        for key in ('PRIVATE_NOTE', 'rootChain', 'prompt', 'chains', 'scope', 'graph'):
+            self.assertNotIn(key, str(data))
+        with patch.object(control_center.model_choice, '_ram', side_effect=OSError), \
+                patch.object(control_center.shutil, 'disk_usage', side_effect=OSError):
+            data = self.call('routineControl', view='resources')
+        self.assertIsNone(data['resources']['ramMiB'])
+        self.assertIsNone(data['resources']['freeMiB'])
+        self.fetch.assert_not_called()
+
+    def test_grants_bound_to_action_version_project_and_window(self):
+        self.routine()
+        self.s.tick()
+        ref = self.ref('routine')
+        with self.assertRaises(ValueError):
+            self.call('routineControlRun', **ref)
+        grant = self.review('routine', 'run')
+        with self.assertRaises(ValueError):
+            self.call('routineControlResume', **grant)
+        with self.assertRaises(ValueError):
+            self.call('routineControlRun', **grant)
+        grant = self.review('routine', 'run')
+        self.call('routineWindow', visible=False)
+        with self.assertRaises(ValueError):
+            self.call('routineControl')
+        self.call('routineWindow', visible=True)
+        with self.assertRaises(ValueError):
+            self.call('routineControlRun', **grant)
+        grant = self.review('routine', 'run')
+        with self.assertRaises(ValueError):
+            self.call('routineControlRun', **{**grant, 'pid':'separate'})
+        self.call('routineControlPause', **ref)
+        record = self.call('routineControlRead', **self.ref('routine'))
+        self.assertFalse(record['item']['enabled'])
+        self.assertTrue(record['access'])
+        with self.assertRaises(ValueError):
+            self.call('routineControlRun', **grant)
+        grant = self.review('routine', 'resume')
+        self.call('routineControlResume', **grant)
+        grant = self.review('routine', 'run')
+        self.t += 120_000
+        self.call('routineControlRun', **grant)
+        with self.assertRaises(ValueError):
+            self.call('routineControlRun', **grant)
+        record = self.call('routineControlRead', **self.ref('routine'))
+        self.assertEqual(len(record['history']),2)
+        self.assertEqual(record['item']['due'],self.t+3_480_000)
+
+    def test_completion_cannot_override_cancel_or_cancel_the_next_run(self):
+        self.s.fetch = lambda *_:'Discarded result'
+        self.routine(kind='site', url='https://example.test')
+        self.s.tick()
+        ref = self.ref('routine')
+        self.assertTrue(self.item('routine')['running'])
+        self.call('routineControlCancel', **ref)
+        self.s.complete(*self.app.inbox.get(timeout=5)[1:])
+        self.assertTrue(self.item('routine')['enabled'])
+        self.assertFalse(self.item('routine')['running'])
+        record = self.call('routineControlRead', **self.ref('routine'))
+        self.assertEqual([r['status'] for r in record['history']], ['stopped'])
+        self.t += 3_600_000
+        self.s.tick()
+        with self.assertRaises(ValueError):
+            self.call('routineControlCancel', **ref)
+        self.s.complete(*self.app.inbox.get(timeout=5)[1:])
+        self.assertEqual(self.item('routine')['due'],self.t+3_600_000)
+
+    def test_rules_recheck_scope_and_task_permissions(self):
+        self.rule()
+        self.call('routineControlPause', **self.ref('flow'))
+        info = self.call('routineControlRead', **self.ref('flow'))
+        self.assertIn('MD', info['access'])
+        self.assertIn('documents', info['access'])
+        grant = self.review('flow','resume')
+        self.assertFalse(self.item('flow')['enabled'])
+        self.call('routineControlResume', **grant)
+        self.assertTrue(self.item('flow')['enabled'])
+        self.call('routineControlRun', **self.review('flow', 'run'))
+        self.assertTrue(self.item('flow')['running'])
+        self.call('routineControlCancel', **self.ref('flow'))
+        with patch.object(orchard_flows,'_output',side_effect=AssertionError):
+            orchard_flows.completed(self.app,*self.app.inbox.get(timeout=5)[1:])
+        self.assertTrue(self.item('flow')['enabled'])
+        self.assertFalse(self.item('flow')['running'])
+        self.call('routineControlPause', **self.ref('flow'))
+        grant = self.review('flow','resume')
+        self.db.execute("UPDATE projects SET folder='' WHERE id='separate'")
+        self.db.commit()
+        with self.assertRaises(ValueError):
+            self.call('routineControlResume', **grant)
+        self.assertFalse(self.item('flow')['enabled'])
+        history = self.call('routineControl', view='activity', pid='separate')['events']
+        self.assertTrue(history)
+        self.assertEqual({h['pid'] for h in history}, {'separate'})
+
+    def test_canvas_cancel_retains_schedule_and_only_latest_output(self):
+        circuit = self.circuit()
+        for i in range(12):
+            self.t += 3_600_000
+            with patch.object(mesa_store, '_now', return_value=self.t), \
+                    patch.object(mesa_run.time, 'monotonic', return_value=self.t/1000):
+                mesa_run.tick(self.app, service.catalog)
+            job = self.app.mesa_job
+            if i == 0:
+                self.call('routineControlCancel', **self.ref('circuit'))
+                self.assertTrue(job.cancelled.is_set())
+                self.assertEqual(self.item('circuit')['revision'],circuit['revision'])
+                self.assertTrue(self.item('circuit')['enabled'])
+                self.assertFalse(self.item('circuit')['failed'])
+            else:
+                job.output.append('sensitive item '+str(i))
+                job.end(error='simulated error' if i == 11 else '')
+        ref = self.ref('circuit')
+        record = self.call('routineControlRead', **ref)
+        self.assertTrue(record['item']['failed'])
+        self.assertEqual(len(record['history']),10)
+        self.assertIn('simulated error',record['history'][0]['message'])
+        self.assertNotIn('sensitive item',str(record))
+        with self.assertRaises(ValueError):
+            self.call('routineControlReview', **ref, intent='run')
+        self.call('routineControlPause', **ref)
+        self.assertFalse(self.item('circuit')['enabled'])
+        with self.assertRaises(ValueError):
+            self.call('routineControlPause', **ref)
+        with self.db:
+            self.db.execute('DELETE FROM orchard_circuits')
+        self.assertEqual(self.db.execute('SELECT count(*) FROM orchard_circuit_history').fetchone()[0],0)
+
+    def test_agent_cancel_sanitizes_chat_and_cannot_target_later_agent(self):
+        self.app.active = dict(agent=True,cid='chat',pid='personal',text='PRIVATE_INPUT')
+        ref = self.ref('agent')
+        self.assertNotIn('PRIVATE_INPUT', str(self.call('routineControl')))
+        self.app.active = dict(agent=True,cid='chat',pid='personal',text='NEW_INPUT')
+        with patch.object(self.app, 'stop') as stop:
+            with self.assertRaises(ValueError):
+                self.call('routineControlCancel', **ref)
+            stop.assert_not_called()
+            self.call('routineControlCancel', **self.ref('agent'))
+            stop.assert_called_once_with()
+        self.app.active = None
+
+    def test_expired_discarded_or_modified_grants_never_run(self):
+        self.routine()
+        self.s.tick()
+        self.s.monotonic = lambda: self.t / 1000
+        grant = self.review('routine', 'run')
+        self.t += 181_000
+        with self.assertRaises(ValueError):
+            self.call('routineControlRun', **grant)
+        grant = self.review('routine', 'run')
+        self.call('routineControlReview', intent='discard', token=grant['token'])
+        with self.assertRaises(ValueError):
+            self.call('routineControlRun', **grant)
+        grant = self.review('routine', 'run')
+        with self.assertRaises(ValueError):
+            self.call('routineControlRun', **grant, url='https://example.test')
+        self.assertEqual(self.db.execute('SELECT count(*) FROM routine_history').fetchone()[0],1)
+
+    def test_manual_flow_cancel_is_scoped_to_one_worker(self):
+        self.rule()
+        orchard_flows.tick(self.app)
+        ref = self.ref('flow')
+        self.call('routineControlCancel', **ref)
+        orchard_flows.completed(self.app,*self.app.inbox.get(timeout=5)[1:])
+        self.call('routineControlRun', **self.review('flow', 'run'))
+        with self.assertRaises(ValueError):
+            self.call('routineControlCancel', **ref)
+        self.assertFalse(self.app.flow_job[1].is_set())
+        self.call('routineControlCancel', **self.ref('flow'))
+        orchard_flows.completed(self.app,*self.app.inbox.get(timeout=5)[1:])
+
+    def test_circuit_edit_discards_previous_failure_and_history(self):
+        circuit = self.circuit()
+        with self.db:
+            self.db.execute('UPDATE orchard_circuits SET due=1')
+        mesa_run.tick(self.app, service.catalog)
+        self.app.mesa_job.end(error='Previous graph')
+        self.assertTrue(self.item('circuit')['failed'])
+        self.call('mesaSave', pid='personal', circuit=circuit['id'], revision=circuit['revision'],
+                  name='Edited', graph=circuit['graph'])
+        record = self.call('routineControlRead', **self.ref('circuit'))
+        self.assertFalse(record['item']['enabled'])
+        self.assertFalse(record['item']['failed'])
+        self.assertEqual(record['history'], [])

@@ -1,6 +1,6 @@
 # Agent Canvas
 
-[Português](Guia-Mesa.md) · [Orchard AI 3.5.0](README.md)
+[Português](Guia-Mesa.md) · [Orchard AI 3.6.0](README.md)
 
 Connect text sources, agents and processing steps into a circuit you can test one block at a time and run again later. Select a project and open **Agent Canvas** in the sidebar. Choose **Save** to keep a circuit in the project or [export it as JSON](#share-a-circuit-as-json) to share it.
 

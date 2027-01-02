@@ -65,17 +65,29 @@ def preview(app,d):
         query=routines._text(d.get('query'),400,True)
         if kind=='news':
             config['query']=websearch.prepare_search(query)
-            access=tr('Enviar apenas estes termos ao Bing e, se necessário, ao Naver. Comparar títulos, ligações e excertos.\n',
-                      'Send only these terms to Bing and, if necessary, to Naver. Compare titles, links and excerpts.\n')+query
         else:
             config['url']=monitor.validate_url(query)
-            access=tr('Ler texto de uma página HTTPS pública, sem sessão nem redirecionamentos. O site recebe o IP.\n',
-                      'Read the text of a public HTTPS page without a signed-in session or redirects. '
-                      'The website receives your IP address.\n')+config['url']
     else:
         source=files._parts(d.get('path') or '.',True)
         with files._directory(root,source) as (_,chain):config['chain']=chain
         config['source']=source
+    return hub.review(app,pid,'flow',tr(*KINDS[kind])+'\n'+when+'\n'+permissions(config),config,tr('Autorizar automatização?',
+                                     'Allow automation?'))
+
+
+def permissions(config):
+    kind,root=config['kind'],config['root']
+    if kind in ('news','site'):
+        if kind=='news':
+            query=config['query']['query']
+            access=tr('Enviar apenas estes termos ao Bing e, se necessário, ao Naver. Comparar títulos, ligações e excertos.\n',
+                      'Send only these terms to Bing and, if necessary, to Naver. Compare titles, links and excerpts.\n')+query
+        else:
+            access=tr('Ler texto de uma página HTTPS pública, sem sessão nem redirecionamentos. O site recebe o IP.\n',
+                      'Read the text of a public HTTPS page without a signed-in session or redirects. '
+                      'The website receives your IP address.\n')+config['url']
+    else:
+        source=config['source']
         access=(tr('Ler documentos diretamente nesta pasta, até 50 por execução e 20 MiB por ficheiro. '
                 'Extensões permitidas · ',
                    'Read documents directly in this folder, up to 50 per run and 20 MiB per file. Allowed extensions · ')+', '.join(sorted(EXTS))+'.\n'+str(Path(root).joinpath(*source)))
@@ -91,8 +103,7 @@ def preview(app,d):
         extra+=tr('\nCriar pastas Faturas-AAAA-MM e copiar faturas com datas reconhecidas na pasta do projeto. Preservar os originais. Sem substituir ficheiros.',
                   '\nCreate folders named Faturas-YYYY-MM and copy invoices with recognized dates into '
                   'them in the project folder. Preserve originals and never overwrite files.')
-    return hub.review(app,pid,'flow',tr(*KINDS[kind])+'\n'+when+'\n'+access+extra,config,tr('Autorizar automatização?',
-                                     'Allow automation?'))
+    return access+extra
 
 
 def scope(app,pid,cfg):
@@ -257,6 +268,7 @@ def _start(app,row,manual=False):
     following=row['due'] if extra else routines._following(cfg,started)
     with app.db:app.db.execute('UPDATE orchard_rules SET due=?,enabled=? WHERE id=?',(following,int(bool(following)),rid))
     app.flow_job=(rid,cancel)
+    app.flow_ticket=secrets.token_hex(16)
     try:
         threading.Thread(target=_worker,daemon=True,args=(app.inbox,rid,cfg,json.loads(row['previous']),cancel)).start()
     except RuntimeError:

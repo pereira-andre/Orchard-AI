@@ -17,6 +17,7 @@ let accessGesture = ''
 let careGesture = ''
 let managerGesture = false
 let mesaGesture = false
+let controlGesture = false
 const careKeys={
   folder:'Folder',backup:'Backup',saveSchedule:'Schedule',delete:'Remove',
   inspect:'Preview',restore:'Restore',saveUpdates:'Updates',check:'Check',
@@ -25,6 +26,10 @@ const careKeys={
 }
 window.addEventListener('click', event => {
   if (!event.isTrusted) return
+  if (event.target.closest('#routineControl button[data-cc=confirm]')) {
+    controlGesture = true
+    setTimeout(() => { controlGesture = false }, 0)
+  }
   if (event.target.closest('#mesa[open] #ms-sheet[open] button[data-m=accept]')) {
     mesaGesture = true
     setTimeout(() => { mesaGesture = false }, 0)
@@ -61,6 +66,10 @@ window.addEventListener('click', event => {
 }, true)
 contextBridge.exposeInMainWorld('orchard', {
   post(data) {
+    if(data.action==='routineControlResume'||data.action==='routineControlRun'){
+      if(!controlGesture)throw Error(tr('Confirma a ação no Centro de controlo.','Confirm this action in Control Center.'))
+      controlGesture=false
+    }
     if(data.token && (data.action==='mesaRun'||data.action==='mesaSchedule')){
       if(!mesaGesture)throw Error(tr('Confirma os acessos na Mesa de agentes.','Confirm access on the Agent Canvas.'))
       mesaGesture=false

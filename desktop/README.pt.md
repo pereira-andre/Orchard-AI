@@ -1,6 +1,14 @@
-# Orchard AI 3.5.0 para Windows e Linux
+# Orchard AI 3.6.0 para Windows e Linux
 
 O Orchard usa português quando o sistema está em português e inglês nos restantes casos. Para escolheres o idioma, abre **Definições → Geral → Idioma / Language** ou **Settings → General → Language / Idioma**. Escolhe **Português (Portugal)**, **English** ou **Idioma do sistema** e guarda. Termina a tarefa em curso e guarda os rascunhos antes de mudar de idioma. A janela volta a abrir com os mesmos projetos e conversas.
+
+## Centro de controlo
+
+Abre **Automatizações → Centro de controlo** para ver agentes, lembretes, regras e circuitos. Filtra por projeto ou escolhe tarefas em curso, agendadas ou com erro. Seleciona uma tarefa para ver os acessos e a atividade recente. Podes interromper uma execução, pausar o agendamento ou rever a próxima ação antes de a autorizar. Para os circuitos, o Orchard abre o desenho correspondente na Mesa.
+
+- **Histórico** mostra a atividade recente e os erros. Os circuitos agendados conservam o último resultado e o estado e a hora de até dez execuções.
+- **Permissões** reúne agendamentos ativos, monitorização local e acesso remoto. **Pausar todos os projetos** abrange todos os projetos mesmo com um filtro ativo. A monitorização e o acesso remoto têm botões próprios para os interromper.
+- **Recursos** mostra memória disponível, espaço livre, modelos selecionado e carregado, CPU e pico de memória do serviço Orchard. Os motores dos modelos podem consumir recursos adicionais.
 
 ## Fiabilidade e recuperação de rascunhos
 
@@ -35,8 +43,8 @@ O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, d
 
 Em [versões publicadas no GitHub](https://github.com/pereira-andre/Orchard-AI/releases), confirma o número da versão, descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executável precisa dos recursos e bibliotecas que o acompanham. O pacote inclui a janela Electron e o serviço Python. Para usar a aplicação distribuída, não precisas de instalar Python ou Node.js.
 
-- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.5.0/Orchard-AI-3.5.0-Windows-x64.zip) e abre `OrchardAI.exe`.
-- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.5.0/Orchard-AI-3.5.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
+- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.6.0/Orchard-AI-3.6.0-Windows-x64.zip) e abre `OrchardAI.exe`.
+- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.6.0/Orchard-AI-3.6.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
 
 Antes de atualizar, sai do Orchard com **Ctrl+Q** e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
 

@@ -19,9 +19,9 @@
     <key>CFBundleLocalizations</key>
     <array><string>pt-PT</string><string>en</string></array>
     <key>CFBundleShortVersionString</key>
-    <string>3.5.0</string>
+    <string>3.6.0</string>
     <key>CFBundleVersion</key>
-    <string>20</string>
+    <string>21</string>
     <key>NSHumanReadableCopyright</key>
     <string>© 2026 André Pereira. All rights reserved.
 © 2026 André Pereira. Todos os direitos reservados.</string>

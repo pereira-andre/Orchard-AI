@@ -92,6 +92,44 @@ def _config(row):
     return config.get('_advanced',config)
 
 
+def permissions(config):
+    """Describe the same scope during creation, review and reauthorization."""
+    kind = config['kind']
+    keep, target, follow = config.get('keepDiff'), config.get('priceBelow'), config.get('followMinutes')
+    if kind == 'site':
+        permission = (tr('Consultar apenas este endereço HTTPS, sem redirecionamentos nem sessão. '
+                      'O site recebe o pedido e o teu IP. O Orchard compara o texto localmente '
+                      'e ignora instruções da página.\n',
+                      'Check only this HTTPS URL, without redirects or a signed-in session. The site receives your request and IP address. Orchard compares text locally and ignores instructions on the page.\n') + config['url'])
+        if target:
+            permission += (tr('\nGuardar no histórico o preço observado em euros. Avisar na primeira leitura abaixo de ',
+                           '\nSave the observed price in euros in the history. Alert on the first reading below ')
+                           + details.euros(target) + tr(' e sempre que o preço volte a descer abaixo desse limite.', ' and whenever the price drops below that limit again.'))
+            if config['term']:
+                permission += tr(' Procurar o preço até 80 caracteres após a expressão «', ' Look for the price within 80 characters after “') + config['term'] + tr('».', '”.')
+    elif kind == 'file':
+        folder = config['_scope']['folder']
+        privacy = tr('sem enviar o conteúdo para fora do computador.', 'without sending content off this computer.') if keep else tr('sem guardar nem enviar o conteúdo.', 'without saving or sending its contents.')
+        permission = (tr('Ler apenas este caminho para detetar alterações, ', 'Read only this path to detect changes, ') + privacy
+                      + '\n' + os.path.join(folder, config['path']))
+    elif kind == 'digest':
+        permission = (tr('Contar as verificações, os avisos, as falhas e os lembretes das automatizações deste projeto '
+                      'desde a ativação ou o último resumo. Sem consultar páginas ou ficheiros.',
+                      'Count checks, alerts, failures and reminders from automations in this project since activation or the previous summary. No pages or files will be accessed.'))
+    else:
+        permission = tr('Mostrar o lembrete neste computador. Sem acesso a ficheiros nem à Internet.',
+                     'Show the reminder on this computer. No file or Internet access.')
+    if keep:
+        permission += (tr('\nGuardar localmente até 4096 caracteres da referência e até 320 de cada versão '
+                       'por alteração nas últimas 20 entradas. Os excertos podem incluir dados pessoais.',
+                       '\nSave up to 4,096 baseline characters and up to 320 characters of each version per change in the last 20 entries on this computer. Excerpts may contain personal data.'))
+    if follow:
+        permission += (tr(f'\nApós um aviso de alteração ou condição atingida, lembrar novamente daqui a {follow} minutos. '
+                       'Apenas um lembrete pendente. Colocar em pausa cancela-o.',
+                       f'\nAfter an alert about a change or a condition being met, remind me again in {follow} minutes. Only one reminder can be pending. Pausing cancels it.'))
+    return permission
+
+
 def _when(config):
     schedule = config['schedule']
     if schedule == 'interval':
@@ -221,7 +259,7 @@ class Scheduler:
         self.clock = clock
         self.monotonic = monotonic
         self.fetch = fetch or monitor.fetch
-        self.pending = self.job = None
+        self.pending = self.job = self.control_review = None
         self.closed = False
         # The scheduler also runs standalone with only the routines schema.
         self.tables = {r[0] for r in self.db.execute(
@@ -236,7 +274,7 @@ class Scheduler:
         return int(self.clock() * 1000)
 
     def reset_preview(self):
-        self.pending = None
+        self.pending = self.control_review = None
 
     def close(self):
         self.closed = True
@@ -311,38 +349,12 @@ class Scheduler:
         if kind == 'site':
             config['url'] = monitor.validate_url(_text(item.get('url'), 2048, True))
             config['term'] = _text(item.get('term', ''), 100)
-            permission = (tr('Consultar apenas este endereço HTTPS, sem redirecionamentos nem sessão. '
-                          'O site recebe o pedido e o teu IP. O Orchard compara o texto localmente '
-                          'e ignora instruções da página.\n',
-                          'Check only this HTTPS URL, without redirects or a signed-in session. The site receives your request and IP address. Orchard compares text locally and ignores instructions on the page.\n') + config['url'])
-            if target:
-                permission += (tr('\nGuardar no histórico o preço observado em euros. Avisar na primeira leitura abaixo de ',
-                               '\nSave the observed price in euros in the history. Alert on the first reading below ')
-                               + details.euros(target) + tr(' e sempre que o preço volte a descer abaixo desse limite.', ' and whenever the price drops below that limit again.'))
-                if config['term']:
-                    permission += tr(' Procurar o preço até 80 caracteres após a expressão «', ' Look for the price within 80 characters after “') + config['term'] + tr('».', '”.')
         elif kind == 'file':
             config['path'] = '/'.join(files._parts(_text(item.get('path'), 512, True)))
             config['_scope'] = _file_scope(folder, config['path'])
-            privacy = tr('sem enviar o conteúdo para fora do computador.', 'without sending content off this computer.') if keep else tr('sem guardar nem enviar o conteúdo.', 'without saving or sending its contents.')
-            permission = (tr('Ler apenas este caminho para detetar alterações, ', 'Read only this path to detect changes, ') + privacy
-                          + '\n' + os.path.join(folder, config['path']))
-        elif kind == 'digest':
-            permission = (tr('Contar as verificações, os avisos, as falhas e os lembretes das automatizações deste projeto '
-                          'desde a ativação ou o último resumo. Sem consultar páginas ou ficheiros.',
-                          'Count checks, alerts, failures and reminders from automations in this project since activation or the previous summary. No pages or files will be accessed.'))
-        else:
+        elif kind == 'reminder':
             config['note'] = _text(item.get('note', ''), 320, lines=True)
-            permission = tr('Mostrar o lembrete neste computador. Sem acesso a ficheiros nem à Internet.',
-                         'Show the reminder on this computer. No file or Internet access.')
-        if keep:
-            permission += (tr('\nGuardar localmente até 4096 caracteres da referência e até 320 de cada versão '
-                           'por alteração nas últimas 20 entradas. Os excertos podem incluir dados pessoais.',
-                           '\nSave up to 4,096 baseline characters and up to 320 characters of each version per change in the last 20 entries on this computer. Excerpts may contain personal data.'))
-        if follow:
-            permission += (tr(f'\nApós um aviso de alteração ou condição atingida, lembrar novamente daqui a {follow} minutos. '
-                           'Apenas um lembrete pendente. Colocar em pausa cancela-o.',
-                           f'\nAfter an alert about a change or a condition being met, remind me again in {follow} minutes. Only one reminder can be pending. Pausing cancels it.'))
+        permission = permissions(config)
         token = secrets.token_hex(24)
         self.pending = dict(config=config, token=token, rid=rid, pid=pid,
                             expires=self.monotonic()+REVIEW_SECONDS,
@@ -499,6 +511,9 @@ class Scheduler:
     def action(self, d):
         _check(not self.closed, tr('As tarefas estão indisponíveis.', 'Tasks are unavailable.'))
         op = d['action']
+        if op.startswith('routineControl'):
+            import control_center
+            return control_center.action(self, d)
         if op == 'routineList':
             return self._list()
         if op == 'routinePreview':

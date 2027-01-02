@@ -36,6 +36,22 @@ def schema(db):
             scope TEXT NOT NULL DEFAULT '', failures INTEGER NOT NULL DEFAULT 0,
             last TEXT NOT NULL DEFAULT '', lastAt INTEGER NOT NULL DEFAULT 0
         )""")
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS orchard_circuit_history (
+            id INTEGER PRIMARY KEY, circuit TEXT REFERENCES orchard_circuits(id) ON DELETE CASCADE,
+            at INTEGER NOT NULL, status TEXT NOT NULL
+        )""")
+    db.execute('CREATE INDEX IF NOT EXISTS circuit_entries ON orchard_circuit_history(circuit,id)')
+
+
+def _record(app, row, status):
+    # Existing grants allow only the latest output. Retain dates and states alone.
+    cid = row['id']
+    app.db.execute('INSERT INTO orchard_circuit_history(circuit,at,status) VALUES(?,?,?)',
+                   (cid, _now(), status))
+    app.db.execute("""DELETE FROM orchard_circuit_history WHERE circuit=? AND id NOT IN
+                      (SELECT id FROM orchard_circuit_history WHERE circuit=? ORDER BY id DESC LIMIT 10)""",
+                   (cid, cid))
 
 
 def _now():
@@ -184,6 +200,11 @@ def _detail(project, graph, scope, interval=0, name=''):
                       'Save the latest result in Agent Canvas. You can pause the circuit at any time.')])
     else:
         lines.append(tr('Autorizar apenas esta execução.', 'Allow this run only.'))
+    return '\n'.join(lines + [describe_access(graph, scope)]).rstrip()
+
+
+def describe_access(graph, scope):
+    lines = []
     if any(n['type'] == 'project' for n in graph['nodes']):
         lines.append(tr('Ler a descrição do projeto.', 'Read the project description.'))
     for path in scope['chains']:
@@ -271,6 +292,7 @@ def _save(app, d, pid, row=None):
             return dict(item=_item(row))
         cid = row['id']
         _cancel(app, pid, cid)
+        app.db.execute('DELETE FROM orchard_circuit_history WHERE circuit=?', (cid,))
         app.db.execute("""UPDATE orchard_circuits SET name=?, spec=?, revision=?, minutes=0, due=0,
                           scope='', failures=0, last='', lastAt=0 WHERE id=? AND pid=?""",
                        (name, spec, _revision(), cid, pid))
@@ -343,6 +365,7 @@ def _pause(app, row, message, failures=0):
         app.db.execute("""UPDATE orchard_circuits SET minutes=0, due=0, scope='', failures=?, revision=?, last=?, lastAt=?
                           WHERE id=? AND pid=? AND revision=?""",
                        (failures, _revision(), _clip(message, 12000), _now(), row['id'], row['pid'], row['revision']))
+        _record(app, row, 'error')
         hub.event(app, row['pid'], tr('Mesa · ', 'Agent Canvas · ') + row['name'], message, tr('Pausada', 'Paused'))
 
 
@@ -394,6 +417,7 @@ def tick(app, start, catalog=None):
             return
         if stopped:
             with app.db:
+                _record(app, row, 'stopped')
                 hub.event(app, pid, tr('Mesa · ', 'Agent Canvas · ') + row['name'],
                           tr('Execução agendada', 'Scheduled run'), tr('Interrompida', 'Stopped'))
             return
@@ -406,6 +430,7 @@ def tick(app, start, catalog=None):
             app.db.execute("""UPDATE orchard_circuits SET last=?, lastAt=?, failures=?
                               WHERE id=? AND pid=? AND revision=?""",
                            (message, _now(), failures, cid, pid, row['revision']))
+            _record(app, row, 'error' if error else 'ok')
             hub.event(app, pid, tr('Mesa · ', 'Agent Canvas · ') + row['name'], tr('Execução agendada', 'Scheduled run'), tr('Erro', 'Error') if error else tr('Concluída', 'Completed'))
 
     try:

@@ -1,0 +1,60 @@
+/* Control Center shares the theme, type and compact controls of Automations. */
+#routinePanel .routineCenter{background:var(--side);border-color:var(--line);margin-top:12px;padding:12px;color:var(--txt)}
+#routinePanel .routineCenter:hover{background:var(--tint)}
+#routinePanel .routineCenter svg{color:var(--focus)}
+#routinePanel .routineCenter + .routineSettings{margin-top:2px}
+#modal[data-kind=control]{width:min(812px,94vw);padding-bottom:18px}
+#routineControl{font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+#routineControl h3{margin:18px 0 6px;font-size:14px;font-weight:600}
+#routineControl h3:first-child{margin-top:0}
+#routineControl strong{font-weight:550}
+#routineControl small{font-size:12.5px;line-height:1.45;color:var(--sub);margin-top:2px}
+#routineControl button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+#routineControl .secondary,#routineControl .primary{font-size:13px;padding:7px 12px}
+#routineControl .cc-tools,.cc-head,.cc-row,.cc-event,.cc-row>button:first-child,.cc-tabs{display:flex;align-items:center;gap:10px;min-width:0}
+#routineControl .cc-tools{flex-wrap:wrap;justify-content:flex-end;gap:8px}
+#ccNav{margin-bottom:14px}
+#ccNav .cc-tools{justify-content:space-between}
+.cc-tabs{flex-wrap:wrap;gap:3px}
+.cc-tabs button,.cc-link{padding:7px 9px;font-size:13px;font-weight:510;color:var(--sub);gap:6px}
+.cc-tabs button[aria-pressed=true]{background:var(--tint);color:var(--focus)}
+#ccProject{font-size:13px;min-width:0;max-width:180px;padding:6px 8px}
+.cc-counts,.cc-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.cc-counts button,.cc-metric{display:flex;align-items:baseline;gap:8px;padding:12px 14px;white-space:normal;
+  background:var(--side);border-radius:11px;color:var(--sub);border:1px solid transparent;font-size:13px;min-width:0}
+.cc-counts button[aria-pressed=true]{background:var(--bg);border-color:var(--focus);color:var(--focus)}
+.cc-counts strong,.cc-metric strong{font-size:20px;letter-spacing:-.4px;color:var(--txt);font-variant-numeric:tabular-nums}
+.cc-counts button[aria-pressed=true] strong{color:var(--focus)}
+.cc-scroll{max-height:min(480px,45vh);overflow-y:auto;overscroll-behavior:contain}
+.cc-row,.cc-event{border-top:1px solid var(--line);padding:4px 2px}
+.cc-row>button:first-child,.cc-event>div{flex:1}
+.cc-row>button:first-child{padding:9px 5px}
+.cc-row>button:first-child>svg{color:var(--sub);flex-shrink:0}
+.cc-row .cc-name{min-width:0;flex:1}
+.cc-name strong,.cc-name small,.cc-head small,.cc-event small{display:block}
+.cc-status{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--sub)}
+.cc-status.cc-on,.cc-event>svg{color:var(--focus)}
+.cc-event{padding:11px 6px}
+.cc-event>div,.cc-head>div{min-width:0}
+.cc-event strong,.cc-head strong,.cc-text{user-select:text;-webkit-user-select:text}
+.cc-text{display:block;margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--sub);font-size:13px}
+.cc-event .cc-text{margin-bottom:0}
+.cc-head strong{font-size:16px}
+.cc-note{margin:8px 0 12px;font-size:13px}
+.cc-scroll details{border-top:1px solid var(--line);padding:9px 2px}
+.cc-scroll summary{font-size:13px;font-weight:510;cursor:pointer}
+.cc-scroll details .cc-text{background:var(--code);padding:10px 14px;border-radius:10px;max-height:28vh;overflow:auto}
+.cc-metric{display:block}
+.cc-metric strong,.cc-metric small{display:block}
+#ccFooter{border-top:1px solid var(--line);padding-top:12px;margin-top:8px}
+#ccNotice:not(:empty){font-size:13px;color:var(--sub);margin-top:10px}
+@media(max-width:740px){
+  #modal[data-kind=control]{padding:16px}
+  .cc-tabs button,.cc-link{padding:6px}
+  .cc-counts,.cc-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  .cc-counts button{padding:5px 9px}
+  .cc-counts strong{font-size:16px}
+  .cc-scroll{max-height:38vh}
+  .cc-row{flex-wrap:wrap}
+  .cc-row>button:first-child{flex-basis:325px}
+}

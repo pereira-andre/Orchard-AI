@@ -622,7 +622,7 @@ const mesa=(()=>{
       }
     })
     root.addEventListener('cancel',e=>{if(e.target===root){e.preventDefault();exit()}})
-    async function start(){
+    async function start(target){
       root.showModal()
       paint()
       try{
@@ -630,19 +630,23 @@ const mesa=(()=>{
         if(!active())return
         items=saved.items
         job=status.job;automatic=!!job;pending=false
-        load(items[0]||sample(0))
+        const choice=target?items.find(row=>row.id===target.id&&row.revision===target.revision):items[0]
+        if(target&&(!choice||target.pid!==projectId))throw Error(uiText('O circuito mudou. Volta a abri-lo.','This circuit changed. Open it again.'))
+        load(choice||sample(0))
         find('.mc-board').focus()
+        if(!locked()&&target?.intent==='schedule')schedule()
+        if(!locked()&&target?.intent==='run')await act('run')
       }catch(e){if(active()){close();showToast(e.message)}}
     }
     return {start,close,event,notice}
   }
   return {
     active:()=>!!session,
-    open(){
+    open(target){
       if(session)return
       if(busy||sending||mic)return showToast(uiText('Termina primeiro a tarefa em curso.','Finish the current task first.'))
       session=create()
-      return session.start()
+      return session.start(target)
     },
     close:()=>session?.close(),
     event:e=>session?.event(e).catch(err=>session?.notice(err.message))

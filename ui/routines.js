@@ -43,6 +43,7 @@ function routineEvent(e){
 }
 function routineAction(a,id,el){
   if(a==='routines')return openRoutines()
+  if(a==='routineCenter')return controlCenter.open()
   return el.closest('#routinePanel')?.dispatchRoutine(a,id)
 }
 
@@ -62,10 +63,12 @@ function openRoutines(initial='list'){
   const completed=r=>!r.enabled&&!r.next&&r.schedule==='once'
   const status=r=>r.running?uiText('Em curso','Running'):completed(r)?(r.status==='error'?uiText('Falhou','Failed'):uiText('Concluída','Completed')):!r.enabled?uiText('Em pausa','Paused'):r.status==='error'?uiText('Erro','Error'):uiText('Ativa','Active')
   const pause=r=>completed(r)?'':r.enabled?button('Pause',uiText('Pausar','Pause'),r.rid):button('Resume',uiText('Retomar','Resume'),r.rid)
-  const guide=()=>'<div class="consentNote">'+icon('safety',17)+uiText('O computador tem de estar acordado e o Orchard em execução, com o cofre desbloqueado. As automatizações não usam o modelo nem executam comandos.</div>','Keep your computer awake, Orchard running and the vault unlocked. Automations do not use the model or run commands.</div>')
+  const guide=()=>'<div class="consentNote">'+icon('safety',17)+uiText('Mantém o computador acordado, o Orchard em execução e o cofre desbloqueado. Estas verificações e lembretes não usam o modelo nem executam comandos.</div>','Keep your computer awake, Orchard running and the vault unlocked. These checks and reminders do not use the model or run commands.</div>')
   function preferencesLink(){
     const bg=state.prefs.routineBackground, alerts=state.prefs.routineNotifications
-    return `<button class="routineSettings" data-a="routineSettings">${icon('settings',17)}
+    return `<button class="routineSettings routineCenter" data-a="routineCenter">${icon('circuit',18)}
+      <span>${uiText('Centro de controlo','Control Center')}</span><small>${uiText('Agentes, acessos e recursos','Agents, permissions and resources')}</small>${icon('arrow',15)}</button>
+      <button class="routineSettings" data-a="routineSettings">${icon('settings',17)}
       <span>${uiText('Segundo plano e notificações','Background and notifications')}</span><small>${bg&&alerts?uiText('Ambos ativos','Both on'):bg?uiText('Segundo plano ativo','Background enabled'):alerts?uiText('Notificações ativas','Notifications enabled'):uiText('Desativados','Both off')}</small>${icon('arrow',15)}</button>`
   }
   function show(next,title,html){
@@ -407,6 +410,7 @@ function openRoutines(initial='list'){
       const start=initial
       initial=''
       if(start==='settings')return settings()
+      if(start.rid&&find(start.rid))return detail(find(start.rid))
       if(start==='unread'&&summary.unread)filter='unread'
     }
     if(selected)detail(find(selected))

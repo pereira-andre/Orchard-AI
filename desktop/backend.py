@@ -27,6 +27,8 @@ ALLOWED = frozenset("""
     init setLanguage turns prefs project deleteProject rename delete chatFlags search
     memories saveMemory deleteMemory refreshModels send decide stop discard
     attach shelfImport shelfList shelfRead shelfSearch shelfToggle shelfDelete automate
+    routineControl routineControlPause routineControlRun routineControlResume
+    routineControlReview routineControlCancel routineControlRead
     routineList routinePreview routineApprove routineDiscard routinePause routinePauseAll
     routineRead routineReadAll routineRun routineDelete routineResume
     routineDraft routineWindow smartList smartSavePrompt smartRemovePrompt smartStar smartBranch
