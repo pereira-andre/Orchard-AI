@@ -111,6 +111,7 @@ const mesa=(()=>{
         </div>
         <div id="ms-guide" hidden><span></span><select id="ms-branch" aria-label="${uiText('Ramo','Branch')}">
           <option value="yes">${uiText('Sim','Yes')}</option><option value="no">${uiText('Não','No')}</option></select></div>
+        <div id="ms-team"></div>
         <div class="ms-blocks">${palette()}</div>
         <div class="ms-records">${btn('inbox','inbox',uiText('Caixa','Inbox'))}${btn('data','database',uiText('Dados','Data'))}</div>
         <div class="ms-examples">${btn('autosave','save',uiText('Auto. desligado','Autosave off'))}${btn('examples','book',uiText('Exemplos','Examples'))}${btn('help','bulb',uiText('Como usar','How to use'))}</div>
@@ -158,8 +159,23 @@ const mesa=(()=>{
     const node=id=>graph.nodes.find(n=>n.id===id)
     const call=(op,data={})=>rpc('mesa'+op,{pid:projectId,...data})
     const ref=()=>({circuit:item.id||'',revision:item.revision||''})
+    function addMember(profile,x,y){
+      if(!profile)return notice(uiText('Escolhe um agente deste projeto.','Choose an agent in this project.'))
+      editor.add('agent',x,y,undefined,team.block(profile))
+    }
+    function drop(type,x,y){
+      if(type.startsWith('member-'))return addMember(team.get(type.slice(7)),x,y)
+      editor.add(type,x,y)
+    }
+    function describeHere(n){
+      const base=describe(n)
+      if(!n.config.member)return base
+      const p=team.get(n.config.member)
+      base.subtitle=p?(n.config.role||p.job):uiText('Escolhe um agente','Choose an agent')
+      return base
+    }
     const canvas=mesaCanvas(find('#ms-host'),{
-      describe,locked,select,selectMany,connect,error:notice,drop:(...args)=>editor.add(...args),
+      describe:describeHere,locked,select,selectMany,connect,error:notice,drop,
       zoomed:v=>{find('#ms-scale').textContent=Math.round(100*v)+'%'},
       move:(id,x,y)=>editor.moveMany([{id,x,y}]),moveMany:items=>editor.moveMany(items),
       moveNote:(...args)=>editor.moveNote(...args),editNote:id=>editor.editNote(id),editGroup:id=>editor.editGroup(id),
@@ -169,7 +185,77 @@ const mesa=(()=>{
     })
     const editor=mesaEditor({root,find,btn,openSheet,sheet,types,notice,locked,before,paint,current:()=>graph,
       selectMany,canvas,selection:()=>selection,blocks,clone})
-    const records=mesaRecords({call,openSheet,ask,btn,sheet,notice,active,types,describe,items:()=>items,current:()=>node(selected),before,paint})
+    const records=mesaRecords({call,openSheet,ask,btn,sheet,notice,active,types,describe:describeHere,items:()=>items,graph:()=>graph,member:id=>team.get(id),current:()=>node(selected),before,paint})
+    const team=mesaTeam({root,call,openSheet,ask,btn,sheet,notice,active,projectId,current:()=>node(selected),
+      before,paint,change,add:addMember,types})
+    // A portable design never selects a profile. Rebind the local copy, even when
+    // references are several levels down, without changing the saved source.
+    function teamLinks(n,selectProfile){
+      const links=[]
+      function visit(design,names){
+        const copy=JSON.parse(design)
+        for(const child of copy.nodes){
+          const cfg=child.config
+          if(cfg.member){
+            const index=links.push({path:[...names,child.name].join(' → '),member:cfg.member})-1
+            if(selectProfile)cfg.member=selectProfile(index)
+          }
+          if(child.type==='subcircuit'&&cfg.design){
+            cfg.design=visit(cfg.design,[...names,child.name])
+          }
+        }
+        return selectProfile?JSON.stringify(copy):design
+      }
+      const design=visit(n.config.design,[])
+      return {links,design}
+    }
+    function teamLinkButton(n){
+      if(n.type!=='subcircuit'||!n.config.design)return ''
+      const {links}=teamLinks(n)
+      if(!links.length)return ''
+      return btn('teamLinks','team',uiText('Ligações à equipa','Team links'),'','ms-outline')+
+        (links.some(link=>!team.get(link.member))?'<p class="ms-error">'+uiText('Há agentes por escolher.','Choose the missing team members.')+'</p>':'')
+    }
+    function editTeamLinks(){
+      const n=node(selected)
+      if(n?.type!=='subcircuit'||!n.config.design)return
+      const {links}=teamLinks(n), profiles=team.here()
+      if(!links.length)return
+      const explanation=profiles.length?
+        uiText('Escolhe um agente deste projeto para cada bloco. Só a cópia incorporada será alterada.',
+          'Choose an agent from this project for each block. This only changes the embedded copy.'):
+        uiText('Cria primeiro um agente para este projeto em Equipa.','Create an agent for this project in Team first.')
+      const rows=links.map(({path,member},i)=>'<label>'+esc(path)+'<select data-link-index="'+i+'">'+
+        opt('',uiText('Escolhe um agente','Choose an agent'),'')+
+        profiles.map(p=>opt(p.id,p.name+' · '+p.job,member)).join('')+'</select></label>').join('')
+      openSheet(uiText('Ligações à equipa','Team links'),'<p>'+explanation+'</p>'+rows,
+        btn('dismiss','x',uiText('Cancelar','Cancel'))+(profiles.length?
+        btn('linkApply','check',uiText('Aplicar','Apply'),'','ms-primary'):btn('team','team',uiText('Equipa','Team'))))
+    }
+    async function applyTeamLinks(){
+      const n=node(selected)
+      if(n?.type!=='subcircuit'||!n.config.design||!sheet.open)return
+      const choices=[...sheet.querySelectorAll('select[data-link-index]')]
+      const missing=choices.find(el=>!team.get(el.value))
+      if(missing){
+        missing.focus()
+        missing.setCustomValidity(uiText('Escolhe um agente.','Choose an agent.'))
+        missing.reportValidity()
+        missing.onchange=()=>missing.setCustomValidity('')
+        return
+      }
+      const {design,links}=teamLinks(n,i=>choices[i].value)
+      if(!links.some((l,i)=>l.member!==choices[i].value))return sheet.close()
+      const candidate={...graph,nodes:graph.nodes.map(b=>b===n?{...b,config:{...b.config,design}}:b)}
+      // Server validation covers nested graph size and maximum depth. Other
+      // incomplete blocks may be fixed after this edit.
+      await call('Check',{graph:candidate})
+      if(!active()||job||!sheet.open||node(selected)!==n)return
+      before()
+      n.config.design=design
+      sheet.close()
+      paint()
+    }
     const drafts=mesaDrafts({call,ref,snap,dirty,active,notice,find,btn,ask,openSheet,close,sheet,
       restore:d=>{
         const base=items.find(b=>b.id===d.circuit&&b.revision===d.revision)
@@ -286,7 +372,7 @@ const mesa=(()=>{
         `<input data-field="${key}" maxlength="${max}" placeholder="${esc(placeholder)}" value="${esc(key==='name'?n.name:c[key])}">`}</label>`
       const tip=s=>`<p>${esc(s)}</p>`
       const body=()=>{
-        if(Object.hasOwn(mesaData.types,n.type))return mesaData.fields(n,input,tip,opt,btn)
+        if(Object.hasOwn(mesaData.types,n.type))return mesaData.fields(n,input,tip,opt,btn,items)+teamLinkButton(n)
         switch(n.type){
           case 'text':return input('text',uiText('Texto de entrada','Input text'),12000,uiText('Escreve ou cola um texto…','Type or paste text…'),7)
           case 'project':return tip(uiText('Passa o nome e as instruções de «'+project().name+'». Os ficheiros e as conversas ficam de fora.', 'Passes the name and instructions for “'+project().name+'”. Files and chats are excluded.'))
@@ -296,10 +382,11 @@ const mesa=(()=>{
           case 'approval':return input('question',uiText('Pedido de aprovação','Approval request'),500,'',4)+tip(uiText('Para até confirmares a entrada. Só funciona em execuções manuais.','Pauses until you approve the input. Manual runs only.'))
           case 'supervisor':
           case 'agent':{
+            if(c.member)return team.fields(n,input)
             const review=n.type==='supervisor'
             const ids=state.models.slice()
             if(c.model&&!ids.includes(c.model))ids.push(c.model)
-            return input('role',review?uiText('Critérios de revisão','Review criteria'):uiText('Função do agente','Agent role'),2000,uiText('O que deve fazer com a entrada?','What should the agent do with the input?'),5)+
+            return team.fields(n,input)+input('role',review?uiText('Critérios de revisão','Review criteria'):uiText('Função do agente','Agent role'),2000,uiText('O que deve fazer com a entrada?','What should the agent do with the input?'),5)+
               `<label>${uiText('Modelo local','Local model')}<select data-field="model">${opt('',state.models.length?uiText('Atual · ','Current · ')+modelLabel(state.prefs.model):uiText('Sem modelo instalado','No model installed'),c.model)}${ids.map(m=>opt(m,modelLabel(m)+(state.models.includes(m)?'':uiText(' · indisponível',' · unavailable')),c.model)).join('')}</select></label>`+
               (review?tip(uiText('O modelo local verifica o texto e interrompe o percurso se o recusar. Pode enganar-se. Usa Aprovação para decidires pessoalmente.','The local model checks the text and stops the run on rejection. Models can be wrong. Use Approval to decide in person.')):tip(uiText('Só recebe a função e a entrada deste bloco, até 12 000 caracteres.','Receives only the role and input of this block, up to 12,000 characters.')))
           }
@@ -374,6 +461,7 @@ const mesa=(()=>{
       if(updateSide)inspector()
       editor.refresh()
       drafts.update()
+      canvas.present(side,report,graph,result?.state)
       canvas.render(graph,selected,run,selection)
     }
     function openSheet(heading,body,actions=''){
@@ -422,7 +510,7 @@ const mesa=(()=>{
         uiText('A rever antes de executar','Review before running')+'</strong><ul>'+
         issues.map(i=>'<li>'+esc(i.message)+'</li>').join('')+'</ul></div>':''
       const sources=nodes.filter(n=>['file','image','site','agent','code','supervisor','approval','subcircuit','notify','library','memory','database','compare','document','wait'].includes(n.type)).map(n=>
-        desc(types[n.type][0]+' · '+n.name,n.type==='subcircuit'?n.config.name+' · '+counts(JSON.parse(n.config.design||'{"nodes":[],"edges":[]}')):Object.values(n.config).filter(Boolean).join('\n'))).join('')
+        desc(types[n.type][0]+' · '+n.name,n.config.member?uiText('Escolhe um agente local','Choose a local team member'):n.type==='subcircuit'?n.config.name+' · '+counts(JSON.parse(n.config.design||'{"nodes":[],"edges":[]}')):Object.values(n.config).filter(Boolean).join('\n'))).join('')
       ask(uiText('Importar «'+draft.name+'»?','Import “'+draft.name+'”?'),`<p>${counts(draft.graph)}</p>
         <p>${uiText('Abre uma cópia por guardar, sem executar, agendar ou conceder acessos. Revê os blocos antes de a usar.','This opens an unsaved copy. No steps will run and no schedules or permissions will be added. Review the blocks before using the circuit.')}</p>${warnings}${sources}`,
         uiText('Abrir cópia','Open copy'),()=>change(draft,true,issues))
@@ -562,7 +650,7 @@ const mesa=(()=>{
       for(const s of preview.trace)run[s.node]={...s,state:s.status}
       result={state:'preview',text:preview.text}
       report=true;selected=null;selection=[]
-      paint();canvas.fit()
+      paint();canvas.fitResults()
     }
     async function checkBlocks(data,explicit=false){
       const {issues}=await call('Check',data)
@@ -583,7 +671,7 @@ const mesa=(()=>{
       for(const issue of issues)if(issue.node)run[issue.node]={state:'error',text:issue.message}
       result={state:'error',error:issues.map(i=>i.message).join('\n')}
       selected=null;selection=[];report=true
-      paint();canvas.fit()
+      paint();canvas.fitResults()
     }
     function singleStep(){
       const n=node(selected), merge=n.type==='merge'
@@ -678,7 +766,7 @@ const mesa=(()=>{
       if(!job||e.job!==job)return
       if(e.state==='waiting')return requestStep(e)
       if(e.state==='node'){
-        run[e.node]={...run[e.node],state:e.nested?'running':e.status,check:e.check,dataType:e.dataType,nested:e.nested,...(e.input!==undefined?{input:e.input}:{}),...(e.text!==undefined?{text:e.text}:{})}
+        run[e.node]={...run[e.node],state:e.nested?'running':e.status,check:e.check,dataType:e.dataType,port:e.port,nested:e.nested,...(e.input!==undefined?{input:e.input}:{}),...(e.text!==undefined?{text:e.text}:{})}
         return paint()
       }
       if(waiting){waiting=null;confirm=null;sheet.close()}
@@ -699,7 +787,7 @@ const mesa=(()=>{
         report=true
       }
       paint()
-      canvas.fit()
+      canvas.fitResults()
     }
 
     function close(){
@@ -723,9 +811,11 @@ const mesa=(()=>{
     async function performAction(key,el){
       if(pending)return
       if(job&&!(waiting&&key==='accept')&&!['dismiss','run','hide','report','fit','plus','minus','focus'].includes(key))return
+      if(!locked()&&Object.hasOwn(team.sync,key))return team.sync[key](el)
       if(!locked()&&Object.hasOwn(records.sync,key))return records.sync[key](el)
       if(!locked()&&Object.hasOwn(editor.commands,key))return editor.commands[key](el)
       switch(key){
+        case 'teamLinks':return editTeamLinks()
         case 'back':return exit()
         case 'autosave':return drafts.togglePref()
         case 'fit':return canvas.fit()
@@ -764,6 +854,7 @@ const mesa=(()=>{
           <p><b>${uiText('2. Liga.','2. Connect.')}</b>${uiText(' Arrasta de uma saída até uma entrada ou clica nas duas portas. Usa + para inserir um bloco no cabo ou × para o desligar. Usa «Juntar» para combinar entradas.',' Drag from an output to an input or click both ports. Click + on a wire to insert a block or × to disconnect it. Use Merge to combine inputs.')}</p>
           <p><b>${uiText('3. Experimenta.','3. Test.')}</b>${uiText(' «Testar até aqui» executa o bloco selecionado e os anteriores. «Executar» percorre o circuito. Clica em cada passo para ver os dados.',' “Test to here” runs the selected block and its inputs. “Run” executes the entire circuit. Click a step to inspect its data.')}</p>
           <p>${uiText('Em «Testar», podes verificar campos, simular dados ou confirmar cada passo. Usa o bloco Aprovação para exigir uma decisão humana. O Supervisor verifica o texto com um modelo local.','Use Test to verify fields, simulate inputs or confirm each step. An Approval block requires a human decision. A Supervisor checks text using a local model.')}</p>
+          <p><b>${uiText('Equipa','Team')}</b>${uiText(' permite criar agentes reutilizáveis. Arrasta um agente para o desenho ou escolhe vários por ordem para criar um circuito. Ao importar JSON, volta a escolher cada agente.',' lets you create reusable agents. Drag an agent onto the canvas or pick several in order to build a circuit. After importing JSON, choose each team member again.')}</p>
           <p><b>${uiText('4. Guarda.','4. Save.')}</b>${uiText(' Abre os teus circuitos no menu «Mesa de agentes». Para repetir um circuito, usa o relógio.',' Open your circuits from the Agent Canvas menu. Click the clock to schedule recurring runs.')}</p>
           <p>${uiText('Abre Cabos para ver os tipos de dados. A Caixa contém documentos e avisos. Em Dados podes consultar ou eliminar os valores que os circuitos guardaram neste projeto.','Open Wires to see data types. The Inbox contains documents and alerts. In Data you can inspect or remove values saved by circuits in this project.')}</p>
           <p>${uiText('Em Simples, escolhe a entrada e os passos seguintes. Em Avançado, larga um cabo no vazio para ver blocos compatíveis. Usa ⌘/Ctrl K para procurar.','In Simple, choose an input and the next steps. In Advanced, drop a wire on empty space to see compatible blocks. Use ⌘/Ctrl K to search.')}</p>
@@ -796,9 +887,11 @@ const mesa=(()=>{
       pending=true
       paint()
       try{
+        if(Object.hasOwn(team.async,key))return await team.async[key](el)
         if(Object.hasOwn(records.async,key))return await records.async[key](el)
         if(Object.hasOwn(drafts.commands,key))return await drafts.commands[key]()
         switch(key){
+          case 'linkApply':return await applyTeamLinks()
           case 'simple':case 'advanced':
             await prefs({mesaGuided:key==='simple'})
             editor.resetBranch()
@@ -916,7 +1009,7 @@ const mesa=(()=>{
       root.showModal()
       paint()
       try{
-        const [saved,status]=await Promise.all([call('List'),call('Status')])
+        const [saved,status]=await Promise.all([call('List'),call('Status'),team.refresh()])
         if(!active())return
         items=saved.items
         job=status.job;automatic=!!job

@@ -221,3 +221,87 @@
 @container mc-view (max-width:275px){
   .mc-board .mc-key-panel{grid-template-columns:minmax(0,1fr);width:131px}
 }
+
+/* Navigate the diagram without changing any blocks or rerunning a step. */
+.mc-board .mc-key-bar{display:flex;align-items:center;gap:2px}
+#mesa .mc-key-bar .mc-key-toggle{width:auto;flex:1}
+#mesa .mc-key-bar :is(.mc-locate,.mc-monitor){padding:0 9px;min-height:31px;gap:6px;border-radius:8px}
+#mesa .mc-key-bar button[aria-expanded=true]{background:var(--tint);color:var(--focus)}
+#mesa .mc-key-bar .mc-monitor[aria-expanded=true]::after{content:"×";font-size:15px}
+.mc-board :is(.mc-finder,.mc-reading){
+  border-top:1px solid var(--line);width:280px;max-width:100%;padding:8px 10px;color:var(--txt)
+}
+#mesa .mc-key :is(.mc-query,.mc-route){
+  margin:0;width:100%;max-width:100%;padding:6px 8px;line-height:1.45;font-size:12px;
+  background:var(--side);border:1px solid var(--rim);border-radius:8px;color:var(--txt);text-overflow:ellipsis
+}
+#mesa .mc-key :is(.mc-query,.mc-route):focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.mc-board .mc-matches{margin-top:7px;max-height:34vh;overflow:auto;overscroll-behavior:contain}
+#mesa .mc-board .mc-match{
+  display:grid;grid-template-columns:16px minmax(0,1fr) minmax(0,auto);width:100%;gap:7px;
+  align-items:center;text-align:left;min-height:34px;padding:4px 5px
+}
+.mc-match svg{width:15px;height:15px;color:var(--sub)}
+.mc-match :is(span,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.mc-matches>small{padding-block:5px}
+.mc-reading .mc-details,.mc-reading .mc-controls{display:flex;gap:6px;align-items:center;margin-top:6px}
+.mc-reading .mc-phase{margin-left:auto;color:var(--sub);text-align:right}
+#mesa .mc-reading .mc-value{
+  margin:8px 0 0;padding:8px 10px;overflow:auto;max-height:min(20vh,170px);font-size:11.5px;
+  user-select:text;-webkit-user-select:text;overscroll-behavior:contain
+}
+#mesa .mc-reading .mc-controls button{
+  border-radius:7px;border:1px solid var(--line);width:29px;height:26px;color:var(--sub)
+}
+.mc-controls small{font-variant-numeric:tabular-nums}
+.mc-center{margin-left:auto}
+.mc-board:not(.mc-linking) .mc-hit.mc-readable{stroke:transparent;stroke-width:11;vector-effect:non-scaling-stroke;pointer-events:stroke;cursor:pointer}
+.mc-board .mc-wire.mc-reading-now{stroke-width:4;stroke-opacity:1;opacity:1}
+.mc-board .mc-actions .mc-probe{position:absolute;top:100%;opacity:0;pointer-events:none}
+.mc-board .mc-actions:is(:hover,:focus-within) .mc-probe{opacity:1;pointer-events:auto}
+.mc-board .mc-actions .mc-probe:is(:hover,:focus-visible){background:var(--tint);border-color:currentColor}
+.mc-board.mc-locked .mc-actions.mc-readable::before{display:none}
+.mc-board.mc-monitoring .mc-actions.mc-readable .mc-insert{display:none}
+.mc-board:is(.mc-monitoring,.mc-locked) .mc-actions .mc-probe:not([hidden]){
+  display:flex;opacity:1;top:1px;pointer-events:auto;border-color:currentColor
+}
+@container mc-view (max-width:510px){
+  #mesa .mc-monitor span{display:none}
+}
+@container mc-view (max-width:305px){
+  .mc-key .mc-finder,.mc-key .mc-reading{width:216px}
+}
+#mesa .ms-main{position:relative}
+#mesa .ms-heading .mc-dock-report{padding-inline:6px}
+#mesa .ms-heading .mc-dock-report[aria-pressed=true]{color:var(--focus);background:var(--tint)}
+#mesa .ms-heading .mc-dock-report+button{margin-left:0}
+#mesa #ms-side.ms-floating{
+  position:absolute;z-index:5;right:16px;top:15px;max-height:min(31%,196px);border:1px solid var(--rim);
+  border-radius:12px;box-shadow:var(--shadow);overflow:hidden
+}
+#mesa #ms-side.ms-floating.ms-wide{max-height:calc(100% - 102px)}
+#mesa .ms-floating .ms-heading{min-height:40px;padding:4px 8px 4px 13px;font-size:13px;gap:4px}
+#mesa .ms-floating .ms-scroll{padding:9px 13px;overscroll-behavior:contain}
+#mesa .ms-floating .ms-scroll>:first-child{margin-top:0}
+#mesa .ms-floating pre{padding:9px 10px;margin-bottom:8px}
+@media(max-width:850px){
+  #mesa #ms-side.ms-floating{right:10px}
+  #mesa .ms-main:has(.mc-reading:not([hidden]),.mc-finder:not([hidden])) #ms-side.ms-floating:not(.ms-wide){max-height:20%;top:auto;bottom:96px}
+}
+
+/* Compare a saved circuit and the embedded copy before applying an update. */
+#mesa #ms-side [data-m=compareSub]{width:100%;margin-bottom:10px;color:var(--focus)}
+#mesa #ms-side .ms-sub-status{margin:4px 0 10px}
+#mesa #ms-sheet:has(.ms-sub-diff){width:min(630px,92vw)}
+#mesa .ms-sub-diff>p{margin-top:7px}
+.ms-sub-change{margin:12px 0}
+.ms-sub-change>strong{font-size:12.5px;font-weight:550}
+.ms-sub-change>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:6px}
+#mesa .ms-sub-change>div>div{min-width:0;background:var(--code);border-radius:9px}
+#mesa .ms-sub-change small{padding:8px 10px 0;font-weight:550}
+#mesa .ms-sub-change pre{margin:0;max-height:180px;overflow:auto;background:none;padding:6px 10px 10px}
+#mesa .ms-sub-change .ms-sub-old{border-left:3px solid var(--ms-amber)}
+#mesa .ms-sub-change .ms-sub-new{grid-column:2;border-left:3px solid var(--ms-green)}
+@media(max-width:480px){
+  .ms-sub-change>div{display:flex;flex-direction:column}
+}

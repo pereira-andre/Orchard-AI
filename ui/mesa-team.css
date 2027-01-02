@@ -1,0 +1,83 @@
+/* Team always has a single entry point, even when the canvas uses a narrow palette. */
+#ms-team{flex:none;min-width:0;border-bottom:1px solid var(--line);padding-bottom:4px}
+#ms-team>[data-m=team]{width:100%;justify-content:flex-start;padding-inline:8px;gap:9px}
+#ms-team>[data-m=team] svg:first-child{color:var(--focus)}
+#ms-team>[data-m=team] svg:last-child{margin-left:auto;color:var(--sub)}
+#ms-team .mt-faces{display:flex;gap:3px;overflow-x:auto;scrollbar-width:thin;padding-inline:2px}
+#ms-team .mt-faces:not(:has(button:not([hidden]))){display:none}
+#ms-team .mt-faces button{min-width:27px;padding:1px;cursor:grab}
+#ms-team .mt-faces button:active{cursor:grabbing}
+#ms-team .mt-faces button:focus-visible{outline-offset:-2px}
+#ms-team .mt-faces button:hover:not(:disabled) .mt-avatar{box-shadow:0 0 0 1px var(--mt-color)}
+#mesa .mt-teal{--mt-color:#368e94}
+#mesa .mt-gray{--mt-color:var(--ms-gray)}
+#mesa .mt-green{--mt-color:var(--ms-green)}
+#mesa .mt-blue{--mt-color:var(--ms-blue)}
+#mesa .mt-purple{--mt-color:var(--ms-purple)}
+#mesa .mt-amber{--mt-color:var(--ms-amber)}
+#mesa .mt-red{--mt-color:var(--ms-red)}
+#mesa .mt-avatar{
+  flex:none;display:inline-grid;place-items:center;overflow:hidden;
+  width:34px;height:34px;border-radius:50%;font-weight:600;font-size:14px;
+  color:color-mix(in srgb,var(--mt-color) 50%,var(--txt));
+  background:color-mix(in srgb,var(--mt-color) 18%,var(--bg))
+}
+#ms-team .mt-faces .mt-avatar{width:24px;height:24px;font-size:11.5px}
+#ms-sheet:has(.mt-sheet){width:min(525px,92vw)}
+#mesa .mt-sheet p{margin-bottom:13px}
+#mesa .mt-sheet .ms-error{margin:12px 0 0;white-space:normal}
+#mesa .mt-sheet .mt-no-match{padding-top:8px}
+#mesa .mt-sheet .mt-search input{margin-top:0}
+#mesa .mt-row{display:flex;align-items:center;gap:2px}
+#mesa .mt-row+.mt-row{border-top:1px solid var(--line)}
+#mesa .mt-row>button{padding-inline:7px;min-width:32px}
+#mesa .mt-row>button:not(.mt-person){color:var(--sub)}
+#mesa .mt-row>button[data-m=teamAdd]{color:var(--focus);background:var(--tint)}
+#mesa .mt-row>button[data-m=teamAdd]:hover{filter:brightness(1.09)}
+#mesa .mt-row .mt-person,.mt-summary{
+  display:flex;align-items:center;justify-content:flex-start;gap:11px;
+  min-width:0;flex:1;padding:11px 6px;text-align:left;white-space:normal
+}
+#mesa .mt-who{flex:1;min-width:0;line-height:1.35;overflow-wrap:anywhere}
+#mesa .mt-who strong{font-weight:600}
+#mesa .mt-who>span{display:inline;color:var(--sub);font-weight:400;margin-left:9px}
+#mesa .mt-who small{margin-top:3px}
+#mesa .mt-tags{display:inline-flex;align-items:center;gap:6px;color:var(--sub)}
+#mesa .mt-tags span{display:inline-flex}
+#mesa [data-m=teamDelete],#mesa [data-m=teamForget]{color:var(--red)}
+#mesa [data-m=teamDelete],#mesa [data-m=teamAll],#mesa #ms-sheet [data-m=team]{margin-right:auto}
+#mesa .mt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#mesa .mt-grid>button{
+  display:flex;align-items:center;justify-content:flex-start;gap:11px;
+  border:1px solid var(--rim);border-radius:11px;padding:12px;
+  white-space:normal;overflow-wrap:anywhere;text-align:left;min-width:0
+}
+#mesa .mt-grid>button>span:not(.mt-avatar){min-width:0}
+#mesa .mt-grid>button strong{font-weight:600}
+#mesa .mt-grid small{font-size:12px;margin-top:2px;line-height:1.35}
+#mesa .mt-grid>button[aria-pressed=true]{border-color:var(--focus);background:var(--tint)}
+#mesa .mt-grid>button b{margin-left:auto;color:var(--focus)}
+#mesa .mt-route{padding:10px 12px;border-radius:9px;background:var(--side);margin:12px 0 16px;line-height:1.6;overflow-wrap:anywhere}
+#mesa .mt-options{padding:4px 11px;background:var(--side);border:1px solid var(--line);border-radius:10px}
+#mesa label.mt-toggle{display:flex;align-items:flex-start;gap:9px;padding:7px 0;margin:0;color:var(--txt);cursor:pointer}
+#mesa .mt-toggle input[type=checkbox]{flex:none;width:15px;height:15px;margin:2px 0 0;padding:0;cursor:pointer}
+#mesa .mt-toggle small{line-height:1.42;margin-top:1px}
+#mesa .mt-form details{margin:12px 1px 5px}
+#mesa .mt-form summary{color:var(--focus);font-weight:500;cursor:pointer;padding:4px 0}
+#mesa .mt-projects{max-height:150px;overflow:auto;margin:6px 1px 12px;border-block:1px solid var(--line)}
+#mesa #ms-side [data-m=teamChoose]{width:100%;margin-bottom:14px}
+#mesa .mt-bound{border:1px solid var(--line);border-radius:11px;padding:10px 11px;margin:0 0 15px}
+#mesa .mt-bound .mt-summary{padding:0 0 6px;gap:8px}
+#mesa .mt-bound .mt-who>span{display:block;margin-left:0}
+#mesa .mt-bound .mt-tags{display:none}
+#mesa .mt-bound>small{margin:0 0 6px}
+#mesa .mt-bound>button{min-height:28px;font-size:12px;padding:0 6px}
+#mesa #ms-side .mt-bound [data-m=teamChoose]{width:auto;margin:0}
+@media(max-width:835px){
+  #ms-team>[data-m=team] span,#ms-team>[data-m=team] svg:last-child{display:none}
+  #ms-team .mt-faces button{width:100%}
+}
+@media(max-width:490px){
+  #mesa .mt-grid{grid-template-columns:minmax(0,1fr)}
+  #mesa .mt-tags{display:none}
+}

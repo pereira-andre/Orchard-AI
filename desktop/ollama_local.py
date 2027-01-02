@@ -562,7 +562,7 @@ def stream(model, request, emit, stop):
                 rows[0]['content'] += tr('\nSó tens o texto extraído por OCR. Não inventes detalhes visuais.', '\nOnly the text extracted by OCR is available. Do not invent visual details.')
                 emit(dict(type='notice',text=tr('Modelo de texto. Para analisar imagens, escolhe um modelo com visão.', 'Text-only model. Choose a vision model to analyze images.')))
         options = dict(num_ctx=limit, num_predict=-1,
-                       temperature=0 if tools or count or request.get('web') else 0.55)
+                       temperature=0 if tools or count or request.get('web') or request.get('preciseCanvas') else 0.55)
         warm = request.get('warmSeconds')
         keep = 0
         if request.get('desktopMode') and type(warm) is int and (

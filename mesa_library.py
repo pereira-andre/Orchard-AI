@@ -80,7 +80,7 @@ def restore_record(record):
     import mesa_store as store
     check(type(record['created']) is int and 0 <= record['created'] < 253402300800000, tr(*store._INCOMPATIBLE))
     record.update(name=routines._text(record['name'], 80, True),
-                  spec=store._encode(store._decode(record['spec'])))
+                  spec=store._restored_spec(record['spec']))
 
 
 def handle(app, op, d, pid):

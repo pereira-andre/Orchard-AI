@@ -4,6 +4,8 @@ The [English README](README.md) is now the main project page. Use the links belo
 
 [Download Orchard AI](README.md) · [Português](README.pt.md)
 
+## [Build a team in Agent Canvas](README.md#build-a-team-in-agent-canvas)
+
 ## [Reports and alerts in Agent Canvas](README.md#reports-and-alerts-in-agent-canvas)
 
 ## [Build a circuit on the canvas](README.md#build-a-circuit-on-the-canvas)
@@ -46,7 +48,7 @@ The [English README](README.md) is now the main project page. Use the links belo
 
 <a id="update-your-mac-to-version-340"></a>
 
-## [Update your Mac to version 3.9.0](README.md#update-your-mac-to-version-390)
+## [Update your Mac to version 4.0.0](README.md#update-your-mac-to-version-400)
 
 ## [Restore an earlier version](README.md#restore-an-earlier-version)
 

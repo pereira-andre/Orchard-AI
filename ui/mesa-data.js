@@ -71,7 +71,25 @@ const mesaData=(()=>{
     if(c.op)return choices[type]?.[c.op]+(c.key&&c.op!=='template'&&c.op!=='literal'?' · '+c.key:'')
     return c.value||c.path||c.title||t('Configurar entrada','Set up input')
   }
-  function fields({type,config:c},input,tip,opt,btn){
+  // Compare saved execution settings and labels, never the substituted input, notes or layout.
+  const embeddable=({nodes})=>nodes.filter(n=>n.type==='text').length===1&&nodes.some(n=>n.type==='output')
+  const snapshot=({nodes,edges})=>({nodes:nodes.map(n=>n.type==='text'?{...n,config:{text:''}}:n),edges})
+  function content(graph){
+    const {nodes,edges}=snapshot(graph)
+    return JSON.stringify([nodes.map(n=>[n.id,n.name,n.type,Object.keys(n.config).sort().map(k=>[k,
+      n.type==='subcircuit'&&k==='design'&&n.config.design?content(JSON.parse(n.config.design)):n.config[k]])]),
+      edges.map(e=>[e.from,e.port,e.to])])
+  }
+  function status(c,items){
+    const same=items.filter(s=>s.name===c.name)
+    if(!same.length)return t('Sem circuito com este nome.','No saved circuit with this name.')
+    if(same.length>1)return t('Vários circuitos com este nome. Escolhe qual comparar.','Several circuits share this name. Choose one to compare.')
+    if(!embeddable(same[0].graph))return t('A versão guardada já não é compatível.','The saved circuit is no longer compatible.')
+    return content(same[0].graph)===content(JSON.parse(c.design))?
+      t('Sem diferenças na versão guardada.','Matches the saved circuit.'):
+      t('A versão guardada é diferente.','The saved circuit differs.')
+  }
+  function fields({type,config:c},input,tip,opt,btn,items=[]){
     const choose=(key='op',label=t('Operação','Operation'))=>'<label>'+label+'<select data-field="'+key+'">'+
       Object.entries(choices[type]).map(([v,name])=>opt(v,name,c[key])).join('')+'</select></label>'
     const key=()=>input('key',t('Chave','Key'),64)
@@ -101,15 +119,17 @@ const mesaData=(()=>{
       case 'library':return input('limit',t('Máximo de passagens','Passage limit'),2,'3')+tip(t('A entrada é a pesquisa. Devolve até 10 excertos com referência aos documentos ativos deste projeto.','The input is your search query. Returns up to 10 cited passages from enabled documents in this project.'))
       case 'notify':return input('title',t('Título do aviso','Alert title'),80)+tip(t('Fica na Caixa deste projeto com até 1 000 caracteres. O aviso do sistema é genérico e depende das tuas preferências.','Saved in this project’s Inbox with up to 1,000 characters. System alerts are generic and follow your preferences.'))
       case 'document':return choose('format',t('Formato','Format'))+input('name',t('Nome do ficheiro','File name'),80)+tip(t('O documento fica na Caixa. Escolhe aí onde o guardar. Para Excel, separa colunas com tabulações ou ponto e vírgula.','The document goes to the Inbox. Choose a destination there. For Excel, separate columns with tabs or semicolons.'))
-      case 'subcircuit':return (c.design?'<p>'+esc(c.name)+'</p>'+btn('inspectSub','circuit',t('Ver passos','View steps'),'','ms-outline'):'')+
+      case 'subcircuit':return (c.design?'<strong>'+esc(c.name)+'</strong><p class="ms-sub-status">'+esc(status(c,items))+'</p>'+
+        btn('compareSub','compare',t('Comparar versões','Compare versions'),'','ms-outline')+
+        btn('inspectSub','circuit',t('Ver passos','View steps'),'','ms-outline'):'')+
         btn('chooseSub','folder',c.design?t('Trocar circuito','Replace circuit'):t('Escolher circuito','Choose circuit'),'','ms-outline')+
         tip(t('Usa uma cópia fixa de um circuito guardado. A entrada substitui o único bloco Texto. Os acessos são revistos de novo.','Embeds a snapshot of a saved circuit. The input replaces its single Text block. Access is reviewed again.'))
     }
   }
-  return {types,sources,examples,sample,subtitle,fields}
+  return {types,sources,examples,sample,subtitle,fields,embeddable,snapshot,content}
 })()
 
-function mesaRecords({call,openSheet,ask,btn,sheet,notice,active,types,describe,items,current,before,paint}){
+function mesaRecords({call,openSheet,ask,btn,sheet,notice,active,types,describe,items,current,graph,before,paint,member}){
   const t=uiText
   const labels={inbox:t('Caixa','Inbox'),data:t('Dados','Data'),back:t('Voltar','Back'),del:t('Apagar','Delete')}
   const row=(action,i,symbol,title,detail)=>'<button class="ms-row" data-m="'+action+'" data-index="'+i+'">'+icon(symbol,18)+
@@ -166,25 +186,87 @@ function mesaRecords({call,openSheet,ask,btn,sheet,notice,active,types,describe,
       await after()
     },true)
   }
-  function chooseSub(){
-    choices=items().filter(s=>s.graph.nodes.filter(n=>n.type==='text').length===1&&s.graph.nodes.some(n=>n.type==='output'))
+  let proposal
+  function chooseSub(list=items(),message=''){
+    const replacing=!!current()?.config.design
+    choices=list.filter(s=>mesaData.embeddable(s.graph))
     openSheet(t('Escolher circuito','Choose circuit'),
-      '<p>'+t('Cada opção tem uma entrada Texto e pelo menos um Resultado. Inclui uma cópia dos blocos e das suas configurações.','Each option has one Text input and at least one Result. Embeds a copy of the blocks and their settings.')+'</p>'+
-      (choices.map((s,i)=>row('bindSub',i,'circuit',s.name,s.graph.nodes.map(n=>n.name).join(' · '))).join('')||
+      '<p>'+esc(message||(replacing?
+        t('Seleciona uma versão guardada neste projeto para comparar com a cópia.','Select a circuit saved in this project to compare it with the copy.'):
+        t('Cada opção tem uma entrada Texto e pelo menos um Resultado. Inclui uma cópia dos blocos e das suas configurações.','Each option has one Text input and at least one Result. Embeds a copy of the blocks and their settings.')) )+'</p>'+
+      (choices.map((s,i)=>row(replacing?'reviewSub':'bindSub',i,'circuit',s.name,
+        (choices.some(other=>other!==s&&other.name===s.name)?'#'+s.id.slice(-6)+' · ':'')+s.graph.nodes.map(n=>n.name).join(' · '))).join('')||
         '<p>'+t('Guarda um circuito com um bloco Texto neste projeto para o reutilizares.','Save a circuit with one Text block in this project to reuse it.')+'</p>'))
+  }
+  function copySettings(it){
+    const design=JSON.stringify(mesaData.snapshot(it.graph))
+    if(Array.from(design).length>256000)throw Error(t('O desenho excede 256 000 caracteres.','The design exceeds 256,000 characters.'))
+    return {name:it.name,design}
+  }
+  function applyCopy(n,config){
+    before()
+    n.config=config
+    sheet.close()
+    paint()
   }
   function bindSub(el){
     const n=current(), it=choices[Number(el.dataset.index)]
-    if(n?.type!=='subcircuit'||!it)return
-    const snapshot=JSON.parse(JSON.stringify(it.graph))
-    // The parent supplies the input. Avoid copying a private example into another design.
-    snapshot.nodes.find(b=>b.type==='text').config={text:''}
-    const design=JSON.stringify(snapshot)
-    if(design.length>256000)throw Error(t('O desenho excede 256 000 caracteres.','The design exceeds 256,000 characters.'))
-    before()
-    n.config={name:it.name,design}
-    sheet.close()
-    paint()
+    if(n?.type==='subcircuit'&&!n.config.design&&it)applyCopy(n,copySettings(it))
+  }
+  async function savedDesigns(){
+    const list=(await call('List')).items
+    if(ready()){
+      // Refresh status badges and the picker without replacing the open draft.
+      const cache=items()
+      cache.length=0
+      for(const saved of list)cache.push(saved)
+    }
+    return list
+  }
+  async function compareSub(id){
+    const n=current()
+    if(n?.type!=='subcircuit'||!n.config.design)return
+    const list=await savedDesigns()
+    if(!ready()||current()!==n)return
+    const matches=list.filter(s=>id?s.id===id:s.name===n.config.name)
+    if(matches.length!==1||!mesaData.embeddable(matches[0].graph)){
+      const message=matches.length>1?t('Há vários circuitos com este nome. Escolhe o que queres comparar.','Several circuits share this name. Choose one to compare.'):
+        t('Não há uma versão compatível com este nome. Escolhe outro circuito para comparar.','No compatible version was found. Choose another circuit to compare.')
+      return chooseSub(list,message)
+    }
+    const it=matches[0]
+    const config=copySettings(it)
+    const changes=subChanges(n.config,config,types,member)
+    proposal=null
+    if(changes){
+      // Check the complete parent, including nested size/depth limits. No new settings
+      // reach the editor until the user applies this exact, reviewed revision.
+      const candidate={...graph(),nodes:graph().nodes.map(b=>b===n?{...b,config}:b)}
+      const check=await call('Check',{graph:candidate})
+      if(!ready()||current()!==n)return
+      const problems=check.issues.filter(i=>i.node===n.id)
+      proposal={n,config,id:it.id,revision:it.revision}
+      openSheet(t('Comparar versões','Compare versions'),
+        '<div class="ms-sub-diff"><strong>'+esc(it.name)+'</strong><p>'+
+        t('A cópia permanece igual até aplicares as alterações. A entrada continua a vir do circuito principal.','Your copy stays unchanged until you apply the update. The parent still supplies the input.')+'</p>'+
+        changes+(problems.length?'<div class="ms-error">'+esc(problems.map(i=>i.message).join('\n'))+'</div>':'')+
+        '<small>'+t('Revê os acessos antes de executar. Guardar a alteração pode pausar o horário.','Review access before running. Saving a change may pause the schedule.')+'</small></div>',
+        btn('dismiss','',t('Manter cópia','Keep copy'))+btn('updateSub','check',t('Atualizar cópia','Update copy'),'','ms-primary'))
+    }else{
+      openSheet(it.name,'<p>'+t('Os blocos, as configurações e as ligações coincidem. A comparação ignora o texto substituído, posições, grupos e notas.',
+        'Blocks, settings and connections match. This comparison ignores the replaced input, positions, groups and notes.')+'</p>',
+        btn('dismiss','check',t('Concluir','Done')))
+    }
+  }
+  async function updateSub(){
+    const saved=proposal
+    if(!saved||current()!==saved.n)return
+    const list=await savedDesigns()
+    if(!ready()||current()!==saved.n||proposal!==saved||!sheet.open)return
+    if(!list.some(s=>s.id===saved.id&&s.revision===saved.revision))
+      throw Error(t('O circuito mudou entretanto. Compara as versões de novo.','The circuit has changed. Compare versions again.'))
+    applyCopy(saved.n,saved.config)
+    notice(t('Cópia atualizada. Podes desfazer antes de guardar.','Copy updated. You can undo this before saving.'))
   }
   function inspectSub(){
     const n=current()
@@ -198,8 +280,9 @@ function mesaRecords({call,openSheet,ask,btn,sheet,notice,active,types,describe,
       return '<div class="ms-small">'+esc(type[0]+' · '+b.name)+'</div><pre>'+esc(detail||'')+'</pre>'
     }).join(''),btn('chooseSub','folder',t('Trocar circuito','Replace circuit')))
   }
-  sheet.addEventListener('close',()=>{if(!sheet.open){entry=null;record=null;choices=[]}})
-  return {sync:{chooseSub,bindSub,inspectSub},async:{
+  sheet.addEventListener('close',()=>{if(!sheet.open){entry=null;record=null;choices=[];proposal=null}})
+  return {sync:{chooseSub:()=>chooseSub(),bindSub,inspectSub},async:{
+    compareSub:()=>compareSub(),reviewSub:el=>compareSub(choices[Number(el.dataset.index)]?.id),updateSub,
     inbox,openEntry,data,openRecord,openInbox:inbox,
     deleteEntry:()=>remove('InboxDelete',{entry:entry.id},inbox),
     deleteRecord:()=>remove('DataClear',identity(record),data),
@@ -212,4 +295,66 @@ function mesaRecords({call,openSheet,ask,btn,sheet,notice,active,types,describe,
       notice(t('Cópia guardada.','Copy saved.'))
     }
   }}
+}
+
+// Compare ordered nodes and wires. Order matters for Merge and for shared project state.
+function subChanges(original,updated,types,member){
+  const t=uiText
+  const label={
+    op:t('Operação','Operation'),role:t('Instrução','Instruction'),path:t('Caminho','Path'),
+    member:t('Perfil','Profile'),model:t('Modelo','Model'),name:t('Nome','Name'),expr:t('Expressão','Expression'),
+    contains:t('Comparação','Comparison'),value:t('Valor','Value'),question:t('Pergunta','Question'),
+    title:t('Título','Title'),table:t('Tabela','Table'),key:t('Chave','Key'),seconds:t('Segundos','Seconds'),
+    mode:t('Modo','Mode'),limit:t('Limite','Limit'),format:t('Formato','Format'),
+    template:t('Modelo de texto','Template'),event:t('Sinal','Signal'),url:'URL'
+  }
+  const linkName={out:'',yes:t(' · Sim',' · Yes'),no:t(' · Não',' · No')}
+  let html=''
+  function difference(title,from,to){
+    if(from===to)return
+    const cell=(kind,name,value)=>value===undefined?'':'<div class="ms-sub-'+kind+'"><small>'+name+'</small><pre>'+
+      esc(value===''?t('(vazio)','(empty)'):String(value))+'</pre></div>'
+    html+='<div class="ms-sub-change"><strong>'+esc(title)+'</strong><div>'+
+      cell('old',t('Na cópia','Current copy'),from)+cell('new',t('Guardado','Saved'),to)+'</div></div>'
+  }
+  function visit(before,after,scope=''){
+    const a=before?mesaData.snapshot(JSON.parse(before)):{nodes:[],edges:[]}
+    const b=after?mesaData.snapshot(JSON.parse(after)):{nodes:[],edges:[]}
+    const nodes=g=>new Map(g.nodes.map(n=>[n.id,n]))
+    const left=nodes(a),right=nodes(b)
+    const describe=n=>n?types[n.type][0]+' · '+n.name:undefined
+    const order=g=>g.nodes.map(n=>n.name).join(' → ')
+    const names=(g,index)=>g.edges.map(e=>index.get(e.from).name+linkName[e.port]+' → '+index.get(e.to).name)
+    const wireKey=g=>JSON.stringify(g.edges.map(e=>[e.from,e.port,e.to]))
+    for(const id of new Set([...left.keys(),...right.keys()])){
+      const old=left.get(id),next=right.get(id)
+      const name=scope+(next||old).name
+      difference(scope+t('Bloco','Block'),describe(old),describe(next))
+      const x=old?.config||{},y=next?.config||{}
+      for(const field of new Set([...Object.keys(x),...Object.keys(y)])){
+        if(field==='design'){
+          if(x.design!==y.design)visit(x.design,y.design,name+' › ')
+        }else if(field==='member'){
+          const profile=id=>id===undefined?undefined:id==='unbound'?t('Sem ligação','Unlinked'):
+            (member?.(id)?.name||t('Indisponível','Unavailable'))+' · #'+id.slice(-6)
+          const before=profile(x.member),after=profile(y.member)
+          difference(name+' · '+label.member,before===after?x.member:before,before===after?y.member:after)
+        }else if(field!=='text')difference(name+' · '+(label[field]||field),x[field],y[field])
+      }
+    }
+    const common=arr=>arr.filter(n=>left.has(n.id)&&right.has(n.id))
+    const sharedA=common(a.nodes),sharedB=common(b.nodes)
+    if(sharedA.some((n,i)=>n.id!==sharedB[i].id)){
+      const orderOf=g=>order(a)===order(b)?g.nodes.map(n=>n.name+' · '+n.id).join('\n'):order(g)
+      difference(scope+t('Ordem dos blocos','Block order'),orderOf(a),orderOf(b))
+    }
+    if(wireKey(a)!==wireKey(b)){
+      const was=names(a,left).join('\n'),now=names(b,right).join('\n')
+      const details=g=>g.edges.map(e=>e.from+linkName[e.port]+' → '+e.to).join('\n')
+      difference(scope+t('Ligações','Connections'),was===now?details(a):was,was===now?details(b):now)
+    }
+  }
+  difference(t('Circuito','Circuit'),original.name,updated.name)
+  visit(original.design,updated.design)
+  return html
 }

@@ -10,7 +10,7 @@ function mesaCanvas(host,config){
   }
   const names={in:uiText('Entrada','Input'),out:uiText('Saída','Output'),yes:uiText('Sim','Yes'),no:uiText('Não','No')}
   const states={running:uiText('A executar','Running'),done:uiText('Concluído','Completed'),error:uiText('Erro','Error'),
-    waiting:uiText('Em espera','Waiting'),skipped:uiText('Ignorado','Skipped'),rejected:uiText('Revisão recusada','Review rejected')}
+    waiting:uiText('Em espera','Waiting'),stopped:uiText('Interrompido','Stopped'),skipped:uiText('Ignorado','Skipped'),rejected:uiText('Revisão recusada','Review rejected')}
   const create=(parent,tag,cls)=>{
     const el=document.createElement(tag)
     if(tag==='button')el.type='button'
@@ -157,7 +157,7 @@ function mesaCanvas(host,config){
     let basic='',active=''
     for(const c of items){
       const d=rect(c.x,c.y,W,H)
-      if(selected.has(c.node.id))active+=d
+      if(selected.has(c.node.id)||c.el.dataset.state==='running')active+=d
       else basic+=d
     }
     dots.setAttribute('d',basic)
@@ -173,7 +173,8 @@ function mesaCanvas(host,config){
   }
 
   // A legenda é local à vista. A seleção de um tipo nunca altera o desenho.
-  const keyBox=create(board,'div','mc-key'),keyToggle=create(keyBox,'button','mc-key-toggle')
+  const keyBox=create(board,'div','mc-key'),bar=create(keyBox,'div','mc-key-bar')
+  const keyToggle=create(bar,'button','mc-key-toggle'),locate=create(bar,'button','mc-locate'),monitor=create(bar,'button','mc-monitor')
   const keyPanel=create(keyBox,'div','mc-key-panel'),keyRows=new Map()
   create(keyToggle,'i','mc-swatches').setAttribute('aria-hidden','true')
   create(keyToggle,'span','mc-key-label').textContent=uiText('Cabos','Wires')
@@ -197,6 +198,7 @@ function mesaCanvas(host,config){
     }
   }
   function showKey(open){
+    if(open){showFinder(false);showReading(false)}
     keyPanel.hidden=!open
     keyToggle.setAttribute('aria-expanded',String(open))
     label(keyToggle,open?uiText('Fechar legenda dos cabos','Close wire legend'):uiText('Ver tipos de cabos','Show wire types'))
@@ -204,7 +206,8 @@ function mesaCanvas(host,config){
   }
   function updateKey(){
     keyBox.hidden=!cards.size
-    if(keyBox.hidden){showKey(false);return}
+    if(keyBox.hidden){showKey(false);showFinder(false);showReading(false);return}
+    if(!finder.hidden)showMatches()
     const counts=new Map()
     for(const {wire} of links){
       const type=wire.dataset.wire
@@ -219,15 +222,200 @@ function mesaCanvas(host,config){
     }
     highlight(counts.has(highlighted)?highlighted:'')
   }
-  showKey(false)
+  // The result panel can float over a long graph without changing its zoom or position.
+  let docked, floating=false, mode=''
+  function present(side,report,graph,state){
+    mode=state
+    const preferDock=docked??(graph.nodes.length<7)
+    floating=!!report&&!preferDock
+    side.classList.toggle('ms-floating',floating)
+    if(!report)return
+    const header=side.querySelector('.ms-heading')
+    if(!header||header.querySelector('.mc-dock-report'))return
+    const dock=document.createElement('button')
+    dock.type='button'
+    dock.className='mc-dock-report'
+    dock.innerHTML=icon('pin',16)
+    header.insertBefore(dock,header.querySelector('[data-m=expand]'))
+    function reflect(){
+      dock.setAttribute('aria-pressed',String(!floating))
+      label(dock,floating?uiText('Fixar painel lateral','Dock results'):uiText('Sobrepor painel à Mesa','Float results over the canvas'))
+    }
+    reflect()
+    dock.addEventListener('click',()=>{
+      docked=floating
+      floating=!docked
+      side.classList.toggle('ms-floating',floating)
+      reflect()
+    })
+  }
+  function fitResults(){
+    if(!floating)fit()
+  }
+
+  // Jump directly to a named block, including one outside the current view.
+  const finder=create(keyBox,'div','mc-finder'),query=create(finder,'input','mc-query')
+  const matches=create(finder,'div','mc-matches')
+  locate.innerHTML=icon('search',15)
+  label(locate,uiText('Ir para um bloco','Go to a block'))
+  query.type='search'
+  query.autocomplete='off'
+  query.placeholder=uiText('Nome ou tipo de bloco','Block name or type')
+  label(query,query.placeholder)
+  const plain=value=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+  function showMatches(){
+    const term=plain(query.value.trim())
+    matches.replaceChildren()
+    for(const [id,c] of cards){
+      if(!plain(c.node.name+' '+c.label.textContent).includes(term))continue
+      const choice=create(matches,'button','mc-match')
+      choice.dataset.goto=id
+      choice.innerHTML=c.svg
+      create(choice,'span','').textContent=c.node.name
+      create(choice,'small','').textContent=c.label.textContent
+    }
+    if(!matches.childElementCount)create(matches,'small','').textContent=uiText('Sem correspondências.','No matches.')
+  }
+  function showFinder(open){
+    if(open){showKey(false);showReading(false)}
+    finder.hidden=!open
+    locate.setAttribute('aria-expanded',String(open))
+    query.value=''
+    if(open){showMatches();query.focus()}
+    else matches.replaceChildren()
+  }
+  function centerAt(x,y){
+    scale=Math.max(.85,scale)
+    tx=board.clientWidth/2-x*scale
+    ty=board.clientHeight/2-20-y*scale
+    view()
+    config.zoomed(scale)
+  }
+  function goTo(id){
+    const c=cards.get(id)
+    showFinder(false)
+    if(!c)return
+    config.select(id)
+    centerAt(c.x+W/2,c.y+H/2)
+    c.face.focus({preventScroll:true})
+  }
+  listen(query,'input',showMatches)
+  listen(finder,'keydown',e=>{
+    if(e.isComposing)return
+    const row=e.target.closest('.mc-match')
+    if(e.key==='Enter'&&e.target===query){
+      e.preventDefault()
+      const first=matches.querySelector('.mc-match')
+      if(first)goTo(first.dataset.goto)
+    }else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault()
+      if(!row)matches.querySelector('.mc-match')?.focus()
+      else if(e.key==='ArrowDown')row.nextElementSibling?.focus()
+      else (row.previousElementSibling||query).focus()
+    }
+  })
+
+  // Keep the wire reader local to this view. Only show output from a completed
+  // source on the chosen route. Never infer a decision from the next Merge.
+  const reading=create(keyBox,'div','mc-reading'),route=create(reading,'select','mc-route')
+  const info=create(reading,'div','mc-details'),swatch=create(info,'i','mc-sample')
+  const kindLabel=create(info,'span',''),phase=create(info,'span','mc-phase')
+  const value=create(reading,'pre','mc-value'),controls=create(reading,'div','mc-controls')
+  const prev=create(controls,'button','mc-prev'),next=create(controls,'button','mc-next')
+  const counter=create(controls,'small',''),centerWire=create(controls,'button','mc-center')
+  swatch.setAttribute('aria-hidden','true')
+  phase.setAttribute('aria-live','polite')
+  monitor.innerHTML=icon('branch',15)
+  create(monitor,'span','').textContent=uiText('Inspecionar','Inspect')
+  monitor.hidden=true
+  label(monitor,uiText('Inspecionar dados nos cabos','Inspect wire data'))
+  label(route,uiText('Escolher ligação','Choose a connection'))
+  prev.innerHTML=icon('back',15);next.innerHTML=icon('arrow',15);centerWire.innerHTML=icon('frame',15)
+  label(prev,uiText('Cabo anterior','Previous wire'))
+  label(next,uiText('Cabo seguinte','Next wire'))
+  label(centerWire,uiText('Centrar no cabo','Center on wire'))
+  let index=0,routeKey=''
+  function readWire(i){
+    if(!links.length)return
+    index=(i+links.length)%links.length
+    route.value=String(index)
+    const link=links[index],{wire,skipped,source,dest}=link
+    for(const l of links)l.wire.classList.toggle('mc-reading-now',l===link)
+    const type=wire.dataset.wire
+    info.dataset.wire=type
+    kindLabel.textContent=(mode==='preview'?uiText('Simulação · ','Simulation · '):'')+wireNames[type]
+    const passed=source?.state==='done'&&dest&&!skipped&&typeof source.text==='string'
+    const status=skipped?'skipped':source?.state==='done'?dest?.state:source?.state
+    phase.textContent=states[status]||uiText('Sem execução','Not run')
+    const text=passed?source.text:''
+    value.hidden=!passed
+    value.textContent=text.length>2000?text.slice(0,2000)+'…':text||uiText('(vazio)','(empty)')
+    counter.textContent=(index+1)+' / '+links.length
+    prev.disabled=next.disabled=links.length<2
+  }
+  function showReading(open,i=index){
+    if(open){showKey(false);showFinder(false)}
+    reading.hidden=!open
+    board.classList.toggle('mc-monitoring',open)
+    monitor.setAttribute('aria-expanded',String(open))
+    if(!open){
+      for(const link of links)link.wire.classList.remove('mc-reading-now')
+      value.textContent=''
+      return
+    }
+    const names=links.map(l=>l.caption),key=JSON.stringify(names)
+    if(key!==routeKey){
+      routeKey=key
+      route.replaceChildren()
+      names.forEach((name,n)=>{
+        const option=create(route,'option','')
+        option.value=String(n)
+        option.textContent=name
+      })
+    }
+    readWire(i)
+  }
+  function refreshReading(){
+    const hasData=links.some(l=>l.source||l.dest)
+    monitor.hidden=!hasData
+    if(!hasData){
+      if(!reading.hidden)showReading(false)
+      if(routeKey){route.replaceChildren();routeKey='';index=0}
+    }else if(!reading.hidden)showReading(true)
+  }
+  function inspect(i){
+    if(monitor.hidden)return
+    startLink(null)
+    showReading(true,i)
+  }
+  listen(route,'change',()=>readWire(Number(route.value)))
+  showKey(false);showFinder(false);showReading(false)
   listen(keyBox,'click',e=>{
     e.stopPropagation()
     const choice=e.target.closest('button')
+    if(!choice||choice.disabled)return
     if(choice===keyToggle)showKey(keyPanel.hidden)
-    else if(choice&&!choice.disabled)highlight(highlighted===choice.dataset.wire?'':choice.dataset.wire)
+    else if(choice===locate)showFinder(finder.hidden)
+    else if(choice.dataset.goto)goTo(choice.dataset.goto)
+    else if(choice===monitor){
+      if(reading.hidden){
+        const running=links.findIndex(l=>l.wire.classList.contains('mc-flow'))
+        inspect(running>=0?running:index)
+      }else showReading(false)
+    }
+    else if(choice===prev||choice===next)readWire(index+(choice===next?1:-1))
+    else if(choice===centerWire){
+      const p=links[index].wire
+      const mid=p.getPointAtLength(p.getTotalLength()/2)
+      centerAt(mid.x,mid.y)
+    }
+    else if(choice.dataset.wire)highlight(highlighted===choice.dataset.wire?'':choice.dataset.wire)
   })
   listen(window,'pointerdown',e=>{
-    if(!keyPanel.hidden&&!keyBox.contains(e.target))showKey(false)
+    if(!keyBox.contains(e.target)){
+      if(!keyPanel.hidden)showKey(false)
+      if(!finder.hidden)showFinder(false)
+    }
   },{capture:true})
 
   // Antecipar apenas o tipo de uma constante, sem expandir o valor no desenho.
@@ -396,7 +584,9 @@ function mesaCanvas(host,config){
   }
   function draw(link){
     const {a,b,key,button,wire}=link
-    wire.setAttribute('d',curve(pin(a,key),pin(b,'in'),button))
+    const line=curve(pin(a,key),pin(b,'in'),button)
+    wire.setAttribute('d',line)
+    link.hit.setAttribute('d',line)
   }
   function updateLinks(edges,locked,run){
     const types=wireTypes(edges,run),incoming=new Map()
@@ -411,18 +601,30 @@ function mesaCanvas(host,config){
         const insert=create(button,'button','mc-insert'),remove=create(button,'button','mc-edge')
         insert.innerHTML=icon('plus',15)
         remove.innerHTML=icon('x',15)
-        links.push({wire:path('mc-wire'),button,insert,remove})
+        const probe=create(button,'button','mc-probe')
+        probe.innerHTML=icon('branch',14)
+        links.push({wire:path('mc-wire'),hit:path('mc-hit'),button,insert,remove,probe})
       }
-      const link=links[count++],{wire,button,insert,remove}=link
+      const link=links[count++],{wire,button,insert,remove,probe,hit}=link
       Object.assign(link,{a,b,key:port})
       const type=types.get(from)
       wire.dataset.wire=button.dataset.wire=type
       if(!incoming.has(to))incoming.set(to,new Set())
       incoming.get(to).add(type)
       const active=selected.has(from)||selected.has(to)
-      const skipped=a.el.dataset.state==='skipped'||b.el.dataset.state==='skipped'
+      const sourceResult=run?.[from],destResult=run?.[to]
+      const skipped=sourceResult?.state==='skipped'||destResult?.state==='skipped'||
+        !!(a.node.type==='condition'&&sourceResult?.port&&sourceResult.port!==port)
+      const live=!skipped&&sourceResult?.state==='done'&&destResult?.state==='running'
+      const caption=a.node.name+(port==='out'?'':' · '+names[port])+' → '+b.node.name
+      Object.assign(link,{source:sourceResult,dest:destResult,skipped,caption})
+      probe.hidden=!(sourceResult||destResult)
+      probe.dataset.probe=hit.dataset.probe=String(count-1)
+      hit.classList.toggle('mc-readable',!probe.hidden)
+      button.classList.toggle('mc-readable',!probe.hidden)
+      label(probe,uiText('Inspecionar cabo · ','Inspect wire · ')+caption)
       wire.classList.toggle('mc-skipped',skipped)
-      wire.classList.toggle('mc-flow',!skipped&&a.el.dataset.state==='done'&&b.el.dataset.state==='running')
+      wire.classList.toggle('mc-flow',live)
       wire.classList.toggle('mc-active',active)
       button.classList.toggle('mc-active',active)
       insert.dataset.insert=remove.dataset.edge=index
@@ -433,8 +635,8 @@ function mesaCanvas(host,config){
       draw(link)
     })
     while(links.length>count){
-      const {wire,button}=links.pop()
-      wire.remove();button.remove()
+      const {wire,hit,button}=links.pop()
+      wire.remove();hit.remove();button.remove()
     }
     for(const [id,c] of cards){
       for(const [key,port] of c.ports){
@@ -445,6 +647,7 @@ function mesaCanvas(host,config){
       }
     }
     updateKey()
+    refreshReading()
   }
   function render(graph,id,run={},ids=id?[id]:[]){
     const locked=config.locked()
@@ -576,7 +779,7 @@ function mesaCanvas(host,config){
     if(d?.ids)for(const c of cards.values())c.face.setAttribute('aria-pressed',String(selected.has(c.node.id)))
     startLink(null)
   }
-  const empty=target=>target&&board.contains(target)&&!target.closest('.mc-node,.mc-note,.mc-group-title,.mc-actions,.mc-mini,.mc-key')
+  const empty=target=>target&&board.contains(target)&&!target.closest('.mc-node,.mc-note,.mc-group-title,.mc-actions,.mc-mini,.mc-key,.mc-hit')
   function finishLink(e,port){
     const target=document.elementFromPoint(e.clientX,e.clientY)
     if(!empty(target))return connect(target&&board.contains(target)?target.closest('.mc-port'):null)
@@ -585,7 +788,7 @@ function mesaCanvas(host,config){
   }
   listen(board,'pointerdown',e=>{
     suppressClick=false
-    if(drag||e.button>1||e.target.closest('.mc-actions,.mc-map-toggle,.mc-key'))return
+    if(drag||e.button>1||e.target.closest('.mc-actions,.mc-map-toggle,.mc-key,.mc-hit'))return
     const onMap=e.target.closest('.mc-map')
     const blank=empty(e.target)
     const area=blank&&e.shiftKey&&e.button===0&&!config.locked()
@@ -645,6 +848,8 @@ function mesaCanvas(host,config){
     startLink(null)
     if(button===toggle){expanded=map.hidden;updateMap();return}
     if(button===map)return e.detail?jump(e):fit()
+    const wire=e.target.closest('[data-probe]')
+    if(wire)return inspect(Number(wire.dataset.probe))
     if(config.locked()&&button&&!button.classList.contains('mc-face'))return
     if(data.edge!==undefined)return config.removeEdge(Number(data.edge))
     if(data.insert!==undefined){
@@ -688,9 +893,10 @@ function mesaCanvas(host,config){
   },{passive:false})
 
   listen(board,'keydown',e=>{
-    if(e.key==='Escape'&&!keyPanel.hidden){
-      showKey(false)
-      keyToggle.focus({preventScroll:true})
+    if(e.key==='Escape'&&(!keyPanel.hidden||!finder.hidden||!reading.hidden)){
+      const returnTo=!finder.hidden?locate:!reading.hidden?monitor:keyToggle
+      showKey(false);showFinder(false);showReading(false)
+      returnTo.focus({preventScroll:true})
       e.preventDefault();e.stopPropagation()
       return
     }
@@ -698,10 +904,15 @@ function mesaCanvas(host,config){
       cancel();e.preventDefault();e.stopPropagation()
       return
     }
+    if(keyBox.contains(e.target)){
+      if(e.target.matches('input,select'))e.stopPropagation()
+      return
+    }
     if(drag||e.ctrlKey||e.altKey||e.metaKey)return
     const face=e.target.closest('.mc-face'),step=e.shiftKey?40:10
     const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
-    if(e.key==='+'||e.key==='=')zoom(1.2)
+    if(e.key==='/'&&!keyBox.hidden)showFinder(true)
+    else if(e.key==='+'||e.key==='=')zoom(1.2)
     else if(e.key==='-')zoom(1/1.2)
     else if(e.key==='0')fit()
     else if(face&&e.shiftKey&&e.key===' '&&!config.locked())toggleSelection(cardOf(face).node.id)
@@ -755,7 +966,7 @@ function mesaCanvas(host,config){
       if(!held.preview){
         if(Math.hypot(e.clientX-held.x,e.clientY-held.y)<5)return
         held.preview=create(host,'div','mc-drop')
-        held.preview.textContent=held.button.textContent
+        held.preview.textContent=held.button.dataset.dragLabel||held.button.textContent
         held.preview.style.borderLeftColor=held.button.style.getPropertyValue('--mc-color')
       }
       held.preview.style.transform='translate('+e.clientX+'px,'+e.clientY+'px) translate(-50%,-50%)'
@@ -806,5 +1017,5 @@ function mesaCanvas(host,config){
     board.remove()
     cards.clear();groups.clear();notes.clear();links.length=0
   }
-  return {render,fit,zoom,center,reveal,revealNote,destroy}
+  return {render,fit,present,fitResults,zoom,center,reveal,revealNote,destroy}
 }

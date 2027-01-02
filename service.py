@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import files
 from orchard_language import tr, english, set_language
-import mesa_run, mesa_store, mesa_delivery
+import mesa_run, mesa_store, mesa_delivery, mesa_team
 import operations as ops
 import model_catalog as catalog
 import model_choice
@@ -176,6 +176,7 @@ class Orchard:
                          + bookshelf.SCHEMA + performance.SCHEMA + smart.SCHEMA + orchard_hub.SCHEMA + orchard_flows.SCHEMA)
         mesa_store.schema(db)
         mesa_delivery.schema(db)
+        mesa_team.schema(db)
 
     def _vault_state(self):
         if self.db is None:
@@ -448,6 +449,8 @@ class Orchard:
                      pictures=[] if web else a.get('pictures',[]),
                      thinking=a['thinking'] and not a.get('directRetry'),web=web,programmer=bool(a.get('program')),
                      readOnly=bool(a.get('program') and a['program'].read_only))
+        if a.get('preciseCanvas'):
+            request['preciseCanvas'] = True
         if a.get('candidates') and not a['agent'] and not web:
             request['library']=a['candidates']
             request['focused']=a['focused']

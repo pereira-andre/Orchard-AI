@@ -32,7 +32,7 @@ async function run(){
   assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted')
   assert.equal(await listening(),false)
   const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'orchard-live-'))
-  let expected
+  let expected,teamResult
   try {
     for(const fresh of [true,false]){
       const app=await _electron.launch({
@@ -160,6 +160,40 @@ async function run(){
           assert.deepEqual(await page.evaluate(async()=>(await rpc('init')).models),[expected])
           console.log('PASS Gestor real · transferência, conversa, troca e remoção',extra)
         }
+        // A real, scoped inference through the trusted approval button. The next
+        // process must be able to read its memory without creating a conversation.
+        if(fresh){
+          const action=key=>page.locator('#mesa [data-m="'+key+'"]:visible').first().click()
+          await page.locator('[data-a=mesa]:visible').first().click()
+          await page.locator('#mesa[open] [data-m=new]:enabled').waitFor()
+          await action('team')
+          await page.locator('#ms-sheet [data-m=teamPreset][data-index="0"]').click()
+          await page.locator('#ms-sheet [data-mt=instructions]').fill('Repete a palavra recebida sem acrescentar qualquer explicação.')
+          await page.locator('#ms-sheet [data-mt=memory]').check()
+          await action('teamSave')
+          await action('accept')
+          await action('teamLineup')
+          await action('teamStep')
+          await page.locator('#ms-sheet [data-mt=brief]').fill('Lisboa')
+          await action('teamBuild')
+          await page.locator('#mesa [data-type=agent]').waitFor()
+          await action('run')
+          await action('accept')
+          await page.locator('#ms-status').filter({hasText:'Concluído'}).waitFor({timeout:150000})
+          teamResult=await page.locator('#ms-side pre').first().textContent()
+          assert.match(teamResult,/Lisboa/i)
+          assert.equal((await page.evaluate(()=>rpc('init'))).chats.length,0)
+          await action('back')
+          await action('accept')
+          await page.locator('#mesa').waitFor({state:'detached'})
+        }
+        const recalled=await page.evaluate(async()=>{
+          const {items}=await rpc('mesaTeamList',{pid})
+          if(items.length!==1)return null
+          return rpc('mesaTeamRecall',{pid,member:items[0].id,revision:items[0].revision})
+        })
+        assert.equal(recalled?.text,teamResult)
+        console.log('PASS Mesa 4.0 ·',fresh?'execução com modelo real':'memória após reabertura',expected)
         console.log('PASS',fresh?'Instalação pelo assistente':'Reabertura e conversa real',expected)
       }catch(e){
         console.error((await page.locator('body').innerText().catch(()=>'' )).slice(-950))

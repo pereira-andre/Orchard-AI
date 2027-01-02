@@ -1,10 +1,14 @@
-# Orchard AI 3.9.0 para Mac
+# Orchard AI 4.0.0 para Mac
 
-Se já usas o Orchard AI 3.8.0, podes [atualizar o Mac diretamente para a 3.9.0](README.pt.md#atualizar-o-mac-para-a-versão-390). Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.pt.md).
+Se já usas o Orchard AI 3.9.0, podes [atualizar o Mac diretamente para a 4.0.0](README.pt.md#atualizar-o-mac-para-a-versão-400). Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.pt.md).
 
 O Orchard usa português quando o sistema está em português e inglês nos restantes casos. Para escolheres o idioma, abre **Definições → Geral → Idioma / Language** ou **Settings → General → Language / Idioma**. Escolhe **Português (Portugal)**, **English** ou **Idioma do sistema** e guarda. Termina a tarefa em curso e guarda os rascunhos antes de mudar de idioma. A janela volta a abrir com os mesmos projetos e conversas.
 
 ## Mesa de agentes
+
+Em **Equipa**, escolhe uma das seis sugestões ou cria um agente com as tuas instruções. Para ligar vários agentes, usa **Criar circuito** e escolhe-os por ordem. Cada agente recebe o resultado do anterior. Podes dar a cada um acesso à biblioteca do projeto, visão e memória individual. Revê os projetos e limites antes de guardar. [Guia ilustrado da equipa](README.pt.md#criar-uma-equipa-na-mesa).
+
+Ao partilhares um desenho com agentes da equipa, o JSON v5 mantém os blocos e as tarefas adicionais. Depois da importação ou de um restauro portátil, volta a escolher os perfis neste computador. Num subcircuito usa **Ligações à equipa**.
 
 Em **Simples**, escolhe uma entrada e o passo seguinte para os ligar automaticamente. Em **Avançado**, usa **⌘ K** para procurar blocos e **+** num cabo para intercalar um passo. Podes ativar a gravação automática para manter um rascunho local por projeto.
 
@@ -118,7 +122,7 @@ A vigilância de sites e ficheiros em **Automatizações** funciona sem modelo e
 
 A encriptação é opcional. A atualização não escolhe uma palavra-passe nem altera a proteção por iniciativa própria.
 
-1. Confirma que o Orchard 3.9.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
+1. Confirma que o Orchard 4.0.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
 2. Em **Definições → Privacidade → Ativar encriptação**, escolhe uma palavra-passe única de pelo menos 12 caracteres. Guarda-a num local seguro. **Não existe recuperação da palavra-passe.**
 3. Usa **⇧⌘L** ou o cadeado para bloquear. Guarda primeiro o trabalho pendente. O bloqueio descarta os anexos por enviar e o texto ainda por guardar. A opção [Retomar sessão](Guia-Conversas.md#retomar-a-sessão-ou-conversar-temporariamente) permite guardar rascunhos de texto e a posição de leitura. Vem desligada. Os agentes só retomam ao desbloquear. Minimizar ou fechar a janela não equivale a bloquear o cofre.
 4. Para mudar a palavra-passe ou desativar a encriptação, confirma a palavra-passe atual em **Definições → Privacidade**. Desativa o cofre antes de voltares a uma versão anterior sem suporte para o formato.

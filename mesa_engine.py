@@ -27,8 +27,8 @@ LABELS = {'text':('Texto', 'Text'), 'project':('Projeto', 'Project'), 'file':('F
           'agent':('Agente', 'Agent'), 'fn':('Função', 'Function'), 'code':('Código', 'Code'), 'condition':('Condição', 'Condition'),
           'merge':('Juntar', 'Merge'), 'output':('Resultado', 'Result'), **data.LABELS}
 FIELDS = {'text':{'text':12000}, 'file':{'path':1024}, 'site':{'url':2048},
-          'approval':{'question':500}, 'supervisor':{'role':2000, 'model':256},
-          'agent':{'role':2000, 'model':256}, 'fn':{'op':16}, 'code':{'expr':2000},
+          'approval':{'question':500}, 'supervisor':{'role':2000, 'model':256, 'member':32},
+          'agent':{'role':2000, 'model':256, 'member':32}, 'fn':{'op':16}, 'code':{'expr':2000},
           'condition':{'contains':250, 'op':16}, **data.FIELDS}
 NUMERIC = {'gt':operator.gt, 'gte':operator.ge, 'lt':operator.lt, 'lte':operator.le}
 CONDITIONS = {'contains', 'not_contains', 'equals', 'affirmed', *NUMERIC, *data.REPORTS}
@@ -156,6 +156,13 @@ def _node(raw):
     defaults = data.DEFAULTS.get(kind, {'op':'contains' if kind == 'condition' else 'trim'})
     config = {k:_string(cfg.get(k, defaults.get(k,'')), size, k in data.SINGLE)
               for k, size in fields.items()}
+    if kind in MODELS:
+        if not config['member']:
+            del config['member']  # Preserve older designs byte for byte.
+        else:
+            _check((config['member']=='unbound' or re.fullmatch('[a-f0-9]{32}', config['member']))
+                   and not config['model'], tr('Escolhe o modelo no perfil da equipa.',
+                                              'Choose the model in the team profile.'))
     if kind == 'fn':
         _check(config['op'] in FUNCTIONS, tr(f'Escolhe uma função em «{name}».', f'Choose a function for “{name}”.'))
     elif kind == 'condition':
@@ -189,6 +196,9 @@ def _ready(node):
         _check(cfg['text'].strip(), tr('Escreve o texto de entrada.', 'Enter the input text.'))
     elif kind == 'approval':
         _check(cfg['question'].strip(), tr('Indica o que queres confirmar.', 'Describe what to confirm.'))
+    elif kind in MODELS and cfg.get('member'):
+        # Profiles are resolved in the project at review time. Imported links remain unbound.
+        return
     elif kind == 'supervisor':
         _check(cfg['role'].strip(), tr('Define os critérios de revisão.', 'Describe the review criteria.'))
     elif kind == 'agent':
@@ -415,6 +425,12 @@ _JSON_ONLY = re.compile(r'\bjson\s+only\b|(?:^|\b(?:responde|responda|devolve|ge
                         + r'\s+(?:(?:com|em|with|in|valid)\s+){0,2}json\b', re.I)
 
 
+def constrained_reply(role):
+    """Use greedy decoding for single fields and JSON without changing ordinary writing."""
+    return bool(_JSON_ONLY.search(role) or _SINGLE_FIELD.search(role)
+                or (_DAY_ROLE.search(role) and re.search(_ONLY, role, re.I)))
+
+
 def _literal(source, plain):
     if not plain or len(plain) > 500:
         return ''
@@ -578,6 +594,7 @@ def _run(valid, children, pause_before, parent='', bound=None):
                     result = data.Value(_expression(cfg['expr'], text))
                 elif kind == 'condition':
                     port = 'yes' if _condition(cfg, text) else 'no'
+                    step['port'] = port
                 if kind == 'output' and parent:
                     outputs.append(result)
                 yield dict(step, result=checked_value(result.text),
@@ -702,6 +719,7 @@ def parse_plan(response):
             continue
         config = node['config']
         if node.get('type') in ('agent', 'supervisor'):
+            _check(not config.get('member'), error)
             config['model'] = ''
         # Alguns modelos pequenos acrescentam o exemplo vazio da entrada seguinte.
         # Aceitar só a chave inerte observada no Qwen. Nunca converter em acesso ao projeto.
@@ -769,7 +787,7 @@ def simulate(graph, samples=None, target=''):
             continue
         result = step.get('result', value)
         trace.append(dict(node=ident, input=text, text=result, check=note, status='done',
-                          dataType=step['outputType']))
+                          dataType=step['outputType'], **({'port':step['port']} if 'port' in step else {})))
         if kind == 'output' or ident == target:
             results.append(result)
     return dict(trace=trace, text='\n\n'.join(results))

@@ -1,4 +1,5 @@
 const symbols={
+team:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1.6C2.5 15 5 14 9 14s6.5 1 6.5 4.4V20M15.5 5a3.5 3.5 0 0 1 0 6.1M18 14c2.3.6 3.5 2 3.5 4.5V20"/>',
 database:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
 number:'<path d="M10 3 6 21M18 3l-4 18M4 9h17M3 15h17"/>',
 braces:'<path d="M9 3H7a2 2 0 0 0-2 2v5l-3 2 3 2v5a2 2 0 0 0 2 2h2m6-18h2a2 2 0 0 1 2 2v5l3 2-3 2v5a2 2 0 0 1-2 2h-2"/>',

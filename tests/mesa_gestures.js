@@ -230,6 +230,37 @@
   extract(fixed,'orders[1]','text')
   extract('{','stops','text')
   extract(fixed+' '.repeat(12000),'stops','text')
+  // The receiving Merge is active on both wires. Only the chosen port may expose a value.
+  const nested={
+    nodes:['number','condition','merge'].map((type,i)=>({id:'s'+i,type,name:type,x:i*282,y:0})),
+    edges:[{from:'s0',to:'s1',port:'out'},...['yes','no'].map(port=>({from:'s1',to:'s2',port}))]
+  }
+  locked=true
+  const trace={s0:{state:'done',text:'28'},s1:{state:'done',port:'yes',text:'28'},s2:{state:'running'}}
+  surface.render(nested,null,trace)
+  check(wires()[1].classList.contains('mc-flow')&&!wires()[2].classList.contains('mc-flow')&&
+    wires()[2].classList.contains('mc-skipped'),'O cabo da decisão ignorada ficou ativo')
+  sel('.mc-monitor').click()
+  check(sel('.mc-route').value==='1'&&sel('.mc-value').textContent==='28','Monitorizar a ligação ativa')
+  sel('.mc-next').click()
+  check(sel('.mc-value').hidden&&!sel('.mc-value').textContent.includes('28'),'O ramo ignorado mostrou dados')
+  trace.s1.port='no'
+  trace.s1.text='<b>falso</b>'+'*'.repeat(2100)
+  surface.render(nested,null,trace)
+  check(!sel('.mc-value').hidden&&sel('.mc-value').textContent.length===2001&&!sel('.mc-value b'),'Excerto seguro durante a execução')
+  trace.s1.state='error'
+  surface.render(nested,null,trace)
+  check(sel('.mc-value').hidden,'A falha mostrou a saída anterior')
+  locked=false
+  surface.render(nested,null)
+  check(sel('.mc-monitor').hidden&&sel('.mc-reading').hidden&&!sel('.mc-value').textContent,'Limpeza dos dados')
+  check(board.querySelectorAll('.mc-hit').length===nested.edges.length,'Zonas de clique de ligações antigas')
+  board.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true}))
+  check(!sel('.mc-finder').hidden&&document.activeElement===sel('.mc-query'),'Localizar um bloco existente')
+  set('#mesa .mc-query','mérge')
+  check(board.querySelectorAll('.mc-match').length===1,'Procurar no desenho sem acentos')
+  sel('.mc-query').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
+  check(sel('.mc-finder').hidden,'Fechar a pesquisa na Mesa')
   surface.destroy()
   check(!host.firstChild,'A superfície ficou montada')
   root.close();root.remove()

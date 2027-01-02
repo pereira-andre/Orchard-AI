@@ -381,7 +381,7 @@ def _stream_answer(engine,request,emit,suffix,cache):
     programmer = agent and request.get("programmer") is True
     thinking = request.get("thinking") is True
     output = Output(thinking)
-    sample = make_sampler(temp=0 if agent or request.get("web") or request.get("library") else 0.55, top_p=0.9, top_k=20)
+    sample = make_sampler(temp=0 if agent or request.get("web") or request.get("library") or request.get("preciseCanvas") else 0.55, top_p=0.9, top_k=20)
     sampler = sample
     timed_out = False
     if thinking:

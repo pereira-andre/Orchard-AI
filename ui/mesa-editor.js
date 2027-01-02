@@ -52,7 +52,7 @@ function mesaEditor({root,find,btn,openSheet,sheet,types,notice,locked,before,pa
       guide.querySelector('select').disabled=locked()
     }
     for(const b of root.querySelectorAll('[data-block]')){
-      const k=b.dataset.block
+      const k=b.dataset.member?'agent':b.dataset.block
       b.hidden=simple&&(!c.id?!inputs.includes(k):!allowed(k,c)||['code','merge'].includes(k))
     }
     for(const g of root.querySelectorAll('.ms-group'))g.hidden=!g.querySelector('button:not([hidden])')
@@ -102,7 +102,7 @@ function mesaEditor({root,find,btn,openSheet,sheet,types,notice,locked,before,pa
     sheet.close()
     add(type,context.x,context.y,context)
   }
-  function add(type,x,y,c=route()){
+  function add(type,x,y,c=route(),preset){
     if(locked()||!allowed(type,c))return
     const g=current(), wire=g.edges[c.edge], prev=node(wire?.from||c.id)||anchor()
     if(g.nodes.length>=32)return notice(t('O circuito já tem 32 blocos.','The circuit already has 32 blocks.'))
@@ -126,7 +126,7 @@ function mesaEditor({root,find,btn,openSheet,sheet,types,notice,locked,before,pa
       g.edges.splice(c.edge,1,{...wire,to:id},{from:id,to:wire.to,port:'out'})
     }else if(c.id)g.edges.push(c.port==='in'?{from:id,to:c.id,port:'out'}:{from:c.id,to:id,port:c.port})
     while(g.nodes.some(n=>Math.abs(n.x-x)<228&&Math.abs(n.y-y)<116))y+=136
-    g.nodes.push({id,type,name,config:{...cfg},x:bound(x),y:bound(y)})
+    g.nodes.push({id,type,name:preset?.name||name,config:{...(preset?.config||cfg)},x:bound(x),y:bound(y)})
     selectMany([id])
     canvas.reveal(id)
   }

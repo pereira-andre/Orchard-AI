@@ -12,6 +12,7 @@ import mesa_data
 import mesa_engine
 import mesa_library
 import mesa_state
+import mesa_team
 import monitor
 import orchard_hub as hub
 import routines
@@ -25,8 +26,8 @@ ACTIONS = mesa_library.ACTIONS | _DRAFTS | _DATA | {
 MAX_JSON = 2 * 1024 * 1024
 MAX_IMAGE = 8 * 1024 * 1024
 _IMAGE_FORMATS = {'png', 'jpg', 'jpeg'}
-_INVALID_JSON = ('Escolhe um ficheiro JSON da Mesa do Orchard, versão 1, 2, 3 ou 4, até 2 MiB.',
-                'Choose an Orchard Agent Canvas JSON file, version 1, 2, 3 or 4, up to 2 MiB.')
+_INVALID_JSON = ('Escolhe um ficheiro JSON da Mesa do Orchard, versão 1, 2, 3, 4 ou 5, até 2 MiB.',
+                'Choose an Orchard Agent Canvas JSON file, version 1, 2, 3, 4 or 5, up to 2 MiB.')
 _STALE = ('O circuito mudou. Volta a abri-lo antes de continuar.', 'The circuit changed. Open it again before continuing.')
 _EXPIRED = ('A autorização expirou ou o pedido mudou. Volta a rever os acessos.',
            'Permission expired or the request changed. Review access again.')
@@ -131,7 +132,33 @@ def _portable(data):
     return dict(name=name, graph=graph)
 
 
+def _team_links(graph, *, detach=False):
+    """Walk normalized snapshots. Cross-installation designs never select a local agent."""
+    linked = False
+    for node in graph['nodes']:
+        cfg = node['config']
+        if cfg.get('member'):
+            linked = True
+            if detach:
+                cfg['member'] = 'unbound'
+        if node['type'] == 'subcircuit' and cfg['design']:
+            child = json.loads(cfg['design'])
+            if _team_links(child, detach=detach):
+                linked = True
+                if detach:
+                    cfg['design'] = json.dumps(child, ensure_ascii=False, separators=(',',':'), allow_nan=False)
+    return linked
+
+
+def _restored_spec(spec):
+    graph = _decode(spec)
+    _team_links(graph, detach=True)
+    return _encode(graph)
+
+
 def _format_version(graph):
+    if _team_links(graph):
+        return 5
     if any(n['type'] in mesa_data.FIELDS or
            (n['type'] == 'condition' and n['config'].get('op') in mesa_data.REPORTS)
            for n in graph['nodes']):
@@ -148,12 +175,13 @@ def _import_json(text):
         obj = json.loads(text.removeprefix('\ufeff'), object_pairs_hook=_unique_fields)
         check(type(obj) is dict and obj.keys() == {'format', 'version', 'name', 'graph'}
               and obj['format'] == 'orchard-mesa' and type(obj['version']) is int
-              and obj['version'] in (1, 2, 3, 4), tr(*_INVALID_JSON))
+              and obj['version'] in (1, 2, 3, 4, 5), tr(*_INVALID_JSON))
         # Também rejeitar valores não finitos e substitutos Unicode isolados escritos com escapes.
         json.dumps(obj, ensure_ascii=False, allow_nan=False).encode('utf-8')
     except (ValueError, RecursionError, OverflowError):
         raise ValueError(tr(*_INVALID_JSON)) from None
     data = _portable(obj)
+    _team_links(data['graph'], detach=True)
     check(_format_version(data['graph']) == obj['version'], tr(*_INVALID_JSON))
     return data
 
@@ -161,7 +189,7 @@ def _import_json(text):
 def restore_record(record):
     """Importar só o desenho validado, nunca o aval, resultados ou pastas da origem."""
     check(record['id'] and record['pid'], tr(*_INCOMPATIBLE))
-    record.update(name=routines._text(record['name'], 80, True), spec=_encode(_decode(record['spec'])),
+    record.update(name=routines._text(record['name'], 80, True), spec=_restored_spec(record['spec']),
                   revision=_revision(), minutes=0, due=0, scope='', failures=0, last='', lastAt=0)
 
 
@@ -230,14 +258,35 @@ def _expanded(graph):
     return graph
 
 
-def _ready_models(graph, app, catalog):
+def _run_scope(graph, app, catalog, project):
     """Check all agents in the requested run before a website, model or file can be read."""
+    team = {}
     for node in graph['nodes']:
         if node['type'] not in mesa_engine.MODELS:
             continue
-        model = node['config']['model'] or app.prefs.get('model')
+        cfg = node['config']
+        member = cfg.get('member')
+        if member:
+            try:
+                check(member != 'unbound', tr('Escolhe um agente da equipa para esta cópia.',
+                                              'Choose a team member for this copy.'))
+                profile = mesa_team.get(app, project['id'], member)
+            except ValueError as exc:
+                raise mesa_engine.StepError(node, str(exc)) from None
+            # A change in model, permissions or instructions requires fresh consent.
+            # Do not put prompts or memory values in the saved schedule.
+            team[member] = {key:profile[key] for key in ('name','job','revision','library','vision',
+                                                          'memory','maxInput','maxCalls')}
+            model = team[member]['model'] = profile['model'] or app.prefs.get('model')
+        else:
+            model = cfg['model'] or app.prefs.get('model')
         if not (model and getattr(catalog, 'installed', None) and catalog.installed(model)):
             raise mesa_engine.StepError(node, tr('Escolhe um modelo instalado.', 'Choose an installed model.'))
+
+    scope = _access(project, graph)
+    if team:
+        scope['team'] = team
+    return scope
 
 
 def _check_file(fd, filename, node):
@@ -396,7 +445,23 @@ def describe_access(graph, scope):
     for node in graph['nodes']:
         if node['type'] in mesa_engine.MODELS:
             label = tr('Supervisor local', 'Local supervisor') if node['type'] == 'supervisor' else tr('Agente local', 'Local agent')
-            lines.append(f"{label} · {node['name']} · " + (node['config']['model'] or tr('modelo atual', 'current model')))
+            member = node['config'].get('member')
+            if not member:
+                lines.append(f"{label} · {node['name']} · " + (node['config']['model'] or tr('modelo atual', 'current model')))
+                continue
+            profile = scope.get('team', {}).get(member)
+            check(profile, tr(*_INCOMPATIBLE))
+            lines.append(f"{label} · {node['name']} → {profile['name']} · {profile['job']} · {profile['model']}")
+            limits = tr('caracteres por entrada · chamadas por execução', 'characters per input · calls per run')
+            lines.append(f"  {limits} · {profile['maxInput']} / {profile['maxCalls']}")
+            if profile['memory']:
+                lines.append(tr('  Ler e atualizar a memória individual neste projeto.',
+                                '  Read and update individual memory in this project.'))
+            if profile['library']:
+                lines.append(tr('  Pesquisar na biblioteca deste projeto com a entrada do bloco.',
+                                '  Search this project’s library using the block input.'))
+            if profile['vision'] and node['type']=='agent':
+                lines.append(tr('  Enviar a imagem ligada ao modelo local.', '  Send the connected image to the local model.'))
     return '\n'.join(lines)
 
 
@@ -423,8 +488,7 @@ def _diagnose(app, project, d, catalog):
             continue
         try:
             part = _expanded(dict(nodes=[node], edges=[]))
-            _ready_models(part, app, catalog)
-            _access(project, part)
+            _run_scope(part, app, catalog, project)
         except mesa_engine.StepError as exc:
             problems.append(exc if exc.node_id == node['id'] else mesa_engine.StepError(node, str(exc)))
         except (ValueError, OSError) as exc:
@@ -441,7 +505,7 @@ def _retry_graph(graph, failed=None):
 
 def _check_retry(app, retry, project, graph, target, scope):
     cached = getattr(app, 'mesa_retry', None)
-    check(cached and cached['job'] == retry and cached['expires'] > time.monotonic()
+    check(not scope.get('team') and cached and cached['job'] == retry and cached['expires'] > time.monotonic()
           and cached['project'] == project and cached['target'] == target
           and cached['model'] == app.prefs.get('model')
           and cached['graph'] == _retry_graph(graph, cached['failed'])
@@ -458,9 +522,8 @@ def _manual(app, d, review, catalog):
     project = app.get('projects', pid)
     graph = mesa_engine.validate(d.get('graph'), strict=True, target=target)
     expanded = _expanded(graph)
-    _ready_models(expanded, app, catalog)
-    scope = _access(project, expanded)
-    needs_access = bool(scope['chains'] or scope['sites'] or scope.get('private'))
+    scope = _run_scope(expanded, app, catalog, project)
+    needs_access = bool(scope['chains'] or scope['sites'] or scope.get('private') or scope.get('team'))
     stepwise, retry = d.get('stepwise', False), d.get('retry', '')
     check(type(stepwise) is bool and type(retry) is str, tr(*_EXPIRED))
     if retry:
@@ -570,8 +633,7 @@ def _schedule(app, d, project, row, catalog):
         expanded = _expanded(graph)
         for node in graph['nodes']:
             mesa_engine.unattended(node)
-        _ready_models(expanded, app, catalog)
-        scope = _access(project, expanded)
+        scope = _run_scope(expanded, app, catalog, project)
         plan = ('schedule', project, cid, row['revision'], minutes, graph, scope, app.prefs.get('model'))
         if not d.get('token'):
             return _preview(app, plan, _detail(project, graph, scope, minutes, row['name']))
@@ -611,6 +673,7 @@ def handle(app, op, d, catalog=None):
         return _import_json(d.get('text'))
     if op == 'mesaExport':
         data = _portable(d)
+        _team_links(data['graph'], detach=True)
         text = json.dumps(dict(format='orchard-mesa', version=_format_version(data['graph']), **data),
                           ensure_ascii=False, allow_nan=False, indent=2) + '\n'
         check(len(text.encode('utf-8')) <= MAX_JSON, tr(*_INVALID_JSON))
@@ -661,8 +724,7 @@ def tick(app, start, catalog=None):
         expanded = _expanded(graph)
         for node in graph['nodes']:
             mesa_engine.unattended(node)
-        _ready_models(expanded, app, catalog)
-        scope = _access(app.get('projects', pid), expanded)
+        scope = _run_scope(expanded, app, catalog, app.get('projects', pid))
         check(scope == json.loads(row['scope']), tr(*_FOLDER))
     except (OSError, ValueError, TypeError, RecursionError) as exc:
         reason = str(exc) if isinstance(exc, mesa_engine.StepError) else tr(
@@ -689,7 +751,7 @@ def tick(app, start, catalog=None):
         if not current or not current['minutes'] or _authorization(current) != _authorization(row):
             return
         try:
-            check(_access(app.get('projects', pid), expanded) == scope, tr(*_FOLDER))
+            check(_run_scope(expanded, app, catalog, app.get('projects', pid)) == scope, tr(*_FOLDER))
         except (ValueError, OSError):
             _pause(app, current, tr(*_FOLDER))
             return
