@@ -1,0 +1,64 @@
+{
+  "format": "orchard-mesa",
+  "version": 2,
+  "name": "Revisão do pedido",
+  "graph": {
+    "nodes": [
+      {
+        "id": "a",
+        "type": "text",
+        "name": "Entrada",
+        "x": 0,
+        "y": 0,
+        "config": {
+          "text": "Entrega na sexta-feira"
+        }
+      },
+      {
+        "id": "b",
+        "type": "fn",
+        "name": "Função",
+        "x": 270,
+        "y": 0,
+        "config": {
+          "op": "upper"
+        }
+      },
+      {
+        "id": "c",
+        "type": "approval",
+        "name": "Aprovação",
+        "x": 540,
+        "y": 0,
+        "config": {
+          "question": "Aprovas a data de entrega?"
+        }
+      },
+      {
+        "id": "d",
+        "type": "output",
+        "name": "Resultado",
+        "x": 810,
+        "y": 0,
+        "config": {}
+      }
+    ],
+    "edges": [
+      {
+        "from": "a",
+        "to": "b",
+        "port": "out"
+      },
+      {
+        "from": "b",
+        "to": "c",
+        "port": "out"
+      },
+      {
+        "from": "c",
+        "to": "d",
+        "port": "out"
+      }
+    ]
+  }
+}

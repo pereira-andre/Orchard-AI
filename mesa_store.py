@@ -9,15 +9,16 @@ import time
 from orchard_language import tr
 import files
 import mesa_engine
+import mesa_library
 import monitor
 import orchard_hub as hub
 import routines
 
 
-ACTIONS = {'mesaList', 'mesaSave', 'mesaDelete', 'mesaSchedule', 'mesaReview', 'mesaImport', 'mesaExport'}
+ACTIONS = mesa_library.ACTIONS | {'mesaCheck', 'mesaSimulate', 'mesaList', 'mesaSave', 'mesaDelete', 'mesaSchedule', 'mesaReview', 'mesaImport', 'mesaExport'}
 MAX_JSON = 2 * 1024 * 1024
-_INVALID_JSON = ('Escolhe um ficheiro JSON da Mesa do Orchard, versão 1, até 2 MiB.',
-                'Choose an Orchard Agent Canvas JSON file, version 1, up to 2 MiB.')
+_INVALID_JSON = ('Escolhe um ficheiro JSON da Mesa do Orchard, versão 1 ou 2, até 2 MiB.',
+                'Choose an Orchard Agent Canvas JSON file, version 1 or 2, up to 2 MiB.')
 _STALE = ('O circuito mudou. Volta a abri-lo antes de continuar.', 'The circuit changed. Open it again before continuing.')
 _EXPIRED = ('A autorização expirou ou o pedido mudou. Volta a rever os acessos.',
            'Permission expired or the request changed. Review access again.')
@@ -36,6 +37,7 @@ def schema(db):
             scope TEXT NOT NULL DEFAULT '', failures INTEGER NOT NULL DEFAULT 0,
             last TEXT NOT NULL DEFAULT '', lastAt INTEGER NOT NULL DEFAULT 0
         )""")
+    mesa_library.schema(db)
     db.execute("""
         CREATE TABLE IF NOT EXISTS orchard_circuit_history (
             id INTEGER PRIMARY KEY, circuit TEXT REFERENCES orchard_circuits(id) ON DELETE CASCADE,
@@ -101,18 +103,24 @@ def _portable(data):
     return dict(name=name, graph=graph)
 
 
+def _format_version(graph):
+    return 2 if any(n['type'] in mesa_engine.REVIEWERS for n in graph['nodes']) else 1
+
+
 def _import_json(text):
     try:
         check(isinstance(text, str) and len(text.encode('utf-8')) <= MAX_JSON, tr(*_INVALID_JSON))
         obj = json.loads(text.removeprefix('\ufeff'), object_pairs_hook=_unique_fields)
         check(type(obj) is dict and obj.keys() == {'format', 'version', 'name', 'graph'}
               and obj['format'] == 'orchard-mesa' and type(obj['version']) is int
-              and obj['version'] == 1, tr(*_INVALID_JSON))
+              and obj['version'] in (1, 2), tr(*_INVALID_JSON))
         # Também rejeitar valores não finitos e substitutos Unicode isolados escritos com escapes.
         json.dumps(obj, ensure_ascii=False, allow_nan=False).encode('utf-8')
     except (ValueError, RecursionError, OverflowError):
         raise ValueError(tr(*_INVALID_JSON)) from None
-    return _portable(obj)
+    data = _portable(obj)
+    check(_format_version(data['graph']) == obj['version'], tr(*_INVALID_JSON))
+    return data
 
 
 def restore_record(record):
@@ -137,7 +145,7 @@ def _find(app, pid, cid):
 def _ready_models(graph, app, catalog):
     """Check all agents in the requested run before a website, model or file can be read."""
     for node in graph['nodes']:
-        if node['type'] != 'agent':
+        if node['type'] not in mesa_engine.MODELS:
             continue
         model = node['config']['model'] or app.prefs.get('model')
         if not (model and getattr(catalog, 'installed', None) and catalog.installed(model)):
@@ -214,9 +222,9 @@ def describe_access(graph, scope):
                      'Read public HTTPS pages. Each website receives your IP address and the requested URL.'))
         lines.extend(scope['sites'])
     for node in graph['nodes']:
-        if node['type'] == 'agent':
-            lines.append(tr(f"Agente local · {node['name']} · {node['config']['model'] or 'modelo atual'}",
-                         f"Local agent · {node['name']} · {node['config']['model'] or 'current model'}"))
+        if node['type'] in mesa_engine.MODELS:
+            label = tr('Supervisor local', 'Local supervisor') if node['type'] == 'supervisor' else tr('Agente local', 'Local agent')
+            lines.append(f"{label} · {node['name']} · " + (node['config']['model'] or tr('modelo atual', 'current model')))
     return '\n'.join(lines)
 
 
@@ -232,6 +240,44 @@ def _confirm(app, token, plan):
     check(pending and pending[0] == token and time.monotonic() < pending[1] and pending[2] == plan, tr(*_EXPIRED))
 
 
+def _diagnose(app, project, d, catalog):
+    """Report every incomplete or unavailable block without reading any content."""
+    target = d.get('target', '')
+    graph = mesa_engine.validate(d.get('graph'), target=target)
+    problems = list(mesa_engine.issues(graph, target, automatic=d.get('automatic') is True))
+    incomplete = {getattr(e, 'node_id', '') for e in problems}
+    for node in graph['nodes']:
+        if node['id'] in incomplete:
+            continue
+        part = dict(nodes=[node])
+        try:
+            _ready_models(part, app, catalog)
+            _access(project, part)
+        except mesa_engine.StepError as exc:
+            problems.append(exc)
+        except (ValueError, OSError) as exc:
+            message = str(exc) if isinstance(exc, ValueError) else tr('Verifica o acesso à pasta.', 'Check folder access.')
+            problems.append(mesa_engine.StepError(node, message))
+    return dict(issues=[dict(node=getattr(e, 'node_id', ''), message=str(e)) for e in problems])
+
+
+def _retry_graph(graph, failed):
+    """Allow correcting only the failed step. Layout has no effect on a run."""
+    return ([(n['id'], n['type'], {} if n['id'] == failed else n['config'])
+             for n in graph['nodes']], graph['edges'])
+
+
+def _check_retry(app, retry, project, graph, target, scope):
+    cached = getattr(app, 'mesa_retry', None)
+    check(cached and cached['job'] == retry and cached['expires'] > time.monotonic()
+          and cached['project'] == project and cached['target'] == target
+          and cached['model'] == app.prefs.get('model')
+          and cached['graph'] == _retry_graph(graph, cached['failed'])
+          and all(scope['chains'].get(k) == v for k,v in cached['chains'].items()),
+          tr('O circuito mudou ou a repetição expirou. Executa de novo desde o início.',
+             'The circuit changed or retry expired. Run again from the beginning.'))
+
+
 def _manual(app, d, review, catalog):
     app.mesa_access = None
     if review:
@@ -242,9 +288,20 @@ def _manual(app, d, review, catalog):
     _ready_models(graph, app, catalog)
     scope = _access(project, graph)
     needs_access = any(n['type'] in ('site', 'file') for n in graph['nodes'])
-    plan = ('manual', pid, target, graph, scope)
+    stepwise, retry = d.get('stepwise', False), d.get('retry', '')
+    check(type(stepwise) is bool and type(retry) is str, tr(*_EXPIRED))
+    if retry:
+        _check_retry(app, retry, project, graph, target, scope)
+    plan = ('manual', project, target, mesa_engine.validate(d['graph']), scope,
+            stepwise, retry, app.prefs.get('model'))
     if review:
-        return _preview(app, plan, _detail(project, graph, scope)) if needs_access else {}
+        if not needs_access:
+            return {}
+        detail = _detail(project, graph, scope)
+        if retry:
+            detail += tr('\nReutilizar leituras e respostas de agentes anteriores à falha. Repetir todas as revisões.',
+                         '\nReuse earlier reads and agent responses up to the failure. Repeat all reviews.')
+        return _preview(app, plan, detail)
     if needs_access or d.get('token'):
         _confirm(app, d.get('token'), plan)
     app.mesa_access = scope
@@ -265,7 +322,7 @@ def _cancel(app, pid=None, cid=None):
 
 
 def suspend(app):
-    app.mesa_pending = app.mesa_access = None
+    app.mesa_pending = app.mesa_access = app.mesa_retry = None
     _cancel(app)
 
 
@@ -277,7 +334,7 @@ def pause_all(app):
 
 
 def project_changed(app, pid):
-    app.mesa_pending = app.mesa_access = None
+    app.mesa_pending = app.mesa_access = app.mesa_retry = None
     _cancel(app, pid)
     app.db.execute("""UPDATE orchard_circuits SET minutes=0, due=0, scope='', failures=0,
                       revision=lower(hex(randomblob(16))) WHERE pid=? AND minutes>0""", (pid,))
@@ -291,6 +348,7 @@ def _save(app, d, pid, row=None):
         if row['name'] == name and graph == _decode(row['spec']):
             return dict(item=_item(row))
         cid = row['id']
+        mesa_library.snapshot(app.db, row)
         _cancel(app, pid, cid)
         app.db.execute('DELETE FROM orchard_circuit_history WHERE circuit=?', (cid,))
         app.db.execute("""UPDATE orchard_circuits SET name=?, spec=?, revision=?, minutes=0, due=0,
@@ -311,9 +369,11 @@ def _schedule(app, d, project, row, catalog):
     due, saved = 0, ''
     if minutes:
         graph = _decode(row['spec'], strict=True)
+        for node in graph['nodes']:
+            mesa_engine.unattended(node)
         _ready_models(graph, app, catalog)
         scope = _access(project, graph)
-        plan = ('schedule', pid, cid, row['revision'], minutes, graph, scope)
+        plan = ('schedule', project, cid, row['revision'], minutes, graph, scope, app.prefs.get('model'))
         if not d.get('token'):
             return _preview(app, plan, _detail(project, graph, scope, minutes, row['name']))
         _confirm(app, d['token'], plan)
@@ -333,12 +393,20 @@ def handle(app, op, d, catalog=None):
     if op == 'mesaReview':
         return _manual(app, d, True, catalog)
     pid, cid = d['pid'], d.get('circuit', '')
+    if op == 'mesaSimulate':
+        check(app.db.execute('SELECT 1 FROM projects WHERE id=?', (pid,)).fetchone(),
+              tr('O projeto já não está disponível.', 'The project is no longer available.'))
+        return mesa_engine.simulate(d.get('graph'), d.get('samples'), d.get('target', ''))
     project = app.get('projects', pid)
+    if op == 'mesaCheck':
+        return _diagnose(app, project, d, catalog)
+    if op in mesa_library.ACTIONS:
+        return mesa_library.handle(app, op, d, pid)
     if op == 'mesaImport':
         return _import_json(d.get('text'))
     if op == 'mesaExport':
         data = _portable(d)
-        text = json.dumps(dict(format='orchard-mesa', version=1, **data),
+        text = json.dumps(dict(format='orchard-mesa', version=_format_version(data['graph']), **data),
                           ensure_ascii=False, allow_nan=False, indent=2) + '\n'
         check(len(text.encode('utf-8')) <= MAX_JSON, tr(*_INVALID_JSON))
         return dict(text=text, name=data['name'])
@@ -383,6 +451,8 @@ def tick(app, start, catalog=None):
     try:
         check(row['minutes'] in _INTERVALS, tr(*_INCOMPATIBLE))
         graph = _decode(row['spec'], strict=True)
+        for node in graph['nodes']:
+            mesa_engine.unattended(node)
         _ready_models(graph, app, catalog)
         scope = _access(app.get('projects', pid), graph)
         check(scope == json.loads(row['scope']), tr(*_FOLDER))

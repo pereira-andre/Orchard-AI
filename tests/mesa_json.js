@@ -33,6 +33,21 @@
     m('save');await ready()
     m('library')
     requireUI(document.querySelectorAll('#ms-sheet [data-item]').length===2,'Substituiu o original')
+    const unavailable={nodes:[
+      {id:'f',name:'Documento',type:'file',config:{path:'Missing.txt'}},
+      {id:'s',name:'Revisão',type:'supervisor',config:{model:'missing',role:'Apenas texto válido'}},
+      {id:'h',name:'Decisão',type:'approval',config:{question:'Posso continuar?'}},
+      {id:'o',name:'Fim',type:'output'}
+    ],edges:[{from:'f',to:'s',port:'out'},{from:'s',to:'h',port:'out'},{from:'h',to:'o',port:'out'}]}
+    file={text:JSON.stringify({...payload,version:2,graph:unavailable})}
+    m('import');await ready()
+    requireUI(sel('#ms-sheet .ms-error')?.querySelectorAll('li').length>=2,'Faltam avisos de ficheiro e modelo na importação')
+    requireUI(sel('#ms-sheet').innerText.includes('Posso continuar?')&&sel('#ms-sheet').innerText.includes('Apenas texto válido'),'Falta a revisão dos blocos de autorização')
+    await accept()
+    requireUI(['file','supervisor'].every(type=>sel('[data-type="'+type+'"]').dataset.state==='error'),'Bloco importado sem sinalização')
+    requireUI(!sel('#ms-edited').hidden&&(await rpc('mesaList',{pid})).items.length===2,'A importação gravou o desenho')
+    m('library');click('#ms-sheet [data-item="0"]');await accept()
+    m('library')
     m('duplicate');await ready()
     requireUI(!sel('#ms-edited').hidden&&sel('#ms-title').value.startsWith('Cópia de '),'Duplicação sem rascunho')
     m('back')

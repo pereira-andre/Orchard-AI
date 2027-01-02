@@ -1,6 +1,15 @@
-# Orchard AI 3.6.0 para Windows e Linux
+# Orchard AI 3.7.0 para Windows e Linux
 
 O Orchard usa português quando o sistema está em português e inglês nos restantes casos. Para escolheres o idioma, abre **Definições → Geral → Idioma / Language** ou **Settings → General → Language / Idioma**. Escolhe **Português (Portugal)**, **English** ou **Idioma do sistema** e guarda. Termina a tarefa em curso e guarda os rascunhos antes de mudar de idioma. A janela volta a abrir com os mesmos projetos e conversas.
+
+## Testar um circuito antes de o executar
+
+1. Abre **Mesa de agentes → Testar → Verificar blocos** para localizar entradas em falta, ligações inválidas, ficheiros e modelos. Escolhe **Simular com amostras** para seguir o percurso offline com dados de exemplo. A simulação dispensa modelos, não consulta sites nem lê os ficheiros de origem e não concede permissões.
+2. **Executar passo a passo** inicia uma execução real. Revê cada entrada e decide se queres continuar. Acrescenta **Aprovação** para exigir uma decisão tua mesmo numa execução normal. Sem confirmação, a execução para ao fim de cinco minutos. Um circuito com este bloco não pode ser agendado.
+3. O **Supervisor** pede a um modelo local que avalie o texto segundo os teus critérios. Se o aceitar, passa a entrada original. O modelo pode enganar-se. Usa **Aprovação** para decisões que queiras tomar pessoalmente.
+4. **Testar → Execuções desta sessão** mantém excertos de até cinco execuções manuais até limpares a lista ou fechares a Mesa. Se algo falhar, podes corrigir o bloco e **Repetir a partir da falha** durante 15 minutos. O Orchard pode reutilizar leituras e respostas de agentes anteriores à falha. Repete as revisões e pede de novo os acessos. Inicia uma nova execução para atualizar os dados.
+
+Abre o menu **Mesa de agentes** para aceder a **Modelos de circuito** e **Versões anteriores**. Os modelos são cópias independentes no projeto. Cada circuito mantém até 12 desenhos anteriores. Ao abrir uma versão, recebes um rascunho. Guardar um desenho alterado pausa o seu agendamento. Estes registos incluem textos e definições dos blocos. Podes apagar modelos e limpar versões separadamente. Ao partilhar em JSON, só vai o desenho selecionado.
 
 ## Centro de controlo
 
@@ -43,8 +52,8 @@ O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, d
 
 Em [versões publicadas no GitHub](https://github.com/pereira-andre/Orchard-AI/releases), confirma o número da versão, descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executável precisa dos recursos e bibliotecas que o acompanham. O pacote inclui a janela Electron e o serviço Python. Para usar a aplicação distribuída, não precisas de instalar Python ou Node.js.
 
-- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.6.0/Orchard-AI-3.6.0-Windows-x64.zip) e abre `OrchardAI.exe`.
-- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.6.0/Orchard-AI-3.6.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
+- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.7.0/Orchard-AI-3.7.0-Windows-x64.zip) e abre `OrchardAI.exe`.
+- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.7.0/Orchard-AI-3.7.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
 
 Antes de atualizar, sai do Orchard com **Ctrl+Q** e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
 

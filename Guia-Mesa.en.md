@@ -1,6 +1,6 @@
 # Agent Canvas
 
-[Português](Guia-Mesa.md) · [Orchard AI 3.6.0](README.md)
+[Português](Guia-Mesa.md) · [Orchard AI 3.7.0](README.md)
 
 Connect text sources, agents and processing steps into a circuit you can test one block at a time and run again later. Select a project and open **Agent Canvas** in the sidebar. Choose **Save** to keep a circuit in the project or [export it as JSON](#share-a-circuit-as-json) to share it.
 
@@ -30,6 +30,19 @@ The condition looks for a substring anywhere in the text, ignoring case. Even �
 *Two-agent review. Each agent receives the same request and has a different role.*
 
 To start from an AI suggestion, select **Create with AI** and describe the inputs, tasks and expected output. The local model receives your request and the types of blocks on the canvas. The names, instructions and contents of those blocks stay out of the prompt. Review the proposed paths and URLs carefully. **Open on canvas** opens the draft for editing. Running and scheduling it are separate actions. If the model struggles, try a shorter request.
+
+## Test a circuit before it runs
+
+1. Open **Agent Canvas → Test → Check blocks** to find missing inputs, invalid connections, files and models. Choose **Simulate with samples** to follow a route offline using example data. Simulation does not call a model, fetch a website, read the source files or grant access.
+2. **Run step by step** starts a real run. Review each input and decide whether to continue. Add **Approval** for a human decision even in a normal run. The circuit stops after five minutes without confirmation. A circuit with this block cannot run on a schedule.
+3. **Supervisor** asks a local model to check text against your criteria. A pass forwards the original input. The model can make mistakes. Use **Approval** for decisions you need to make yourself.
+4. **Test → Runs this session** keeps excerpts from up to five manual runs until you clear the list or close the canvas. After a failure you can edit the failed block and **Retry from failure** for up to 15 minutes. Orchard can reuse earlier reads and agent responses. It repeats reviews and requests access again. Start a new run to read fresh data.
+
+Open the **Agent Canvas** menu for **Circuit templates** and **Previous versions**. Templates are independent copies within the project. Each circuit keeps up to 12 earlier designs. Opening one creates a draft. Saving a changed design pauses its schedule. These records contain block text and settings. Delete templates and clear previous versions separately. A shared JSON file includes only the selected design.
+
+![Approval pauses a real circuit to show the input before continuing](docs/images/mesa-approval.en.png)
+
+Try the [offline approval example](docs/examples/approval.en.json). Download the raw JSON and open **Agent Canvas → Import JSON**. Run the draft and approve the date to see **FRIDAY DELIVERY**.
 
 ## Save and manage circuits
 
@@ -66,10 +79,10 @@ To try an import, open [mesa-demo.en.json](docs/examples/mesa-demo.en.json) on G
 
 1. Open the circuit you want to share. Click **Agent Canvas** at the top left and choose **Export JSON → Choose destination**. Orchard exports the current design, including unsaved edits.
 2. **The exported file is plain text, even when the vault is enabled.** It contains the name and design, including block settings. Review text, relative paths, URLs, instructions and model references before sending it. The file excludes original documents, model weights, approvals, schedules and results.
-3. In the destination project, open **Agent Canvas → Import JSON** and select the file. Review the listed blocks and choose **Open copy**. Orchard opens an unsaved copy without running or scheduling it.
+3. In the destination project, open **Agent Canvas → Import JSON** and select the file. Review the listed blocks and choose **Open copy**. Orchard flags missing files and models during import. It checks local metadata without reading file contents. You can repair the highlighted blocks in the draft. Orchard opens an unsaved copy without running or scheduling it.
 4. Adjust the file and model references for the destination computer. Select **Save** to keep the copy and **Test to here** to test one branch at a time. If you want it to run on a schedule, approve the schedule using the clock.
 
-Orchard uses its own `orchard-mesa` format, version 1. The file size limit is 2 MiB. JSON workflows from n8n are incompatible with it. Open the [n8n sample workflow](n8n-exemplo.json) in the n8n editor.
+Orchard uses its own `orchard-mesa` format. Classic designs keep version 1. Approval and Supervisor require version 2 and Orchard 3.7 or later. The file size limit is 2 MiB. JSON workflows from n8n are incompatible with it. Open the [n8n sample workflow](n8n-exemplo.json) in the n8n editor.
 
 <details>
 <summary>View the sample circuit’s JSON</summary>
@@ -115,6 +128,8 @@ A circuit can have up to 32 blocks and 64 connections. Loops are not supported. 
 | Code | Applies a restricted text expression such as `text.strip().replace('PT', 'Portugal')`. Cannot run programs or terminal commands. |
 | Condition | Checks whether the input contains a term, ignoring case. Routes the text through Yes or No. |
 | Merge | Combines active inputs in the order you connected them. |
+| Approval | Waits for human review and requires a manual run. |
+| Supervisor | Checks the criteria with a local model. A rejection stops the run. |
 | Result | Shows the output on the canvas. A circuit can have multiple results. |
 
 ## Schedule runs and review permissions

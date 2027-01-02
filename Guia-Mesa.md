@@ -1,6 +1,6 @@
 # Mesa de agentes
 
-[English](Guia-Mesa.en.md) · [Orchard AI 3.6.0](README.pt.md)
+[English](Guia-Mesa.en.md) · [Orchard AI 3.7.0](README.pt.md)
 
 A Mesa liga fontes de texto, agentes e operações num circuito que podes testar por partes e repetir. Escolhe um projeto e abre **Mesa de agentes** na barra lateral. Usa **Guardar** para conservar o circuito no projeto ou [exporta um ficheiro JSON](#partilhar-um-circuito-em-json) para o partilhares.
 
@@ -30,6 +30,19 @@ A condição procura o termo em qualquer parte do texto. «Não é urgente» tam
 *Revisão por dois agentes. Cada agente recebe o mesmo pedido e desempenha uma função diferente.*
 
 Para começar com uma proposta, usa **Criar com IA** e descreve as entradas, as tarefas e o resultado. O modelo local recebe o pedido e os tipos dos blocos que estão na Mesa. Os nomes, as instruções e o conteúdo desses blocos ficam de fora. Revê a proposta, sobretudo os caminhos e os endereços. **Abrir na Mesa** permite editar o circuito antes de o executar ou agendar. Se o modelo tiver dificuldade, experimenta um pedido mais curto.
+
+## Testar um circuito antes de o executar
+
+1. Abre **Mesa de agentes → Testar → Verificar blocos** para localizar entradas em falta, ligações inválidas, ficheiros e modelos. Escolhe **Simular com amostras** para seguir o percurso offline com dados de exemplo. A simulação dispensa modelos, não consulta sites nem lê os ficheiros de origem e não concede permissões.
+2. **Executar passo a passo** inicia uma execução real. Revê cada entrada e decide se queres continuar. Acrescenta **Aprovação** para exigir uma decisão tua mesmo numa execução normal. Sem confirmação, a execução para ao fim de cinco minutos. Um circuito com este bloco não pode ser agendado.
+3. O **Supervisor** pede a um modelo local que avalie o texto segundo os teus critérios. Se o aceitar, passa a entrada original. O modelo pode enganar-se. Usa **Aprovação** para decisões que queiras tomar pessoalmente.
+4. **Testar → Execuções desta sessão** mantém excertos de até cinco execuções manuais até limpares a lista ou fechares a Mesa. Se algo falhar, podes corrigir o bloco e **Repetir a partir da falha** durante 15 minutos. O Orchard pode reutilizar leituras e respostas de agentes anteriores à falha. Repete as revisões e pede de novo os acessos. Inicia uma nova execução para atualizar os dados.
+
+Abre o menu **Mesa de agentes** para aceder a **Modelos de circuito** e **Versões anteriores**. Os modelos são cópias independentes no projeto. Cada circuito mantém até 12 desenhos anteriores. Ao abrir uma versão, recebes um rascunho. Guardar um desenho alterado pausa o seu agendamento. Estes registos incluem textos e definições dos blocos. Podes apagar modelos e limpar versões separadamente. Ao partilhar em JSON, só vai o desenho selecionado.
+
+![A aprovação pausa o circuito para reveres a entrada antes de continuar](docs/images/mesa-approval.png)
+
+Experimenta o [exemplo de aprovação offline](docs/examples/approval.json). Descarrega o JSON original e abre **Mesa de agentes → Importar JSON**. Executa o rascunho e aprova a data para veres **ENTREGA NA SEXTA-FEIRA**.
 
 ## Guardar e gerir circuitos
 
@@ -66,10 +79,10 @@ Para experimentar, abre [mesa-demo.json](docs/examples/mesa-demo.json) no GitHub
 
 1. Abre o circuito que queres partilhar. Clica em **Mesa de agentes** no canto superior esquerdo e escolhe **Exportar JSON → Escolher destino**. O Orchard exporta o desenho atual, incluindo as alterações por guardar.
 2. **O ficheiro fica em texto simples, mesmo com o cofre ativo.** Inclui o nome e o desenho com as configurações dos blocos. Revê o texto, os caminhos relativos, os endereços, as instruções e os modelos indicados antes de o enviares. O ficheiro não inclui os documentos originais, os pesos dos modelos, as autorizações, o agendamento nem os resultados.
-3. No projeto de destino, abre **Mesa de agentes → Importar JSON** e escolhe o ficheiro. Revê os blocos indicados e escolhe **Abrir cópia**. O circuito fica por guardar. O Orchard não o executa nem o agenda.
+3. No projeto de destino, abre **Mesa de agentes → Importar JSON** e escolhe o ficheiro. Revê os blocos indicados e escolhe **Abrir cópia**. O circuito fica por guardar. O Orchard não o executa nem o agenda. A importação verifica os metadados locais e assinala os ficheiros e modelos em falta, sem ler o conteúdo. Podes corrigir os blocos assinalados no rascunho.
 4. Adapta as referências aos ficheiros e modelos locais. Escolhe **Guardar** para manter a cópia e **Testar até aqui** para verificar um ramo de cada vez. Se quiseres agendá-la, autoriza o horário no relógio.
 
-A Mesa usa o formato próprio `orchard-mesa`, versão 1. O limite é de 2 MiB por ficheiro. Os fluxos JSON do n8n são incompatíveis com este formato. Abre o [exemplo do n8n](n8n-exemplo.json) no editor do próprio n8n.
+A Mesa usa o formato próprio `orchard-mesa`. Mantém a versão 1 para os desenhos clássicos. Usa a versão 2 para os blocos Aprovação e Supervisor, que requerem o Orchard 3.7 ou posterior. O limite é de 2 MiB por ficheiro. Os fluxos JSON do n8n são incompatíveis com este formato. Abre o [exemplo do n8n](n8n-exemplo.json) no editor do próprio n8n.
 
 <details>
 <summary>Ver o JSON do circuito de exemplo</summary>
@@ -115,6 +128,8 @@ Cada circuito admite 32 blocos e 64 ligações. As ligações não podem formar 
 | Código | Aplica uma expressão limitada, como `text.strip().replace('PT', 'Portugal')`. Não executa programas nem comandos de terminal. |
 | Condição | Procura um termo ignorando maiúsculas e minúsculas. Encaminha o texto por Sim ou Não. |
 | Juntar | Combina as entradas ativas pela ordem das ligações. |
+| Aprovação | Espera uma decisão humana e só permite execução manual. |
+| Supervisor | Verifica critérios com o modelo local. Uma recusa interrompe a execução. |
 | Resultado | Mostra a saída na Mesa. É possível ter vários resultados. |
 
 ## Agendar e autorizar

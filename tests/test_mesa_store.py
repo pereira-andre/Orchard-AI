@@ -299,6 +299,92 @@ class Mesa(unittest.TestCase):
         self.assertEqual(self.items()[0]['failures'], 3)
         self.assertIn('três falhas', self.items()[0]['last'])
 
+    def test_shared_approval_examples_can_be_previewed_offline(self):
+        for language, expected in (('.en', 'FRIDAY DELIVERY'), ('', 'ENTREGA NA SEXTA-FEIRA')):
+            path = Path(__file__).resolve().parents[1] / 'docs' / 'examples' / ('approval' + language + '.json')
+            draft = self.call('Import', text=path.read_text(encoding='utf-8'))
+            self.assertEqual(self.call('Simulate', graph=draft['graph'])['text'], expected)
+            self.assertEqual(json.loads(self.call('Export', **draft)['text'])['version'], 2)
+        self.assertFalse(self.items())
+
+    def test_versions_are_project_scoped_designs_and_open_as_drafts(self):
+        first = self.save()
+        self.assertEqual(self.save(**ref(first)), first)
+        self.assertEqual(self.call('Versions', **ref(first))['items'], [])
+        now = self.schedule(self.save(example(text='Agora'), **ref(first)))
+        entries = self.call('Versions', **ref(now))['items']
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(set(entries[0]), {'id', 'created', 'name'})
+        key = entries[0]['id']
+        for who, obj in [('outro', now), ('personal', first), ('personal', self.save())]:
+            self.assertRaises(ValueError, self.call, 'RestoreDraft', who, design=key, **ref(obj))
+        draft = self.call('RestoreDraft', design=key, **ref(now))
+        self.assertEqual(draft, dict(graph=first['graph'], name=first['name']))
+        self.assertIn(now, self.items())
+        saved = self.call('Save', **ref(now), **draft)['item']
+        self.assertEqual(saved['id'], now['id'])
+        self.assertEqual((saved['minutes'], saved['last']), (0, ''))
+        latest = self.call('Versions', **ref(saved))['items'][0]
+        self.assertEqual(self.call('RestoreDraft', design=latest['id'], **ref(saved))['graph'], now['graph'])
+
+    def test_clear_versions_needs_confirmation_and_keeps_current_schedule(self):
+        first = self.save()
+        current = self.schedule(self.save(example(text='Live'), **ref(first)))
+        self.assertRaises(ValueError, self.call, 'ClearVersions', **ref(current))
+        self.assertRaises(ValueError, self.call, 'ClearVersions', confirmed=True, **ref(first))
+        self.assertTrue(self.call('Versions', **ref(current))['items'])
+        self.call('ClearVersions', confirmed=True, **ref(current))
+        self.assertEqual(self.call('Versions', **ref(current))['items'], [])
+        self.assertEqual(self.items(), [current])
+
+    def test_versions_are_bounded_and_removed_with_circuit(self):
+        current = self.save()
+        for i in range(16):
+            current = self.save(example(text=str(i)), **ref(current))
+        entries = self.call('Versions', **ref(current))['items']
+        self.assertEqual(len(entries), 12)
+        for pos, expected in [(0, '14'), (-1, '3')]:
+            draft = self.call('RestoreDraft', design=entries[pos]['id'], **ref(current))
+            self.assertEqual(draft['graph']['nodes'][0]['config']['text'], expected)
+        self.call('Delete', **ref(current))
+        self.assertEqual(self.app.db.execute('SELECT COUNT(*) FROM orchard_circuit_versions').fetchone()[0], 0)
+
+    def test_template_preserves_only_design_and_is_independent(self):
+        source = self.schedule(self.save())
+        self.call('MakeTemplate', name=source['name'], graph=source['graph'], minutes=60, token='ignored', scope='ignored')
+        row, = self.call('Templates')['items']
+        self.assertEqual(set(row), {'id', 'created', 'name'})
+        key = row['id']
+        self.call('Delete', **ref(source))
+        self.assertEqual(self.call('Templates', 'outro')['items'], [])
+        for op in ('Template', 'DeleteTemplate'):
+            self.assertRaises(ValueError, self.call, op, 'outro', design=key)
+        draft = self.call('Template', design=key)
+        self.assertEqual(draft, dict(name=source['name'], graph=source['graph']))
+        self.assertFalse(self.items())
+        self.assertFalse(self.call('Save', **draft)['item']['minutes'])
+        self.call('DeleteTemplate', design=key)
+        self.assertRaises(ValueError, self.call, 'Template', design=key)
+        self.assertRaises(ValueError, self.call, 'MakeTemplate', name='Missing', graph=dict(nodes=[], edges=[]))
+        self.assertRaises(ValueError, self.call, 'MakeTemplate', name='Bad path', graph=example('file', path='../bad'))
+
+    def test_portable_library_validates_old_designs_and_has_no_permissions(self):
+        initial = self.save()
+        self.call('MakeTemplate', name=initial['name'], graph=initial['graph'])
+        self.schedule(self.save(example(text='Dois'), **ref(initial)))
+        db = self.app.db
+        data, _ = continuity._portable(db.serialize(), self.app)
+        with closing(sqlite3.connect(':memory:')) as restored:
+            restored.deserialize(data)
+            self.assertIsNone(restored.execute('PRAGMA foreign_key_check').fetchone())
+            for table in ('orchard_mesa_templates', 'orchard_circuit_versions'):
+                spec, = restored.execute('SELECT spec FROM ' + table).fetchone()
+                self.assertEqual(store._decode(spec), initial['graph'])
+            self.assertEqual(restored.execute('SELECT minutes,scope FROM orchard_circuits').fetchone(), (0, ''))
+        with db:
+            db.execute("UPDATE orchard_circuit_versions SET spec='{}'")
+        self.assertRaises(ValueError, continuity._portable, db.serialize(), self.app)
+
     def test_portable_validation_old_database_and_reset(self):
         item = self.schedule(self.save())
         self.due(item)

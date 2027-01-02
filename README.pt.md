@@ -1,6 +1,6 @@
 # Orchard AI
 
-**Português** · [English](README.md) | [Versão 3.6.0 · compilação 21](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.6.0) | [Guia da Mesa](Guia-Mesa.md)
+**Português** · [English](README.md) | [Versão 3.7.0 · compilação 22](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.7.0) | [Guia da Mesa](Guia-Mesa.md)
 
 O Orchard é um assistente local para Mac, Windows e Linux. Organiza conversas e documentos por projeto, mostra as passagens usadas nas respostas e ajuda-te a rever alterações ao código antes de as aplicares. Com um modelo instalado, podes conversar e consultar documentos sem Internet.
 
@@ -8,13 +8,26 @@ Na **Mesa de agentes**, podes ligar blocos, dar uma função a cada agente e [pa
 
 | Sistema | Transferência | Primeiros passos |
 |---|---|---|
-| macOS 26 ou posterior · Apple Silicon | [ZIP para Mac](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.6.0/Orchard-AI-3.6.0-Mac-arm64.zip) | [Requisitos do Mac](#mac) · [Atualizar uma instalação existente](#atualizar-o-mac-para-a-versão-360) |
-| Windows x64 | [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.6.0/Orchard-AI-3.6.0-Windows-x64.zip) | Extrai a pasta completa e abre `OrchardAI.exe`. |
-| Linux x64 | [TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.6.0/Orchard-AI-3.6.0-Linux-x64.tar.gz) | Extrai a pasta completa e executa `./OrchardAI/OrchardAI`. |
+| macOS 26 ou posterior · Apple Silicon | [ZIP para Mac](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.7.0/Orchard-AI-3.7.0-Mac-arm64.zip) | [Requisitos do Mac](#mac) · [Atualizar uma instalação existente](#atualizar-o-mac-para-a-versão-370) |
+| Windows x64 | [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.7.0/Orchard-AI-3.7.0-Windows-x64.zip) | Extrai a pasta completa e abre `OrchardAI.exe`. |
+| Linux x64 | [TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.7.0/Orchard-AI-3.7.0-Linux-x64.tar.gz) | Extrai a pasta completa e executa `./OrchardAI/OrchardAI`. |
 
 Os modelos de conversa e de geração de imagens são transferidos à parte. Os pacotes não incluem conversas nem dados pessoais. No Mac, precisas do ambiente Python e MLX do Orchard. Em [Windows e Linux](#windows-e-linux), o assistente de configuração pede autorização para instalar o que falta.
 
 O Orchard usa português quando o sistema está em português e inglês nos restantes casos. Para escolheres o idioma, abre **Definições → Geral → Idioma / Language** ou **Settings → General → Language / Idioma**. Escolhe **Português (Portugal)**, **English** ou **Idioma do sistema** e guarda. Termina a tarefa em curso e guarda os rascunhos antes de mudar de idioma. A janela volta a abrir com os mesmos projetos e conversas.
+
+## Testar um circuito antes de o executar
+
+1. Abre **Mesa de agentes → Testar → Verificar blocos** para localizar entradas em falta, ligações inválidas, ficheiros e modelos. Escolhe **Simular com amostras** para seguir o percurso offline com dados de exemplo. A simulação dispensa modelos, não consulta sites nem lê os ficheiros de origem e não concede permissões.
+2. **Executar passo a passo** inicia uma execução real. Revê cada entrada e decide se queres continuar. Acrescenta **Aprovação** para exigir uma decisão tua mesmo numa execução normal. Sem confirmação, a execução para ao fim de cinco minutos. Um circuito com este bloco não pode ser agendado.
+3. O **Supervisor** pede a um modelo local que avalie o texto segundo os teus critérios. Se o aceitar, passa a entrada original. O modelo pode enganar-se. Usa **Aprovação** para decisões que queiras tomar pessoalmente.
+4. **Testar → Execuções desta sessão** mantém excertos de até cinco execuções manuais até limpares a lista ou fechares a Mesa. Se algo falhar, podes corrigir o bloco e **Repetir a partir da falha** durante 15 minutos. O Orchard pode reutilizar leituras e respostas de agentes anteriores à falha. Repete as revisões e pede de novo os acessos. Inicia uma nova execução para atualizar os dados.
+
+Abre o menu **Mesa de agentes** para aceder a **Modelos de circuito** e **Versões anteriores**. Os modelos são cópias independentes no projeto. Cada circuito mantém até 12 desenhos anteriores. Ao abrir uma versão, recebes um rascunho. Guardar um desenho alterado pausa o seu agendamento. Estes registos incluem textos e definições dos blocos. Podes apagar modelos e limpar versões separadamente. Ao partilhar em JSON, só vai o desenho selecionado.
+
+![A aprovação pausa o circuito para reveres a entrada antes de continuar](docs/images/mesa-approval.png)
+
+Experimenta o [exemplo de aprovação offline](docs/examples/approval.json). Descarrega o JSON original e abre **Mesa de agentes → Importar JSON**. Executa o rascunho e aprova a data para veres **ENTREGA NA SEXTA-FEIRA**.
 
 ## Centro de controlo
 
@@ -54,7 +67,7 @@ Para criares outro circuito, arrasta blocos para a grelha e liga cada saída à 
 
 Na base SQLite `Orchard.sqlite`, o campo `orchard_circuits.spec` guarda a versão do formato (`version`), os blocos com as suas posições e configurações (`graph.nodes`) e as ligações (`graph.edges`). O nome, a revisão, o agendamento, os acessos autorizados e o último resultado agendado ficam em campos separados.
 
-**Para partilhar um circuito**, abre o menu **Mesa de agentes → Exportar JSON**. O formato próprio `orchard-mesa` (versão 1) inclui o nome e o desenho com as configurações. O [ficheiro exportado](Guia-Mesa.md#partilhar-um-circuito-em-json) é texto simples, mesmo com o cofre ativo. Antes de o partilhares, revê textos, instruções, caminhos relativos, endereços e nomes de modelos. As autorizações, os horários e os resultados ficam de fora.
+**Para partilhar um circuito**, abre o menu **Mesa de agentes → Exportar JSON**. O formato próprio `orchard-mesa` (v1 ou v2 para Aprovação e Supervisor) inclui o nome e o desenho com as configurações. O [ficheiro exportado](Guia-Mesa.md#partilhar-um-circuito-em-json) é texto simples, mesmo com o cofre ativo. Antes de o partilhares, revê textos, instruções, caminhos relativos, endereços e nomes de modelos. As autorizações, os horários e os resultados ficam de fora.
 
 **Importar JSON** permite rever o circuito e abre uma cópia por guardar. A importação não executa nem agenda tarefas. Os ficheiros do n8n usam outro formato.
 
@@ -162,6 +175,7 @@ Escolhe **+ → Desenvolver o Orchard AI**. Se a pasta do código estiver noutro
 
 | Release | Destaque | Pacote para Mac |
 |---|---|---|
+| [3.7.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.7.0) | Simulação, aprovações, execução passo a passo, modelos de circuito e histórico de versões na Mesa | [Orchard-AI-3.7.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.7.0/Orchard-AI-3.7.0-Mac-arm64.zip) |
 | [3.6.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.6.0) | Centro de controlo de agendamentos, recursos e permissões | [Orchard-AI-3.6.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.6.0/Orchard-AI-3.6.0-Mac-arm64.zip) |
 | [3.5.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.5.0) | Pausa global, proteção de rascunhos, validação de circuitos e recuperação da pesquisa | [Orchard-AI-3.5.0-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.5.0/Orchard-AI-3.5.0-Mac-arm64.zip) |
 | [3.4.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.4.1) | Interface e ditado em inglês e português no Mac, Windows e Linux | [Orchard-AI-3.4.1-Mac-arm64.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.4.1/Orchard-AI-3.4.1-Mac-arm64.zip) |
@@ -183,23 +197,23 @@ Escolhe **+ → Desenvolver o Orchard AI**. Se a pasta do código estiver noutro
 | [1.1](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.1) | Raciocínio e ferramentas | [Orchard-AI-1.1.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.1/Orchard-AI-1.1.zip) |
 | [1.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v1.0) | Primeira versão local | [Orchard-AI-1.0.zip](https://github.com/pereira-andre/Orchard-AI/releases/download/v1.0/Orchard-AI-1.0.zip) |
 
-## Atualizar o Mac para a versão 3.6.0
+## Atualizar o Mac para a versão 3.7.0
 
-As compilações compatíveis da 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0, 2.6.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.4.1 e 3.5.0 podem passar diretamente à 3.6.0. Fecha o Orchard com **⌘Q** e guarda uma cópia privada de `~/Library/Application Support/Orchard AI`.
+As compilações compatíveis da 1.4, 1.5, 2.0, 2.1, 2.2, 2.2.1, 2.5.0, 2.6.0, 3.0.0, 3.0.1, 3.1.0, 3.2.0, 3.3.0, 3.4.0, 3.4.1, 3.5.0 e 3.6.0 podem passar diretamente à 3.7.0. Fecha o Orchard com **⌘Q** e guarda uma cópia privada de `~/Library/Application Support/Orchard AI`.
 
-Na [release 3.6.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.6.0), descarrega o ZIP **Mac-arm64**, o [instalador .command](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.6.0/Instalar-Orchard-AI-3.6.0.command) e [SHA256SUMS.txt](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.6.0/SHA256SUMS.txt) para a mesma pasta. Nessa pasta, verifica as duas somas no Terminal.
+Na [release 3.7.0](https://github.com/pereira-andre/Orchard-AI/releases/tag/v3.7.0), descarrega o ZIP **Mac-arm64**, o [instalador .command](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.7.0/Instalar-Orchard-AI-3.7.0.command) e [SHA256SUMS.txt](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.7.0/SHA256SUMS.txt) para a mesma pasta. Nessa pasta, verifica as duas somas no Terminal.
 
 ```sh
 grep -E 'Mac-arm64|[.]command$' SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
-Se ambas estiverem corretas, abre `Instalar-Orchard-AI-3.6.0.command` e escreve `INSTALAR` ou `INSTALL` para confirmar. O instalador guarda a aplicação anterior. Confirma a versão e abre uma conversa anterior.
+Se ambas estiverem corretas, abre `Instalar-Orchard-AI-3.7.0.command` e escreve `INSTALAR` ou `INSTALL` para confirmar. O instalador guarda a aplicação anterior. Confirma a versão e abre uma conversa anterior.
 
 Para as versões seguintes, usa [Ferramentas → Manutenção → Atualizações](Guia-Manutencao.md#atualizar-pelo-github). A consulta integrada usa a GitHub CLI ou um token de leitura. A procura automática é opcional e a instalação exige confirmação.
 
 ## Recuperar uma versão
 
-**Antes de abrir uma versão sem suporte para o cofre, desativa a encriptação na 3.6.0.** Pausa os agentes e as automatizações antes de recuar. A 2.5.0 apresenta os resumos e as tarefas com preço, excertos ou lembrete adicional como lembretes locais. Evita editá-los nessa versão para conservar as regras da 2.6.0.
+**Antes de abrir uma versão sem suporte para o cofre, desativa a encriptação na 3.7.0.** Pausa os agentes e as automatizações antes de recuar. A 2.5.0 apresenta os resumos e as tarefas com preço, excertos ou lembrete adicional como lembretes locais. Evita editá-los nessa versão para conservar as regras da 2.6.0.
 
 1. Fecha o Orchard AI com **⌘Q**. Guarda uma cópia da app atual e da pasta `~/Library/Application Support/Orchard AI` antes de abrir uma versão antiga. As versões partilham a base de dados local.
 2. Escolhe uma versão em [Releases](https://github.com/pereira-andre/Orchard-AI/releases) e descarrega o ZIP para Mac dessa versão e **SHA256SUMS.txt**. Os ficheiros “Source code” contêm o código do projeto. Para usar a aplicação, escolhe o ZIP com o nome Orchard-AI.
@@ -210,7 +224,7 @@ As aplicações têm assinatura local. Se o macOS impedir a abertura de um pacot
 
 ## Código desta versão
 
-A versão 3.6.0 mantém o histórico e reutiliza os modelos já instalados. A pesquisa de documentos usa um índice local de palavras e dispensa modelos adicionais. As novas tabelas são criadas ao abrir o serviço. O gerador opcional é instalado em separado, conforme o [guia de imagens](Começar.md#imagens).
+A versão 3.7.0 mantém o histórico e reutiliza os modelos já instalados. A pesquisa de documentos usa um índice local de palavras e dispensa modelos adicionais. As novas tabelas são criadas ao abrir o serviço. O gerador opcional é instalado em separado, conforme o [guia de imagens](Começar.md#imagens).
 
 Com as ferramentas de compilação do Xcode instaladas, executa `./build.sh` na raiz do projeto. A aplicação compilada fica em `build/Orchard AI.app`.
 

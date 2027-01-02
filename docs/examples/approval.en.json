@@ -1,0 +1,64 @@
+{
+  "format": "orchard-mesa",
+  "version": 2,
+  "name": "Order review",
+  "graph": {
+    "nodes": [
+      {
+        "id": "a",
+        "type": "text",
+        "name": "Input",
+        "x": 0,
+        "y": 0,
+        "config": {
+          "text": "Friday delivery"
+        }
+      },
+      {
+        "id": "b",
+        "type": "fn",
+        "name": "Function",
+        "x": 270,
+        "y": 0,
+        "config": {
+          "op": "upper"
+        }
+      },
+      {
+        "id": "c",
+        "type": "approval",
+        "name": "Approval",
+        "x": 540,
+        "y": 0,
+        "config": {
+          "question": "Approve the delivery date?"
+        }
+      },
+      {
+        "id": "d",
+        "type": "output",
+        "name": "Result",
+        "x": 810,
+        "y": 0,
+        "config": {}
+      }
+    ],
+    "edges": [
+      {
+        "from": "a",
+        "to": "b",
+        "port": "out"
+      },
+      {
+        "from": "b",
+        "to": "c",
+        "port": "out"
+      },
+      {
+        "from": "c",
+        "to": "d",
+        "port": "out"
+      }
+    ]
+  }
+}

@@ -77,6 +77,8 @@
 #ms-sheet[open]{display:flex;flex-direction:column}
 #ms-sheet::backdrop{background:#08160f40;backdrop-filter:blur(2px)}
 #mesa .ms-sheet-actions{padding:12px 16px;border-top:1px solid var(--line);justify-content:flex-end}
+#mesa .ms-design{display:flex;align-items:center;gap:4px}
+#mesa .ms-design .ms-row{min-width:0;flex:1}
 #mesa .ms-transfer{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 #mesa .ms-transfer button{background:var(--rim);border-radius:8px}
 #mesa [data-m=delete]{color:var(--red);margin-right:auto}
@@ -87,3 +89,11 @@
 /* A mensagem não pode intercetar a primeira largada no centro da mesa. */
 #ms-empty,#ms-notice{pointer-events:none}
 #ms-empty button{pointer-events:auto}
+#mesa [data-m=single],#mesa [data-m=retry]:not(.ms-row){margin-top:8px;white-space:normal;text-align:left}
+#mesa .ms-error{white-space:pre-line}
+#mesa .ms-preview{font-weight:550;color:var(--focus);margin-bottom:10px}
+#ms-sheet .ms-heading strong{max-height:68px;overflow:auto}
+#ms-sheet .ms-scroll p{white-space:pre-line}
+#mesa .ms-bar [data-m=runOptions]{padding:0 8px;gap:4px}
+#mesa .ms-step{padding:10px 0;border-top:1px solid var(--line)}
+#mesa .ms-step summary{cursor:pointer;line-height:1.45}

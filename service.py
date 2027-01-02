@@ -1026,6 +1026,7 @@ class Orchard:
             require(type(d.get('visible')) is bool,tr('Estado da janela inválido.', 'Invalid window state.'))
             self.window_visible=d['visible']
             if not self.window_visible:
+                mesa_run.hidden(self)
                 if self.scheduler:
                     self.scheduler.control_review=None
                 self.manager.pending=None

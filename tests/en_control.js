@@ -25,3 +25,25 @@
   click('#routineControl [data-value=all]')
   await wait(()=>rows().length===3)
   if($('#routineControl').innerText.includes('Próxima'))throw Error('Unexpected translation')
+  // Delay validation so we can exercise the double-click window deterministically.
+  const real=window.rpc
+  let proceed, checks=0
+  window.rpc=async(op,data)=>{
+    if(op==='mesaCheck'){
+      checks++
+      await new Promise(resolve=>{proceed=resolve})
+    }
+    return real(op,data)
+  }
+  try{
+    click('#routineControl [data-value="circuit/'+target.id+'"]')
+    await wait(()=>$('#routineControl [data-cc=run]'))
+    click('#routineControl [data-cc=run]')
+    await wait(()=>proceed)
+    const run=$('#mesa [data-m=run]')
+    if(!run.disabled||!$('#ms-title').disabled)throw Error('Control Center did not lock the canvas during checks')
+    run.click()
+    if(checks!==1)throw Error('More than one check was started')
+  }finally{window.rpc=real;proceed?.()}
+  await wait(()=>$('#ms-status')?.textContent.includes('Completed'))
+  if($('#ms-side pre').textContent!=='New request')throw Error('Wrong circuit output')

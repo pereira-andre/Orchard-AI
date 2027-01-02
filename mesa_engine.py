@@ -13,11 +13,15 @@ MAX_NODES = 32
 MAX_EDGES = 64
 MAX_VALUE = 48_000
 SOURCES = {'text', 'project', 'file', 'site'}
-EXTERNAL = {'project', 'file', 'site', 'agent'}
+REVIEWERS = {'approval', 'supervisor'}
+MODELS = {'agent', 'supervisor'}
+EXTERNAL = {'project', 'file', 'site', 'agent'} | REVIEWERS
 LABELS = {'text':('Texto', 'Text'), 'project':('Projeto', 'Project'), 'file':('Ficheiro', 'File'), 'site':('Site', 'Website'),
+          'approval':('Aprovação', 'Approval'), 'supervisor':('Supervisor', 'Supervisor'),
           'agent':('Agente', 'Agent'), 'fn':('Função', 'Function'), 'code':('Código', 'Code'), 'condition':('Condição', 'Condition'),
           'merge':('Juntar', 'Merge'), 'output':('Resultado', 'Result')}
 FIELDS = {'text':{'text':12000}, 'file':{'path':1024}, 'site':{'url':2048},
+          'approval':{'question':500}, 'supervisor':{'role':2000, 'model':256},
           'agent':{'role':2000, 'model':256}, 'fn':{'op':16}, 'code':{'expr':2000},
           'condition':{'contains':250}}
 FUNCTIONS = {
@@ -124,6 +128,10 @@ def _ready(node):
         cfg['path'] = '/'.join(files._parts(cfg['path']))
     elif kind == 'text':
         _check(cfg['text'].strip(), tr('Escreve o texto de entrada.', 'Enter the input text.'))
+    elif kind == 'approval':
+        _check(cfg['question'].strip(), tr('Indica o que queres confirmar.', 'Describe what to confirm.'))
+    elif kind == 'supervisor':
+        _check(cfg['role'].strip(), tr('Define os critérios de revisão.', 'Describe the review criteria.'))
     elif kind == 'agent':
         _check(cfg['role'].strip(), tr('Define a tarefa do agente.', 'Describe the agent’s task.'))
     elif kind == 'condition':
@@ -189,18 +197,36 @@ def validate(graph, strict=False, target=''):
         result['nodes'] = [n for n in result['nodes'] if n['id'] in keep]
         result['edges'] = [e for e in edges if e['to'] in keep]
     if strict:
-        _check(target or any(n['type'] == 'output' for n in result['nodes']),
-               tr('Adiciona um bloco de resultado ao circuito.', 'Add a Result block to the circuit.'))
-        for node in result['nodes']:
-            ident, kind = node['id'], node['type']
-            try:
-                _check(kind in SOURCES or incoming[ident], tr('Liga uma entrada.', 'Connect an input.'))
-                _check(kind != 'merge' or len(incoming[ident]) >= 2, tr('Liga pelo menos duas entradas.', 'Connect at least two inputs.'))
-                _check(kind == 'output' or ident == target or outgoing[ident], tr('Liga a saída.', 'Connect the output.'))
-                _ready(node)
-            except ValueError as exc:
-                raise ValueError(tr(f'«{node["name"]}» · {exc}', f'“{node["name"]}” · {exc}')) from None
+        problem = next(issues(result, target), None)
+        if problem:
+            raise problem
     return result
+
+
+def issues(graph, target='', automatic=False):
+    """Report each incomplete block and normalize fields on a validated private copy."""
+    if not target and not any(n['type'] == 'output' for n in graph['nodes']):
+        yield ValueError(tr('Adiciona um bloco de resultado ao circuito.', 'Add a Result block to the circuit.'))
+    _, incoming, outgoing = _ordered(graph)
+    for node in graph['nodes']:
+        ident, kind = node['id'], node['type']
+        try:
+            _check(kind in SOURCES or incoming[ident], tr('Liga uma entrada.', 'Connect an input.'))
+            _check(kind != 'merge' or len(incoming[ident]) >= 2, tr('Liga pelo menos duas entradas.', 'Connect at least two inputs.'))
+            _check(kind == 'output' or ident == target or outgoing[ident], tr('Liga a saída.', 'Connect the output.'))
+            _ready(node)
+            if automatic:
+                unattended(node)
+        except StepError as exc:
+            yield exc
+        except ValueError as exc:
+            yield StepError(node, str(exc))
+
+
+def unattended(node):
+    if node['type'] == 'approval':
+        raise StepError(node, tr('A aprovação humana exige uma execução manual.',
+                                 'Human approval requires a manual run.'))
 
 
 class StepError(ValueError):
@@ -253,7 +279,7 @@ def check_agent(node, source, answer):
     return answer, ''
 
 
-def steps(graph, target=''):
+def steps(graph, target='', *, pause_before=False):
     """Avança um bloco de cada vez. O chamador fornece só os resultados externos via send()."""
     valid = validate(graph, strict=True, target=target)
     nodes = {n['id']:n for n in valid['nodes']}
@@ -275,6 +301,8 @@ def steps(graph, target=''):
             if kind in EXTERNAL:
                 result = checked_value((yield step))
             else:
+                if pause_before:
+                    yield dict(step, ready=True)
                 result = text
                 if kind == 'text':
                     result = cfg['text']
@@ -310,6 +338,8 @@ type project: config {} (descrição do projeto).
 Só usa URLs ou caminhos dados pelo utilizador.
 Transformações com uma entrada:
 agent {"role":"instrução para tratar o texto recebido"} sem ferramentas, comandos ou rede.
+approval {"question":"pergunta ao utilizador"} espera aprovação humana e impede o agendamento.
+supervisor {"role":"critérios de revisão do texto"} só deixa passar a entrada original se o modelo a aceitar.
 fn {"op":"trim"} com uma opção: trim, upper, lower, sort, unique, count (palavras), first ou lines (número de linhas).
 code {"expr":"text.strip().upper()"} só para métodos de texto strip, lower, upper ou replace com duas strings.
 condition {"contains":"termo"} com port "yes" ou "no" nas ligações que saem desta condição.
@@ -330,6 +360,8 @@ type project with config {} (project description).
 Use only URLs or paths provided by the user.
 Transformations have a single input.
 agent {"role":"instructions to process incoming text"} without tools, commands or network access.
+approval {"question":"question for the user"} requires human approval and prevents scheduling.
+supervisor {"role":"criteria for checking the text"} passes the original input only if the local model accepts it.
 fn {"op":"trim"} with one of trim, upper, lower, sort, unique, count (words), first or lines (line count).
 code {"expr":"text.strip().upper()"} only uses the string methods strip, lower, upper or replace with two strings.
 condition {"contains":"term"} uses port "yes" or "no" on outgoing connections.
@@ -374,7 +406,7 @@ def parse_plan(response):
         if not isinstance(node, dict) or not isinstance(node.get('config'), dict):
             continue
         config = node['config']
-        if node.get('type') == 'agent':
+        if node.get('type') in ('agent', 'supervisor'):
             config['model'] = ''
         # Alguns modelos pequenos acrescentam o exemplo vazio da entrada seguinte.
         # Aceitar só a chave inerte observada no Qwen. Nunca converter em acesso ao projeto.
@@ -386,3 +418,45 @@ def parse_plan(response):
     valid = validate(graph, strict=True)
     _layout(valid)
     return dict(name=name, graph=valid)
+
+
+def simulate(graph, samples=None, target=''):
+    """Offline preview. No project data, file contents, websites or models are consulted."""
+    graph = validate(graph, target=target)
+    samples = {} if samples is None else samples
+    allowed = {n['id'] for n in graph['nodes'] if n['type'] in SOURCES | {'agent'}}
+    _check(isinstance(samples, dict) and samples.keys() <= allowed,
+           tr('Confirma as amostras da simulação.', 'Check your simulation samples.'))
+    samples = {k:_string(v, 12000) for k,v in samples.items()}
+    for n in graph['nodes']:
+        if n['type'] == 'text' and n['id'] in samples:
+            n['config']['text'] = samples[n['id']]
+    process = steps(graph, target)
+    trace, results, value = [], [], None
+    while True:
+        try:
+            step = process.send(value)
+        except StopIteration:
+            break
+        node, text, value = step['node'], step['input'], None
+        kind, ident = node['type'], node['id']
+        if step['skipped']:
+            trace.append(dict(node=ident, status='skipped'))
+            continue
+        note = ''
+        if kind in ('project','site','file'):
+            value = samples.get(ident, '') or tr('Texto de exemplo', 'Sample text')
+            note = tr('Origem simulada.', 'Simulated source.')
+        elif kind == 'agent':
+            value = samples.get(ident, '') or text
+            note = tr('Resposta de exemplo.', 'Sample response.') if samples.get(ident) else tr(
+                'Sem modelo. Usou-se a entrada como resposta.', 'No model. Used the input as a sample response.')
+        elif kind in REVIEWERS:
+            value = text
+            note = tr('A simulação segue o caminho de aprovação. Nenhuma autorização foi concedida.',
+                      'The preview follows the approval path. No access was granted.')
+        result = step.get('result', value)
+        trace.append(dict(node=ident, input=text, text=result, check=note, status='done'))
+        if kind == 'output' or ident == target:
+            results.append(result)
+    return dict(trace=trace, text='\n\n'.join(results))

@@ -433,3 +433,210 @@ class MesaRun(unittest.TestCase):
             self.assertEqual(match, weekday)
             self.assertTrue(note)
         self.assertEqual(check_agent(AGENT,'Notas','Resumo do mês.'), ('Resumo do mês.', ''))
+
+    def test_simulation_uses_only_samples_and_predicts_skipped_path(self):
+        graph = chain(FILE, AGENT, node('human','approval',question='Prosseguir?'),
+                      node('judge','supervisor',role='Verifica.',model='missing'),
+                      node('test','condition',contains='verde'))
+        graph['nodes'] += [node('upper','fn',op='upper'),OUT,node('other','output')]
+        graph['edges'] += [edge('test','upper','yes'),edge('upper','out'),edge('test','other','no')]
+        before = self.app.db.total_changes
+        with patch.object(mesa_store, '_access', side_effect=AssertionError), \
+             patch.object(service.catalog, 'installed', side_effect=AssertionError):
+            for source in (SITE,PROJECT,FILE):
+                graph['nodes'][0] = source
+                graph['edges'][0]['from'] = source['id']
+                res = self.call('mesaSimulate', graph=graph, samples={source['id']:'Amostra','agent':'Verde'})
+                self.assertEqual(res['text'],'VERDE')
+                trace = {step['node']:step for step in res['trace']}
+                self.assertEqual(trace['agent']['input'],'Amostra')
+                self.assertEqual(trace['other']['status'],'skipped')
+                self.assertEqual(trace['human']['text'],'Verde')
+                self.assertNotIn('token',repr(res))
+            res=self.call('mesaSimulate',graph=chain(TEXT,OUT),samples={'input':'Outro texto'})
+            self.assertEqual(res['text'],'Outro texto')
+            with self.assertRaises(ValueError):
+                self.call('mesaSimulate',graph=chain(TEXT,OUT),samples={'out':'Não permitido'})
+        self.assertEqual(self.app.db.total_changes,before)
+        self.read.assert_not_called()
+        self.fetch.assert_not_called()
+        self.app.start_model.assert_not_called()
+
+    def test_preflight_returns_blocking_nodes_together(self):
+        graph=chain(node('doc','file',path='missing.txt'),node('ask','approval'),
+                    node('judge','supervisor',role='Rever',model='invalid'),OUT)
+        graph['nodes'].append(node('extra','code',expr='unknown'))
+        self.assertEqual({i['node'] for i in self.call('mesaCheck',graph=graph)['issues']},
+                         {'doc','ask','judge','extra'})
+        self.read.assert_not_called()
+        self.app.start_model.assert_not_called()
+
+    def test_approval_is_explicit_bound_to_job_and_single_use(self):
+        graph = chain(TEXT,node('human','approval',question='Prosseguir?'),OUT)
+        job = self.call('mesaRun',graph=graph)['job']
+        self.step(); self.step()
+        event = self.events()[-1]
+        self.assertEqual((event['state'],event['node'],event['input']),('waiting','human',TEXT['config']['text']))
+        for data in [dict(token='bad',job=job),dict(pid='personal',token=event['token'],job=job),
+                     dict(token=event['token'],job='other')]:
+            with self.assertRaises(ValueError):
+                self.call('mesaAdvance',**data)
+        self.app.mesa_job.advance('PASS','')
+        self.assertTrue(self.app.inbox.empty())
+        self.call('mesaAdvance',job=job,token=event['token'])
+        with self.assertRaises(ValueError):
+            self.call('mesaAdvance',job=job,token=event['token'])
+        done = self.complete()
+        self.assertEqual((done['state'],done['text']),('done',TEXT['config']['text']))
+
+    def test_gate_cancel_timeout_and_window_hidden(self):
+        graph = chain(TEXT,node('human','approval',question='Prosseguir?'),OUT)
+        for why in ('timeout','hidden','stop'):
+            job = self.call('mesaRun',graph=graph)['job']
+            self.step(); self.step()
+            token = self.events()[-1]['token']
+            if why=='timeout':
+                self.app.mesa_job.waiting=(token,0)
+                mesa_run.tick(self.app,service.catalog)
+            elif why=='hidden':
+                mesa_run.hidden(self.app)
+            else:
+                self.call('mesaStop',job=job)
+            with self.assertRaises(ValueError):
+                self.call('mesaAdvance',job=job,token=token)
+            self.assertEqual(self.events()[-1]['state'],'stopped')
+            self.assertIsNone(self.app.mesa_job)
+        self.assertFalse(any(e.get('node')=='out' for e in self.events()))
+
+    def test_unattended_approval_is_rejected_before_fetch(self):
+        graph = chain(SITE,node('human','approval',question='Prosseguir?'),OUT)
+        item = self.call('mesaSave',graph=graph,name='Protegido')['item']
+        with self.assertRaisesRegex(ValueError,'manual'):
+            self.call('mesaSchedule',circuit=item['id'],revision=item['revision'],minutes=60)
+        with self.app.db:
+            self.app.db.execute('UPDATE orchard_circuits SET minutes=60, due=0')
+        mesa_run.tick(self.app,service.catalog)
+        self.assertEqual(self.call('mesaList')['items'][0]['minutes'],0)
+        with self.assertRaisesRegex(ValueError,'manual'):
+            mesa_run.Run(self.app,self.pid,service.catalog,graph=graph,done=Mock())
+        self.fetch.assert_not_called()
+
+    def test_step_by_step_waits_before_read_before_code_and_output(self):
+        graph = chain(SITE,node('cap','code',expr='text.upper()'),OUT)
+        self.fetch.return_value='Texto'
+        data=dict(graph=graph,stepwise=True)
+        token=self.call('mesaReview',**data)['token']
+        with self.assertRaises(ValueError):
+            self.call('mesaRun',graph=graph,token=token)
+        token=self.call('mesaReview',**data)['token']
+        job=self.call('mesaRun',**data,token=token)['job']
+        self.step()
+        self.fetch.assert_not_called()
+        for ident in ('site','cap','out'):
+            e=self.events()[-1]
+            self.assertEqual((e['state'],e['node']),('waiting',ident))
+            self.call('mesaAdvance',job=job,token=e['token'])
+            self.step(); self.step()
+        self.fetch.assert_called_once()
+        self.assertEqual(self.events()[-1]['text'],'TEXTO')
+
+    def test_supervisor_forwards_only_original_on_exact_pass(self):
+        graph = chain(TEXT,node('judge','supervisor',role='Há texto?',model='local-b'),OUT)
+        for answer, expected in [('PASS (ok)','error'),('FAIL','error'),('PASS','done')]:
+            job=self.call('mesaRun',graph=graph)['job']
+            self.step(); self.step()
+            req=self.model()
+            self.assertEqual(self.app.active['model'],'local-b')
+            self.assertIn('PASS',req['messages'][0]['content'])
+            self.assertFalse(req['agent'] or req['web'] or req['programmer'])
+            self.reply(req['id'], answer)
+            done=self.complete()
+            self.assertEqual(done['state'],expected)
+            self.assertEqual(done['text'],TEXT['config']['text'] if expected=='done' else '')
+            if expected=='error':
+                self.assertFalse(any(e.get('node')=='out' and e['job']==job for e in self.events()))
+
+    def test_replay_can_repair_failed_node_but_not_skip_access_or_human_gate(self):
+        graph=chain(FILE,node('human','approval',question='Prosseguir?'),AGENT,OUT)
+        self.read.return_value='Maçã'
+        token=self.call('mesaReview',graph=graph)['token']
+        failed=self.call('mesaRun',graph=graph,token=token)['job']
+        self.step(); self.step()
+        self.call('mesaAdvance',job=failed,token=self.events()[-1]['token'])
+        self.step(); self.step()
+        self.reply(self.model()['id'],'Inválido\u202e')
+        err=self.complete()
+        self.assertTrue(err['retry'])
+        self.assertEqual(err['node'],'agent')
+        patched=chain(FILE,graph['nodes'][1],node('agent','agent',role='Nova tarefa'),OUT)
+        data=dict(graph=patched,retry=failed)
+        with self.assertRaises(ValueError):
+            self.call('mesaRun',**data)
+        with self.assertRaises(ValueError):
+            self.call('mesaReview',graph=chain(FILE,node('human','approval',question='Outro?'),AGENT,OUT),retry=failed)
+        new=self.call('mesaReview',**data)['token']
+        retry=self.call('mesaRun',**data,token=new)['job']
+        self.step(); self.step()
+        self.assertEqual(self.events()[-1]['state'],'waiting')
+        self.call('mesaAdvance',job=retry,token=self.events()[-1]['token'])
+        self.step(); self.step()
+        req=self.model()
+        self.assertIn('Nova tarefa',req['messages'][0]['content'])
+        self.assertEqual(req['messages'][1]['content'],'Maçã')
+        self.reply(req['id'],'Fruta')
+        self.assertEqual(self.complete()['text'],'Fruta')
+        self.read.assert_called_once()
+        with self.assertRaises(ValueError):
+            self.call('mesaReview',**data)
+
+    def test_replay_is_ephemeral_and_scoped(self):
+        for why in ('expired','forget','lock'):
+            job, req=self.start_agent()
+            self.reply(req['id'],'Falha\u202e')
+            self.complete()
+            data=dict(graph=chain(TEXT,AGENT,OUT),retry=job)
+            with self.assertRaises(ValueError):
+                self.call('mesaRun',pid='personal',**data)
+            if why=='expired':
+                self.app.mesa_retry['expires']=0
+                mesa_run.tick(self.app,service.catalog)
+            elif why=='forget':
+                self.call('mesaForget')
+            else:
+                mesa_run.suspend(self.app)
+            self.assertIsNone(self.app.mesa_retry)
+            with self.assertRaises(ValueError):
+                self.call('mesaRun',**data)
+
+    def test_v2_round_trip_is_design_only(self):
+        graph=chain(SITE,node('human','approval',question='Prosseguir?'),
+                    node('r','supervisor',role='Válido?'),OUT)
+        wire=self.call('mesaExport',name='Rever',graph=graph)['text']
+        data=json.loads(wire)
+        self.assertEqual(data['version'],2)
+        self.assertEqual(set(data),{'format','name','version','graph'})
+        self.assertEqual(self.call('mesaImport',text=wire)['graph'],data['graph'])
+        for change in (dict(version=1),dict(values={'token':'PASS'}),dict(minutes=60)):
+            with self.assertRaises(ValueError):
+                self.call('mesaImport',text=json.dumps({**data,**change}))
+        self.fetch.assert_not_called()
+
+    def test_partial_review_binds_all_blocks_and_project_even_outside_target(self):
+        graph=chain(SITE,OUT)
+        data=dict(graph=graph,target='site')
+        token=self.call('mesaReview',**data)['token']
+        with self.assertRaises(ValueError):
+            self.call('mesaRun',graph=chain(SITE,node('other','output')),target='site',token=token)
+        token=self.call('mesaReview',**data)['token']
+        with self.app.db:
+            self.app.db.execute("UPDATE projects SET notes='Outro contexto' WHERE id=?", (self.pid,))
+        with self.assertRaises(ValueError):
+            self.call('mesaRun',**data,token=token)
+        self.fetch.assert_not_called()
+
+    def test_ai_review_draft_cannot_select_an_unapproved_model(self):
+        graph=chain(TEXT,node('r','supervisor',role='Válido?',model='foreign:model'),
+                    node('human','approval',question='Aceitas?'),OUT)
+        plan=mesa_run.mesa_engine.parse_plan(json.dumps(graph))
+        self.assertEqual(plan['graph']['nodes'][1]['config']['model'],'')
+        self.assertEqual(plan['graph']['nodes'][2]['config'],{'question':'Aceitas?'})

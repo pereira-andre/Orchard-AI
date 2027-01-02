@@ -4,6 +4,12 @@ The [English README](README.md) is now the main project page. Use the links belo
 
 [Download Orchard AI](README.md) · [Português](README.pt.md)
 
+## [Test a circuit before it runs](README.md#test-a-circuit-before-it-runs)
+
+## [Control Center](README.md#control-center)
+
+## [Reliability and draft recovery](README.md#reliability-and-draft-recovery)
+
 ## [Agent Canvas](README.md#agent-canvas)
 
 ### [Where are circuits stored?](README.md#where-are-circuits-stored)
@@ -36,7 +42,7 @@ The [English README](README.md) is now the main project page. Use the links belo
 
 <a id="update-your-mac-to-version-340"></a>
 
-## [Update your Mac to version 3.6.0](README.md#update-your-mac-to-version-360)
+## [Update your Mac to version 3.7.0](README.md#update-your-mac-to-version-370)
 
 ## [Restore an earlier version](README.md#restore-an-earlier-version)
 

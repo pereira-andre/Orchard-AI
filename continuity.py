@@ -38,7 +38,7 @@ _STALE = ('A revisão expirou ou o ficheiro mudou. Revê a cópia novamente.',
             'The review expired or the file changed. Review the backup again.')
 _TABLES = ('projects','chats','turns','docs','chat_flags','memories','generated_art','pictures',
            'routines','routine_history','routine_samples','routine_observations','shelf_books',
-           'shelf_parts','smart_prompts','smart_stars','orchard_circuits')
+           'shelf_parts','smart_prompts','smart_stars','orchard_circuits','orchard_circuit_versions','orchard_mesa_templates')
 _PREFS = {'theme','fontSize','sidebar','thinking','instructions','project'}
 _INTERVAL = 'backupHours'
 _UPDATE = 'releaseCheckDaily'
@@ -311,7 +311,7 @@ def _portable(source,app):
             _check(fields==[r[1] for r in old.execute('PRAGMA table_info('+table+')')])
             for row in old.execute('SELECT * FROM '+table):
                 record=dict(zip(fields,row))
-                for col in ('id','mid','pid','cid','doc','book','rid','request_id'):
+                for col in ('id','mid','pid','cid','doc','book','rid','request_id','circuit'):
                     value=record.get(col)
                     if value is not None and not (table=='routine_history' and col=='id'):
                         _check(isinstance(value,str) and _ID.fullmatch(value))
@@ -320,6 +320,9 @@ def _portable(source,app):
                 elif table=='orchard_circuits':
                     import mesa_store
                     mesa_store.restore_record(record)
+                elif table in ('orchard_circuit_versions','orchard_mesa_templates'):
+                    import mesa_library
+                    mesa_library.restore_record(record)
                 elif table=='turns':
                     _check(record['role'] in ('user','assistant') and isinstance(json.loads(record['meta']),dict))
                 elif table=='routines':

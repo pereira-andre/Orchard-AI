@@ -9,6 +9,8 @@ const mesa=(()=>{
     file:[uiText('Ficheiro','File'),'doc','#c48a36',{path:''}],
     site:[uiText('Site','Website'),'globe','#c48a36',{url:''}],
     agent:[uiText('Agente','Agent'),'brain','#9374cd',{role:uiText('Resume os pontos principais em três frases.','Summarize the main points in three sentences.'),model:''}],
+    approval:[uiText('Aprovação','Approval'),'check','#bd7945',{question:uiText('Aprovas esta entrada para o passo seguinte?','Approve this input for the next step?')}],
+    supervisor:[uiText('Supervisor','Supervisor'),'brain','#bd7945',{role:uiText('A entrada deve ser uma frase completa e coerente.','The input must be a complete and coherent sentence.'),model:''}],
     fn:[uiText('Função','Function'),'function','#558abe',{op:'trim'}],
     code:[uiText('Código','Code'),'code','#558abe',{expr:'text.strip().upper()'}],
     condition:[uiText('Condição','Condition'),'branch','#558abe',{contains:''}],
@@ -48,7 +50,7 @@ const mesa=(()=>{
     const edges=links.map(([from,to,port='out'])=>({from:'b'+from,to:'b'+to,port}))
     return {name:examples[i][0],graph:{nodes,edges}}
   }
-  const labels={done:uiText('Concluído','Completed'),skipped:uiText('Ramo ignorado','Branch skipped'),error:uiText('Erro','Error'),waiting:uiText('Em espera','Waiting'),running:uiText('A executar…','Running…'),stopped:uiText('Interrompido','Stopped')}
+  const labels={preview:uiText('Simulação','Simulation'),done:uiText('Concluído','Completed'),skipped:uiText('Ramo ignorado','Branch skipped'),error:uiText('Erro','Error'),waiting:uiText('Em espera','Waiting'),running:uiText('A executar…','Running…'),stopped:uiText('Interrompido','Stopped')}
   const blocks=n=>n+uiText(n===1?' bloco':' blocos',n===1?' block':' blocks')
   const counts=g=>blocks(g.nodes.length)+' · '+g.edges.length+uiText(g.edges.length===1?' ligação':' ligações',g.edges.length===1?' connection':' connections')
   const clone=data=>JSON.parse(JSON.stringify(data))
@@ -59,13 +61,13 @@ const mesa=(()=>{
     const [label,symbol,color]=types[node.type], c=node.config
     const subtitle={
       text:c.text||uiText('Escreve a entrada','Enter text'),file:c.path||uiText('Escolhe o caminho','Choose a path'),site:c.url||uiText('Página HTTPS','HTTPS page'),
-      project:project().name,agent:c.role||uiText('Define a função','Describe the role'),fn:ops[c.op],code:c.expr,
+      supervisor:c.role,approval:c.question,project:project().name,agent:c.role||uiText('Define a função','Describe the role'),fn:ops[c.op],code:c.expr,
       condition:c.contains?uiText('Contém «'+c.contains+'»','Contains “'+c.contains+'”'):uiText('Sim ou não','Yes or no'),merge:uiText('Por ordem de ligação','In connection order'),output:uiText('Mostrar na Mesa','Show on canvas')
     }[node.type]
     return {label,color,icon:icon(symbol,17),subtitle}
   }
   function palette(){
-    return [[uiText('Entradas','Inputs'),['text','project','file','site']],[uiText('Processamento','Processing'),['agent','fn','code','condition','merge']],[uiText('Saída','Output'),['output']]]
+    return [[uiText('Entradas','Inputs'),['text','project','file','site']],[uiText('Processamento','Processing'),['agent','fn','code','condition','merge']],[uiText('Revisão','Review'),['approval','supervisor']],[uiText('Saída','Output'),['output']]]
       .map(([group,list])=>`<div class="ms-group"><div class="ms-small">${group}</div>${list.map(k=>{
         const [name,symbol,color]=types[k]
         return `<button type="button" data-block="${k}" draggable="true" style="--mc-color:${color}" title="${uiText('Clica ou arrasta para adicionar','Click or drag to add')}"><i>${icon(symbol,16)}</i>${name}${icon('plus',14)}</button>`
@@ -81,6 +83,7 @@ const mesa=(()=>{
       ${btn('schedule','clock','',uiText('Agendar e consultar o último resultado','Schedule and view the latest result'))}
       ${btn('save','save',uiText('Guardar','Save'),uiText('Guardar circuito','Save circuit'),'ms-label')}
       ${btn('plan','wand',uiText('Criar com IA','Create with AI'),uiText('Desenhar um circuito com o modelo local','Design a circuit with the local model'),'ms-outline')}
+      ${btn('runOptions','down',uiText('Testar','Test'),uiText('Verificar, simular ou avançar passo a passo','Check, simulate or step through'),'ms-label')}
       <button id="ms-run" data-m="run" class="ms-primary"></button>
     </div>
     <div class="ms-main">
@@ -117,6 +120,7 @@ const mesa=(()=>{
     let items=[], item={}, graph={nodes:[],edges:[]}, selected=null, report=false
     let job='', pending=true, automatic=false, noticeTimer, original='', request=''
     let undo=[], redo=[], editKey='', run=Object.create(null), result=null, confirm=null
+    let waiting=null, checkpoint=null, lastRun=null
     const locked=()=>pending||!!job
     const active=()=>root.open
     const snap=()=>JSON.stringify({name:title.value,graph})
@@ -139,6 +143,7 @@ const mesa=(()=>{
       if(msg)noticeTimer=setTimeout(()=>{area.hidden=true},5500)
     }
     function before(key=''){
+      if(checkpoint&&key!=='title'&&!key.startsWith(checkpoint.node+':'))dropRetry()
       if(!key||editKey!==key){
         undo.push(snap())
         if(undo.length>60)undo.shift()
@@ -151,6 +156,7 @@ const mesa=(()=>{
     }
     function restore(from,to){
       if(!from.length||locked())return
+      dropRetry()
       to.push(snap())
       const prev=JSON.parse(from.pop())
       title.value=prev.name
@@ -163,6 +169,7 @@ const mesa=(()=>{
       paint()
     }
     function load(next,draft=false){
+      dropRetry()
       item=next
       graph=clone(item.graph)
       title.value=item.name
@@ -253,12 +260,15 @@ const mesa=(()=>{
           case 'file':return input('path',uiText('Caminho no projeto','Project file path'),1024,uiText('notas/reuniao.txt','notes/meeting.txt'))+tip(project().folder?
             uiText('Pasta autorizada · ','Allowed folder · ')+project().folder+uiText(' · Lê um excerto de texto.',' · Reads a text excerpt.'):uiText('Associa uma pasta ao projeto antes de ler ficheiros.','Link a folder to the project before reading files.'))
           case 'site':return input('url',uiText('Página pública','Public web page'),2048,'https://…')+tip(uiText('Lê texto de uma página HTTPS pública. Só contacta o site depois de autorizares.','Read text from a public HTTPS page. Orchard contacts the site only with your permission.'))
+          case 'approval':return input('question',uiText('Pedido de aprovação','Approval request'),500,'',4)+tip(uiText('Para até confirmares a entrada. Só funciona em execuções manuais.','Pauses until you approve the input. Manual runs only.'))
+          case 'supervisor':
           case 'agent':{
+            const review=n.type==='supervisor'
             const ids=state.models.slice()
             if(c.model&&!ids.includes(c.model))ids.push(c.model)
-            return input('role',uiText('Função do agente','Agent role'),2000,uiText('O que deve fazer com a entrada?','What should the agent do with the input?'),5)+
+            return input('role',review?uiText('Critérios de revisão','Review criteria'):uiText('Função do agente','Agent role'),2000,uiText('O que deve fazer com a entrada?','What should the agent do with the input?'),5)+
               `<label>${uiText('Modelo local','Local model')}<select data-field="model">${opt('',state.models.length?uiText('Atual · ','Current · ')+modelLabel(state.prefs.model):uiText('Sem modelo instalado','No model installed'),c.model)}${ids.map(m=>opt(m,modelLabel(m)+(state.models.includes(m)?'':uiText(' · indisponível',' · unavailable')),c.model)).join('')}</select></label>`+
-              tip(uiText('Só recebe a função e a entrada deste bloco, até 12 000 caracteres.','Receives only the role and input of this block, up to 12,000 characters.'))
+              (review?tip(uiText('O modelo local verifica o texto e interrompe o percurso se o recusar. Pode enganar-se. Usa Aprovação para decidires pessoalmente.','The local model checks the text and stops the run on rejection. Models can be wrong. Use Approval to decide in person.')):tip(uiText('Só recebe a função e a entrada deste bloco, até 12 000 caracteres.','Receives only the role and input of this block, up to 12,000 characters.')))
           }
           case 'fn':return `<label>${uiText('Operação','Operation')}<select data-field="op">${Object.entries(ops).map(([v,name])=>opt(v,name,c.op)).join('')}</select></label>`
           case 'code':return input('expr',uiText('Expressão de texto','Text expression'),2000,'text.strip().upper()',4)+tip(uiText("Usa text com strip, upper, lower, title ou replace. Exemplo: text.replace('a', 'b'). Sem acesso ao sistema.",'Use text with strip, upper, lower, title or replace. Try text.replace(\'a\', \'b\'). No system access.'))
@@ -273,18 +283,23 @@ const mesa=(()=>{
       const n=node(selected)
       side.hidden=!report&&!n
       const head=(symbol,name)=>`<div class="ms-heading">${icon(symbol,18)}<strong>${esc(name)}</strong>${btn('hide','x','',uiText('Fechar painel','Close panel'))}</div>`
+      const retry=checkpoint&&!job?btn('retry','undo',uiText('Repetir a partir da falha','Retry from failure'),'','ms-outline'):''
+      const simulated=result?.state==='preview'
+      const marker=simulated?'<div class="ms-preview">'+uiText('Simulação · dados de exemplo','Simulation · sample data')+'</div>':''
       if(report){
         side.innerHTML=head('circuit',uiText('Execução','Run'))+`<div class="ms-scroll">
-        ${result?.error?`<div class="ms-error">${esc(result.error)}</div>`:''}
-        ${result?.state==='done'?desc(uiText('Resultado','Result'),result.text||uiText('Nenhum ramo produziu uma saída.','No branch produced a result.')) : ''}
+        ${marker}${result?.error?`<div class="ms-error">${esc(result.error)}</div>`:''}
+        ${retry}${simulated||result?.state==='done'?desc(uiText('Resultado','Result'),result.text||uiText('Nenhum ramo produziu uma saída.','No branch produced a result.')) : ''}
         <div class="ms-small">${uiText('Passos','Steps')}</div>${graph.nodes.filter(b=>run[b.id]).map(b=>
-          `<button data-focus-node="${esc(b.id)}">${icon(types[b.type][1],16)}<span>${esc(b.name)}</span><small>${run[b.id].check?uiText('Conferido','Checked'):labels[run[b.id].state]}</small></button>`).join('')}</div>`
+          `<button data-focus-node="${esc(b.id)}">${icon(types[b.type][1],16)}<span>${esc(b.name)}</span><small>${run[b.id].check&&!simulated?uiText('Conferido','Checked'):labels[run[b.id].state]}</small></button>`).join('')}</div>`
       }else if(n){
         const r=run[n.id], [label,symbol]=types[n.type]
         side.innerHTML=head(symbol,label)+`<div class="ms-scroll">
           <fieldset ${locked()?'disabled':''}>${fields(n)}</fieldset>
           <div class="ms-actions">${btn('test','play',uiText('Testar até aqui','Test to here'),uiText('Executar este bloco e as suas entradas','Run this block and its inputs'),'ms-outline')}${btn('remove','trash','',uiText('Remover bloco','Remove block'))}</div>
-          <div id="ms-io">${r?`<div class="ms-state">${labels[r.state]}</div>${r.check?'<p>'+esc(r.check)+'</p>':''}${r.input?desc(uiText('Entrada','Input'),r.input):''}${r.text!==undefined?desc(uiText('Saída','Output'),r.text):''}`:''}</div>
+          ${!locked()&&!['site','project','file','text'].includes(n.type)?btn('single','play',uiText('Só este bloco','Only this block'),'','ms-outline'):''}
+          ${checkpoint?.node===n.id?retry:''}
+          <div id="ms-io">${marker}${r?`<div class="ms-state">${labels[r.state]}</div>${r.check?'<p>'+esc(r.check)+'</p>':''}${r.input?desc(uiText('Entrada','Input'),r.input):''}${r.text!==undefined?desc(uiText('Saída','Output'),r.text):''}`:''}</div>
           </div>`
         button('test').disabled=button('remove').disabled=locked()
       }else side.replaceChildren()
@@ -303,13 +318,14 @@ const mesa=(()=>{
       button('save').disabled=block||(!unsaved&&!!item.id)
       button('schedule').classList.toggle('ms-on',!!item.minutes)
       button('schedule').title=item.minutes?intervals[item.minutes]:uiText('Agendar e consultar o último resultado','Schedule and view the latest result')
+      button('runOptions').disabled=block||(!graph.nodes.length&&!manualRuns.length)
       const runBtn=button('run')
       runBtn.disabled=pending||(!job&&!graph.nodes.length)
       runBtn.classList.toggle('ms-stop',!!job)
       runBtn.innerHTML=job?icon('stop',15)+uiText('Parar','Stop'):icon('play',16)+uiText('Executar','Run')
       const status=find('#ms-status')
       status.disabled=!result&&!job
-      status.textContent=automatic?uiText('Execução agendada','Scheduled run'):job?(result?.plan?uiText('A desenhar…','Designing…'):uiText('A executar…','Running…')):
+      status.textContent=waiting?uiText('A aguardar confirmação','Awaiting confirmation'):automatic?uiText('Execução agendada','Scheduled run'):job?(result?.plan?uiText('A desenhar…','Designing…'):uiText('A executar…','Running…')):
         result?labels[result.state]+uiText(' · Ver passos',' · View steps'):counts(graph)
       status.classList.toggle('ms-on',!!result)
       find('#ms-hint').hidden=!!(result||job||!graph.nodes.length||selected||item.id)
@@ -326,16 +342,24 @@ const mesa=(()=>{
       openSheet(heading,body,btn('dismiss','',uiText('Cancelar','Cancel'))+btn('accept','',action,action,warning?'ms-primary ms-stop':'ms-primary'))
       button('dismiss').focus()
     }
-    function change(next,draft=false){
-      const apply=()=>{sheet.close();load(next,draft)}
+    function change(next,draft=false,issues=[]){
+      const apply=()=>{
+        sheet.close()
+        load(next,draft)
+        if(issues.length)showIssues(issues)
+      }
       if(!dirty())return apply()
       ask(uiText('Trocar de circuito?','Switch circuits?'),`<p>${uiText('As alterações que ainda não guardaste em «'+esc(title.value)+'» vão perder-se.', 'You will lose unsaved changes to “'+esc(title.value)+'”.')}</p>`,uiText('Descartar e abrir','Discard and open'),apply,true)
     }
+    const archive=mesaLibrary({call,ref,openSheet,ask,btn,sheet,
+      current:()=>({name:title.value,graph}),
+      openDraft:(draft,history)=>change(history?{...item,...draft}:draft,true)
+    })
     function library(){
       openSheet(uiText('Circuitos de ','Circuits in ')+project().name,(items.length?items.map((b,i)=>
         `<button class="ms-row" data-item="${i}">${icon('circuit',18)}<span>${esc(b.name)}<small>${blocks(b.graph.nodes.length)} · ${intervals[b.minutes]}</small></span>${b.id===item.id?icon('check'):''}</button>`).join(''):
         uiText('<p>Ainda não há circuitos guardados neste projeto.</p>','<p>No circuits saved in this project yet.</p>'))+
-        '<div class="ms-transfer">'+btn('import','doc',uiText('Importar JSON','Import JSON'))+btn('export','download',uiText('Exportar JSON','Export JSON'))+'</div>',
+        archive.buttons()+'<div class="ms-transfer">'+btn('import','doc',uiText('Importar JSON','Import JSON'))+btn('export','download',uiText('Exportar JSON','Export JSON'))+'</div>',
         (item.id?btn('delete','trash',uiText('Apagar','Delete')):'')+btn('duplicate','copy',uiText('Duplicar','Duplicate'))+btn('new','plus',uiText('Novo','New'),'','ms-primary'))
     }
     async function importCircuit(){
@@ -344,12 +368,18 @@ const mesa=(()=>{
       if(!active()||!file)return
       const draft=await call('Import',{text:file.text})
       if(!active())return
-      const {nodes,edges}=draft.graph
-      const sources=nodes.filter(n=>['file','site','agent','code'].includes(n.type)).map(n=>
+      const {nodes}=draft.graph
+      // Check local availability without reading file contents, starting a model or contacting a site.
+      const {issues}=await call('Check',{graph:draft.graph})
+      if(!active()||job)return
+      const warnings=issues.length?'<div class="ms-error" role="status"><strong>'+
+        uiText('A rever antes de executar','Review before running')+'</strong><ul>'+
+        issues.map(i=>'<li>'+esc(i.message)+'</li>').join('')+'</ul></div>':''
+      const sources=nodes.filter(n=>['file','site','agent','code','supervisor','approval'].includes(n.type)).map(n=>
         desc(types[n.type][0]+' · '+n.name,Object.values(n.config).filter(Boolean).join('\n'))).join('')
       ask(uiText('Importar «'+draft.name+'»?','Import “'+draft.name+'”?'),`<p>${counts(draft.graph)}</p>
-        <p>${uiText('Abre uma cópia por guardar, sem executar, agendar ou conceder acessos. Revê os blocos antes de a usar.','This opens an unsaved copy. No steps will run and no schedules or permissions will be added. Review the blocks before using the circuit.')}</p>${sources}`,
-        uiText('Abrir cópia','Open copy'),()=>change(draft,true))
+        <p>${uiText('Abre uma cópia por guardar, sem executar, agendar ou conceder acessos. Revê os blocos antes de a usar.','This opens an unsaved copy. No steps will run and no schedules or permissions will be added. Review the blocks before using the circuit.')}</p>${warnings}${sources}`,
+        uiText('Abrir cópia','Open copy'),()=>change(draft,true,issues))
     }
     async function exportCircuit(){
       const data=await call('Export',{name:title.value,graph})
@@ -380,6 +410,7 @@ const mesa=(()=>{
     async function applySchedule(){
       const data={...ref(),minutes:Number(find('#ms-minutes').value)}
       sheet.close()
+      if(data.minutes&&!await checkBlocks({graph,automatic:true}))return
       const res=await call('Schedule',data)
       const update=b=>{
         item=b
@@ -407,12 +438,154 @@ const mesa=(()=>{
       }).join('')
       ask(uiText('Proposta · ','Draft · ')+p.name,body,uiText('Abrir na Mesa','Open on canvas'),()=>change(p,true))
     }
-    async function execute(target=''){
-      const data={graph,target}
+    function dropRetry(){
+      if(checkpoint)call('Forget').catch(()=>{})
+      checkpoint=null
+    }
+    // In-memory summaries only. Five manual runs, at most 1,000 characters per input/output.
+    const manualRuns=[]
+    function remember(e){
+      const clip=s=>s?.length>1000?s.slice(0,999)+'…':s
+      const trace=graph.nodes.filter(n=>run[n.id]).map(n=>{
+        const entry=run[n.id]
+        return {name:n.name,kind:types[n.type][0],state:entry.state,
+                input:clip(entry.input),text:clip(entry.text),check:clip(entry.check)}
+      })
+      const mode=lastRun?.isolated?uiText('Só um bloco','One block'):lastRun?.target?uiText('Até ao bloco','To selected block'):
+        lastRun?.stepwise?uiText('Passo a passo','Step by step'):lastRun?.retry?uiText('Repetição','Retry'):uiText('Execução','Run')
+      manualRuns.unshift({name:title.value,mode,at:new Date().toLocaleString(uiLocale()),state:e.state,
+                          error:clip(e.error),text:clip(e.text),trace})
+      manualRuns.length=Math.min(5,manualRuns.length)
+    }
+    function runHistory(){
+      const body='<p>'+uiText('As cinco últimas execuções manuais. Os excertos têm até 1 000 caracteres e desaparecem ao sair da Mesa.','Your five latest manual runs. Excerpts contain up to 1,000 characters and disappear when you leave the canvas.')+'</p>'+
+        manualRuns.map((r,i)=>'<button data-m="trace" data-trace="'+i+'" class="ms-row">'+icon('clock',17)+
+          '<span>'+esc(r.name)+'<small>'+esc(r.at)+' · '+r.mode+' · '+labels[r.state]+'</small></span>'+icon('chev',14)+'</button>').join('')
+      openSheet(uiText('Execuções desta sessão','Runs this session'),body,
+        btn('runOptions','back',uiText('Voltar','Back'))+(manualRuns.length?btn('clearRuns','trash',uiText('Limpar histórico','Clear history')):''))
+    }
+    function openTrace(index){
+      const r=manualRuns[index]
+      if(!r)return
+      const body='<p>'+esc(r.at)+' · '+r.mode+' · '+labels[r.state]+'</p>'+
+        (r.error?'<p class="ms-error">'+esc(r.error)+'</p>':'')+(r.text?desc(uiText('Resultado','Result'),r.text):'')+
+        r.trace.map(t=>'<details class="ms-step"><summary>'+esc(t.name)+' · '+t.kind+' · '+labels[t.state]+'</summary>'+
+          (t.check?'<p>'+esc(t.check)+'</p>':'')+(t.input?desc(uiText('Entrada','Input'),t.input):'')+
+          (t.text!==undefined?desc(t.state==='error'?uiText('Erro','Error'):uiText('Saída','Output'),t.text):'')+'</details>').join('')
+      openSheet(r.name,body,btn('runHistory','back',uiText('Voltar','Back')))
+    }
+    function runOptions(){
+      if(!graph.nodes.length)return runHistory()
+      const row=(key,symbol,label,tip)=>'<button data-m="'+key+'" class="ms-row">'+icon(symbol,19)+'<span>'+label+'<small>'+tip+'</small></span>'+icon('chev',14)+'</button>'
+      openSheet(uiText('Testar o circuito','Test circuit'),
+        row('check','check',uiText('Verificar blocos','Check blocks'),uiText('Verifica ligações, campos, modelos e ficheiros sem abrir o conteúdo.','Check connections, fields, models and files without reading the contents.'))+
+        row('samples','text',uiText('Simular com amostras','Simulate with samples'),uiText('Experimenta o percurso offline sem ler origens nem chamar modelos.','Preview the path offline without reading sources or calling models.'))+
+        row('steps','play',uiText('Executar passo a passo','Run step by step'),uiText('Execução real. Confirmas cada bloco antes de avançar.','Live run. Confirm each block before moving on.'))+
+        row('runHistory','clock',uiText('Execuções desta sessão','Runs this session'),uiText('Consulta dados e motivos de interrupção até saíres da Mesa.','Review inputs, outputs and stop reasons until you close the canvas.'))+
+        (checkpoint?row('retry','undo',uiText('Repetir a partir da falha','Retry from failure'),uiText('Reutiliza leituras e respostas anteriores durante 15 minutos.','Reuse earlier reads and responses for up to 15 minutes.')):''))
+    }
+    function samples(){
+      const fields=graph.nodes.filter(n=>['file','site','project','text','agent'].includes(n.type)).map(n=>{
+        const agent=n.type==='agent', hint=agent?uiText('Em branco, passa a entrada.','Leave blank to pass the input through.'):uiText('Texto de exemplo','Sample text')
+        return '<label>'+esc(n.name)+' · '+(agent?uiText('Resposta simulada','Sample response'):types[n.type][0])+
+          '<textarea rows="2" data-sample="'+esc(n.id)+'" maxlength="12000" placeholder="'+esc(hint)+'">'+esc(n.config.text||'')+'</textarea></label>'
+      }).join('')
+      openSheet(uiText('Simular com amostras','Simulate with samples'),
+        '<p>'+uiText('Só para esta simulação. O circuito fica intacto. A simulação assume que as revisões passam e não concede permissões.','For this preview only. Your circuit stays unchanged. Reviews are assumed to pass and no access is granted.')+'</p>'+fields,
+        btn('dismiss','',uiText('Cancelar','Cancel'))+btn('simulate','play',uiText('Simular','Simulate'),'','ms-primary'))
+    }
+    async function simulate(){
+      const samples=Object.fromEntries([...sheet.querySelectorAll('[data-sample]')].map(e=>[e.dataset.sample,e.value]))
+      let preview
+      try{preview=await call('Simulate',{graph,samples})}
+      catch(err){
+        if(!active()||job)return
+        const msg=sheet.querySelector('.ms-error')||document.createElement('p')
+        msg.className='ms-error'
+        msg.setAttribute('role','alert')
+        msg.textContent=err.message
+        const scroll=sheet.querySelector('.ms-scroll')
+        scroll.prepend(msg);scroll.scrollTop=0
+        return
+      }
+      if(!active()||job)return
+      sheet.close()
+      run=Object.create(null)
+      for(const s of preview.trace)run[s.node]={...s,state:s.status}
+      result={state:'preview',text:preview.text}
+      report=true;selected=null
+      paint();canvas.fit()
+    }
+    async function checkBlocks(data,explicit=false){
+      const {issues}=await call('Check',data)
+      if(!active()||job)return false
+      if(!issues.length){
+        if(explicit){
+          run=Object.create(null)
+          report=false;result=null
+          notice(uiText('Verificação concluída. Não foram detetados problemas.','Checks complete. No issues detected.'))
+        }
+        return true
+      }
+      showIssues(issues)
+      return false
+    }
+    function showIssues(issues){
+      run=Object.create(null)
+      for(const issue of issues)if(issue.node)run[issue.node]={state:'error',text:issue.message}
+      result={state:'error',error:issues.map(i=>i.message).join('\n')}
+      selected=null;report=true
+      paint();canvas.fit()
+    }
+    function singleStep(){
+      const n=node(selected), merge=n.type==='merge'
+      const input='<label>'+uiText('Entrada de teste','Test input')+'<textarea id="ms-single" maxlength="12000" rows="4">'+esc(run[selected]?.input||'')+'</textarea></label>'
+      const other=merge?'<label>'+uiText('Segunda entrada','Second input')+'<textarea id="ms-second" maxlength="12000" rows="3"></textarea></label>':''
+      ask(uiText('Só este bloco · ','Only this block · ')+n.name,
+        '<p>'+uiText('O Orchard executa este bloco com o texto abaixo. Os blocos anteriores ficam de fora.','Orchard will run this block on the text below. Earlier blocks are skipped.')+'</p>'+input+other,
+        uiText('Executar bloco','Run block'),()=>{
+          const isolated={nodes:[n],edges:[]}
+          for(const field of sheet.querySelectorAll('textarea')){
+            let id='sample'+isolated.nodes.length
+            while(node(id))id+='_'
+            isolated.nodes.push({id,type:'text',config:{text:field.value}})
+            isolated.edges.push({from:id,to:n.id,port:'out'})
+          }
+          return execute(n.id,{isolated})
+        })
+    }
+    function requestStep(e){
+      const n=node(e.node)
+      if(!n)return call('Stop',{job})
+      waiting=e
+      run[e.node]={state:'waiting',input:e.input}
+      selected=e.node;report=false
+      paint()
+      const gate=n.type==='approval'
+      const intro=gate?n.config.question:types[n.type][0]+' · '+describe(n).subtitle
+      const info='<p>'+esc(intro)+'</p>'+(e.input?desc(uiText('Entrada','Input'),e.input):'')+
+        '<p>'+uiText('Se não confirmares em 5 minutos, a execução para.','The run stops if you do not confirm within 5 minutes.')+'</p>'
+      const heading=gate?uiText('Aprovação','Approval'):uiText('Passo','Step')
+      ask(heading===n.name?heading:heading+' · '+n.name,info,
+        gate?uiText('Aprovar e continuar','Approve and continue'):uiText('Executar passo','Run step'),async()=>{
+          if(waiting!==e||e.job!==job)return
+          waiting=null
+          try{await call('Advance',{job,token:e.token})}
+          catch(err){await call('Stop',{job:e.job});throw err}
+        })
+      const stop=sheet.querySelector('.ms-sheet-actions [data-m=dismiss]')
+      stop.textContent=stop.title=uiText('Parar','Stop')
+      stop.setAttribute('aria-label',stop.title)
+    }
+    async function execute(target='', {stepwise=false,retry='',isolated=null}={}){
+      const data={graph:isolated||graph,target,stepwise,retry}
+      if(!await checkBlocks(data))return
       const res=await call('Review',data)
       const start=async()=>{
         const reply=await call('Run',{...data,token:res.token})
         if(!active())return call('Stop',{job:reply.job})
+        checkpoint=null
+        lastRun={target,stepwise,retry,isolated:!!isolated}
         job=reply.job
         result={state:'running'}
         run=Object.create(null)
@@ -422,7 +595,8 @@ const mesa=(()=>{
           needed.add(id)
           for(const e of graph.edges)if(e.to===id)include(e.from)
         }
-        if(target)include(target)
+        if(isolated)needed.add(target)
+        else if(target)include(target)
         for(const n of graph.nodes)if(!target||needed.has(n.id))run[n.id]={state:'waiting'}
         notice('')
       }
@@ -451,10 +625,12 @@ const mesa=(()=>{
         automatic=true;job=e.job;return paint()
       }
       if(!job||e.job!==job)return
+      if(e.state==='waiting')return requestStep(e)
       if(e.state==='node'){
         run[e.node]={...run[e.node],state:e.status,check:e.check,...(e.input!==undefined?{input:e.input}:{}),...(e.text!==undefined?{text:e.text}:{})}
         return paint()
       }
+      if(waiting){waiting=null;confirm=null;sheet.close()}
       job=''
       if(result?.plan){
         result=null
@@ -462,8 +638,10 @@ const mesa=(()=>{
         else if(e.state==='error')notice(e.error+uiText(' Volta a «Criar com IA» para ajustar o pedido.',' Return to Create with AI to adjust your request.'))
       }else{
         result=e
+        if(e.retry&&!lastRun?.isolated)checkpoint={job:e.job,node:e.node,target:lastRun?.target,stepwise:lastRun?.stepwise}
         if(e.state==='error'&&e.node)run[e.node]={...run[e.node],state:'error',text:e.error}
-        if(e.state==='stopped')for(const s of Object.values(run))if(['running','waiting'].includes(s.state))s.state='stopped'
+        if(e.state!=='done')for(const s of Object.values(run))if(['running','waiting'].includes(s.state))s.state='stopped'
+        remember(e)
         selected=null
         report=true
       }
@@ -472,8 +650,10 @@ const mesa=(()=>{
     }
 
     function close(){
+      call('Forget').catch(()=>{})
       if(job&&!automatic)call('Stop',{job}).catch(()=>{})
       clearTimeout(noticeTimer)
+      manualRuns.length=0
       if(sheet.open)sheet.close()
       canvas.destroy()
       root.close()
@@ -487,7 +667,7 @@ const mesa=(()=>{
     }
     async function performAction(key,el){
       if(pending)return
-      if(job&&!['dismiss','run','hide','report','fit','plus','minus','focus'].includes(key))return
+      if(job&&!(waiting&&key==='accept')&&!['dismiss','run','hide','report','fit','plus','minus','focus'].includes(key))return
       switch(key){
         case 'back':return exit()
         case 'fit':return canvas.fit()
@@ -518,10 +698,22 @@ const mesa=(()=>{
           `<p><b>${uiText('1. Monta.','1. Build.')}</b>${uiText(' Clica num bloco ou arrasta-o. Seleciona-o para mudar o nome e as opções.',' Click or drag a block to add it. Select it to change its name and settings.')}</p>
           <p><b>${uiText('2. Liga.','2. Connect.')}</b>${uiText(' Arrasta de uma saída até uma entrada ou clica nas duas portas. Clica na seta do cabo para o desligar. Usa «Juntar» para combinar entradas.',' Drag from an output to an input or click both ports. Click the arrow on a wire to disconnect it. Use Merge to combine inputs.')}</p>
           <p><b>${uiText('3. Experimenta.','3. Test.')}</b>${uiText(' «Testar até aqui» executa o bloco selecionado e os anteriores. «Executar» percorre o circuito. Clica em cada passo para ver os dados.',' “Test to here” runs the selected block and its inputs. “Run” executes the entire circuit. Click a step to inspect its data.')}</p>
+          <p>${uiText('Em «Testar», podes verificar campos, simular dados ou confirmar cada passo. Usa o bloco Aprovação para exigir uma decisão humana. O Supervisor verifica o texto com um modelo local.','Use Test to verify fields, simulate inputs or confirm each step. An Approval block requires a human decision. A Supervisor checks text using a local model.')}</p>
           <p><b>${uiText('4. Guarda.','4. Save.')}</b>${uiText(' Abre os teus circuitos no menu «Mesa de agentes». Para repetir um circuito, usa o relógio.',' Open your circuits from the Agent Canvas menu. Click the clock to schedule recurring runs.')}</p>
           <p>${uiText('Arrasta o fundo para navegar. Usa a roda para ampliar e 0 para enquadrar. Com o bloco focado, usa as setas para mover e Enter para editar.','Drag the background to pan. Use the wheel to zoom and 0 to fit the circuit. Focus a block and press the arrow keys to move it or Enter to edit.')}</p>`)
-        case 'dismiss':sheet.close();confirm=null;return
-        case 'delete':return ask(uiText('Apagar circuito?','Delete circuit?'),`<p>${uiText('O circuito «'+esc(item.name)+'» e o seu agendamento serão removidos deste projeto.', 'This will remove “'+esc(item.name)+'” and its schedule from this project.')}</p>`,uiText('Apagar','Delete'),async()=>{
+        case 'runOptions':return runOptions()
+        case 'runHistory':return runHistory()
+        case 'trace':return openTrace(Number(el.dataset.trace))
+        case 'clearRuns':
+          manualRuns.length=0;dropRetry();result=null;run=Object.create(null);report=false
+          sheet.close();sheet.replaceChildren();paint();return
+        case 'samples':return samples()
+        case 'single':return singleStep()
+        case 'dismiss':
+          sheet.close();confirm=null
+          if(waiting){waiting=null;return call('Stop',{job})}
+          return
+        case 'delete':return ask(uiText('Apagar circuito?','Delete circuit?'),`<p>${uiText('O circuito «'+esc(item.name)+'», as versões anteriores e o agendamento serão removidos deste projeto.', 'This will remove “'+esc(item.name)+'”, its previous versions and its schedule from this project.')}</p>`,uiText('Apagar','Delete'),async()=>{
           await call('Delete',ref())
           items=items.filter(x=>x.id!==item.id)
           load(items[0]||sample(0))
@@ -535,6 +727,18 @@ const mesa=(()=>{
       paint()
       try{
         switch(key){
+          case 'check':sheet.close();return await checkBlocks({graph},true)
+          case 'simulate':return await simulate()
+          case 'steps':sheet.close();return await execute('',{stepwise:true})
+          case 'retry':
+            if(checkpoint){
+              sheet.close()
+              return await execute(checkpoint.target,{retry:checkpoint.job,stepwise:checkpoint.stepwise})
+            }
+            return
+          case 'clearVersions':case 'templates':case 'versions':case 'useTemplate':case 'removeTemplate':
+          case 'createTemplate':case 'saveTemplate':case 'restoreDraft':
+            return await archive.act(key,el)
           case 'import':return await importCircuit()
           case 'accept':{
             const next=confirm
@@ -545,6 +749,7 @@ const mesa=(()=>{
             const description=find('#ms-request').value.trim()
             if(!description){find('#ms-request').focus();return}
             sheet.close()
+            dropRetry()
             request=description
             notice('')
             const data=await call('Plan',{description,graph})
@@ -621,6 +826,7 @@ const mesa=(()=>{
         else exit()
       }
     })
+    sheet.addEventListener('cancel',e=>{e.preventDefault();act('dismiss')})
     root.addEventListener('cancel',e=>{if(e.target===root){e.preventDefault();exit()}})
     async function start(target){
       root.showModal()

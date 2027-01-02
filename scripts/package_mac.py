@@ -19,7 +19,7 @@ def package():
     versions.validate(app)
     expected = versions.digest(app)
     version = plistlib.loads((app / 'Contents/Info.plist').read_bytes())['CFBundleShortVersionString']
-    if version != continuity_update.CURRENT or version != '3.6.0':
+    if version != continuity_update.CURRENT or version != '3.7.0':
         raise ValueError('Confere a versão da aplicação e do instalador.')
     out = root / 'artifacts'
     out.mkdir(exist_ok=True)

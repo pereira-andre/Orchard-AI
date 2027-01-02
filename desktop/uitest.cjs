@@ -318,7 +318,7 @@ async function test(tmp,binary) {
     assert.equal(await loc('#ms-side pre').textContent(),'Orçamento até sexta-feira.')
     assert.equal(await loc('#mesa [data-node][data-state=done]').count(),3)
     await shot('mesa')
-    for (const action of ['mesaRun','mesaSchedule']) {
+    for (const action of ['mesaRun','mesaSchedule','mesaAdvance']) {
       await assert.rejects(page.evaluate(action=>rpc(action,{pid,token:'ensaio'}),action),/Confirma os acessos na Mesa/)
     }
     await mesa('schedule')
@@ -578,6 +578,93 @@ async function test(tmp,binary) {
     await close()
     await page.evaluate(rid=>rpc('routineDelete',{rid}),reminder.rid)
     console.log('PASS Centro de controlo · projetos, filtros, consentimento, revogação, histórico e recursos')
+
+    // Exercise v2 import, simulation and human approval without using a model.
+    const manual={
+      format:'orchard-mesa',version:2,name:'Rever orçamento',
+      graph:{
+        nodes:[
+          {id:'a',type:'text',name:'Pedido',x:0,config:{text:'Texto original'}},
+          {id:'b',type:'approval',name:'Validação',x:260,config:{question:'Continuar com este texto?'}},
+          {id:'c',type:'output',name:'Resultado',x:520}
+        ],
+        edges:[{from:'a',to:'b',port:'out'},{from:'b',to:'c',port:'out'}]
+      }
+    }
+    await fs.writeFile(path.join(tmp,'Export.json'),JSON.stringify(manual))
+    await openMesa()
+    await mesa('library')
+    await mesa('import')
+    await mesa('accept')
+    await loc('#ms-edited').waitFor()
+    assert.equal(await loc('#ms-title').inputValue(),manual.name)
+    await mesa('runOptions')
+    await mesa('samples')
+    await loc('#ms-sheet [data-sample=a]').fill('Dados simulados')
+    await mesa('simulate')
+    await loc('#ms-side .ms-preview').waitFor()
+    assert.equal(await loc('#ms-side pre').first().textContent(),'Dados simulados')
+    await mesa('runOptions')
+    await mesa('steps')
+    const step=name=>loc('#ms-sheet[open] .ms-heading').filter({hasText:name}).waitFor()
+    await step('Pedido')
+    await mesa('accept')
+    await step('Aprovação')
+    assert.equal(await loc('#ms-sheet pre').textContent(),'Texto original')
+    await loc('#ms-sheet [data-m=accept]').evaluate(button=>button.click())
+    await step('Aprovação')
+    await shot('mesa-approval')
+    await mesa('dismiss')
+    await loc('#ms-status').filter({hasText:'Interrompido'}).waitFor()
+    await mesa('run')
+    await step('Aprovação')
+    await mesa('accept')
+    await loc('#ms-status').filter({hasText:'Concluído'}).waitFor()
+    assert.equal(await loc('#ms-side pre').first().textContent(),'Texto original')
+    await mesa('save')
+    await loc('#ms-edited').waitFor({state:'hidden'})
+    await mesa('schedule')
+    await mesa('applySchedule')
+    await loc('#ms-side .ms-error').filter({hasText:'manual'}).waitFor()
+    console.log('PASS Mesa · JSON v2, simulação isolada, passos, recusa e aprovação manual')
+
+    // Opening a previous version or template only creates an editable draft.
+    const circuits=()=>page.evaluate(async()=>(await rpc('mesaList',{pid})).items)
+    const originalId=(await circuits())[0].id
+    await loc('#ms-title').fill('Rever valores')
+    await mesa('save')
+    await loc('#ms-edited').waitFor({state:'hidden'})
+    await mesa('library')
+    await mesa('versions')
+    await mesa('restoreDraft')
+    await loc('#ms-edited').waitFor()
+    assert.equal(await loc('#ms-title').inputValue(),manual.name)
+    assert.equal((await circuits())[0].name,'Rever valores')
+    await mesa('save')
+    await loc('#ms-edited').waitFor({state:'hidden'})
+    assert.deepEqual((await circuits()).map(c=>[c.id,c.name,c.minutes]),[[originalId,manual.name,0]])
+    await mesa('library')
+    await mesa('templates')
+    await mesa('createTemplate')
+    await loc('#ms-template-name').fill('Aprovação local')
+    await mesa('saveTemplate')
+    await mesa('useTemplate')
+    await loc('#ms-edited').waitFor()
+    assert.equal(await loc('#ms-title').inputValue(),'Aprovação local')
+    assert.equal(await loc('#mesa [data-m=schedule].ms-on').count(),0)
+    assert.equal(await loc('#mesa [data-node][data-state=done]').count(),0)
+    assert.equal((await circuits()).length,1)
+    await mesa('library')
+    await mesa('templates')
+    await mesa('removeTemplate')
+    await mesa('accept')
+    await loc('#ms-sheet [data-m=createTemplate]').waitFor()
+    assert.equal(await loc('#ms-sheet [data-m=useTemplate]').count(),0)
+    await mesa('dismiss')
+    await mesa('back')
+    await mesa('accept')
+    await loc('#mesa').waitFor({state:'detached'})
+    console.log('PASS Mesa · versão anterior em rascunho, reposição, modelo local e remoção')
 
     await loc('#prompt').fill('/terminal cp Origem.txt Copia.txt')
     await click('send')

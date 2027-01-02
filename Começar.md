@@ -1,6 +1,6 @@
-# Orchard AI 3.6.0 para Mac
+# Orchard AI 3.7.0 para Mac
 
-Se já usas o Orchard AI 3.5.0, podes [atualizar o Mac diretamente para a 3.6.0](README.pt.md#atualizar-o-mac-para-a-versão-360). Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.pt.md).
+Se já usas o Orchard AI 3.6.0, podes [atualizar o Mac diretamente para a 3.7.0](README.pt.md#atualizar-o-mac-para-a-versão-370). Para outras plataformas, consulta o [guia de Windows e Linux](desktop/README.pt.md).
 
 O Orchard usa português quando o sistema está em português e inglês nos restantes casos. Para escolheres o idioma, abre **Definições → Geral → Idioma / Language** ou **Settings → General → Language / Idioma**. Escolhe **Português (Portugal)**, **English** ou **Idioma do sistema** e guarda. Termina a tarefa em curso e guarda os rascunhos antes de mudar de idioma. A janela volta a abrir com os mesmos projetos e conversas.
 
@@ -109,7 +109,7 @@ A vigilância de sites e ficheiros em **Automatizações** funciona sem modelo e
 
 A encriptação é opcional. A atualização não escolhe uma palavra-passe nem altera a proteção por iniciativa própria.
 
-1. Confirma que o Orchard 3.6.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
+1. Confirma que o Orchard 3.7.0 abriu corretamente e fecha outras versões. Guarda uma cópia segura antes da migração.
 2. Em **Definições → Privacidade → Ativar encriptação**, escolhe uma palavra-passe única de pelo menos 12 caracteres. Guarda-a num local seguro. **Não existe recuperação da palavra-passe.**
 3. Usa **⇧⌘L** ou o cadeado para bloquear. Guarda primeiro o trabalho pendente. O bloqueio descarta os anexos por enviar e o texto ainda por guardar. A opção [Retomar sessão](Guia-Conversas.md#retomar-a-sessão-ou-conversar-temporariamente) permite guardar rascunhos de texto e a posição de leitura. Vem desligada. Os agentes só retomam ao desbloquear. Minimizar ou fechar a janela não equivale a bloquear o cofre.
 4. Para mudar a palavra-passe ou desativar a encriptação, confirma a palavra-passe atual em **Definições → Privacidade**. Desativa o cofre antes de voltares a uma versão anterior sem suporte para o formato.
