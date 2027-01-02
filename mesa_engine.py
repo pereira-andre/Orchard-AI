@@ -76,8 +76,9 @@ def _number(text):
 # pontuação ou mudar de linha. Cada ocorrência é independente.
 _NEGATION = re.compile(
     r"(?:\b(?:não|nao|nunca|nem|sem|not|never|no|non)|n['’]t)\b"
-    r"(?:[ \t-]+(?:é|e|era|foi|são|esta|está|parece|muito|tão|nada|assim|mesmo|um|uma|pedido|"
-    r"is|was|be|very|that|at|all|really|particularly|especially|a|an)\b){0,4}[ \t‑–-]+\Z")
+    r"(?:[ \t-]+(?:é|e|era|foi|são|esta|está|ser|(?:(?:me|nos)[ \t]+)?parece|"
+    r"muito|tão|nada|assim|mesmo|um|uma|pedido|"
+    r"is|was|be|seem|seemed|look|longer|very|that|at|all|really|particularly|especially|a|an)\b){0,4}[ \t‑–-]+\Z")
 
 
 def _condition(cfg, text):

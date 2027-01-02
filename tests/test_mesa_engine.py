@@ -167,9 +167,11 @@ class Circuits(unittest.TestCase):
     def test_affirmed_condition_ignores_direct_negation_not_an_entire_line(self):
         for term, rejected, accepted in (
             ('urgente', ('Não é URGENTE.', 'na\u0303o e\u0301\xa0urgente', 'não-urgente',
-                         'nao é nada urgente', 'urgentes', 'nunca foi urgente'),
+                         'nao é nada urgente', 'urgentes', 'nunca foi urgente',
+                         'Não me parece urgente.', 'Já não nos parece ser urgente.'),
              ('É urgente!', 'Não é urgente. Já este é urgente.', 'Não pode esperar, é urgente.')),
-            ('urgent', ('NOT urgent', 'isn’t urgent', "wasn't very urgent", 'non-urgent', 'not at all urgent', 'urgently'),
+            ('urgent', ('NOT urgent', 'isn’t urgent', "wasn't very urgent", 'non-urgent', 'not at all urgent', 'urgently',
+                        "This doesn't seem urgent.", 'No longer urgent.'),
              ('Urgent!', 'Not urgent, but an urgent reply is welcome.', 'No worries. Urgent.')),
             ('a+b', ('axb', 'not a+b'), ('A+B',)),
             ('very urgent', ('not very urgent',), ('Very urgent!',))):
