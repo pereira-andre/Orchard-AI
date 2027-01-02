@@ -17,9 +17,10 @@ const controlCenter=(()=>{
     `<button class="${className}" data-cc="${op}" data-value="${esc(value)}">${symbol?icon(symbol,16):''}${esc(title)}</button>`
   const feedback=key=>({
     error:t('Erro','Error'),ok:t('Concluída','Completed'),stopped:t('Interrompida','Stopped'),
-    changed:t('Alteração','Change'),alert:t('Aviso','Alert')
+    rejected:t('Revisão recusada','Review rejected'),changed:t('Alteração','Change'),alert:t('Aviso','Alert')
   })[key]||t('Concluída','Completed')
-  const badge=row=>row.running?t('Em curso','Running'):row.failed?t('Erro','Error'):row.enabled?t('Ativa','Active'):
+  const badge=row=>row.running?t('Em curso','Running'):row.failed?t('Erro','Error'):
+    row.enabled&&row.rejected?feedback('rejected'):row.enabled?t('Ativa','Active'):
     row.kind==='circuit'?t('Sem horário','Unscheduled'):row.canResume?t('Em pausa','Paused'):t('Terminada','Finished')
   const keyOf=row=>({key:row.key,pid:row.pid,version:row.version})
   const heading=row=>`<div class="cc-head">
@@ -53,7 +54,7 @@ const controlCenter=(()=>{
           <span class="routineMark">${icon(glyph(row),17)}</span>
           <span class="cc-name"><strong class="ell">${esc(row.name)}</strong><small class="ell">${esc(parts.join(' · '))}</small>
           ${row.detail?`<small class="ell">${esc(row.detail)}</small>`:''}</span>
-          <span class="cc-status ${warn?'red':row.enabled||row.running?'cc-on':''}">${row.running?'<i class="spinner"></i>':''}${badge(row)}</span>
+          <span class="cc-status ${warn?'red':row.running||row.enabled&&!row.rejected?'cc-on':''}">${row.running?'<i class="spinner"></i>':''}${badge(row)}</span>
           ${icon('arrow',15)}
         </button>
         ${row.running?action('cancel',stopTitle,row.key,'secondary red','stop'):

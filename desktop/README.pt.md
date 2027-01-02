@@ -1,6 +1,14 @@
-# Orchard AI 3.7.0 para Windows e Linux
+# Orchard AI 3.8.0 para Windows e Linux
 
 O Orchard usa português quando o sistema está em português e inglês nos restantes casos. Para escolheres o idioma, abre **Definições → Geral → Idioma / Language** ou **Settings → General → Language / Idioma**. Escolhe **Português (Portugal)**, **English** ou **Idioma do sistema** e guarda. Termina a tarefa em curso e guarda os rascunhos antes de mudar de idioma. A janela volta a abrir com os mesmos projetos e conversas.
+
+## Montar um circuito na Mesa
+
+Em **Simples**, escolhe uma entrada. Ao escolheres o passo seguinte, o Orchard liga-o ao bloco selecionado. **Avançado** mostra todos os blocos. Larga um cabo no vazio para ver opções compatíveis, usa **+** num cabo para inserir um passo ou procura com **Ctrl K** (**⌘ K** no Mac). Com Shift, clica em vários blocos para os agrupar ou duplicar. O alfinete cria uma nota e o minimapa ajuda a navegar em desenhos maiores.
+
+Experimenta **Exemplos → Triagem de pedidos** com «Não é urgente. Entregar na segunda-feira.» A nova regra envia o pedido para a fila normal. Reconhece negações diretas em português e inglês. As regras **Contém** existentes mantêm o significado literal. Também podes comparar números, como uma contagem de palavras e um limite.
+
+A **gravação automática** é opcional. Quando ativa, guarda um rascunho de recuperação por projeto neste computador. Mudar posições, nomes, notas ou grupos conserva o horário e o último resultado. Uma alteração a uma entrada, operação ou ligação exige nova revisão. Uma recusa do Supervisor interrompe essa execução sem contar como falha técnica.
 
 ## Testar um circuito antes de o executar
 
@@ -9,7 +17,7 @@ O Orchard usa português quando o sistema está em português e inglês nos rest
 3. O **Supervisor** pede a um modelo local que avalie o texto segundo os teus critérios. Se o aceitar, passa a entrada original. O modelo pode enganar-se. Usa **Aprovação** para decisões que queiras tomar pessoalmente.
 4. **Testar → Execuções desta sessão** mantém excertos de até cinco execuções manuais até limpares a lista ou fechares a Mesa. Se algo falhar, podes corrigir o bloco e **Repetir a partir da falha** durante 15 minutos. O Orchard pode reutilizar leituras e respostas de agentes anteriores à falha. Repete as revisões e pede de novo os acessos. Inicia uma nova execução para atualizar os dados.
 
-Abre o menu **Mesa de agentes** para aceder a **Modelos de circuito** e **Versões anteriores**. Os modelos são cópias independentes no projeto. Cada circuito mantém até 12 desenhos anteriores. Ao abrir uma versão, recebes um rascunho. Guardar um desenho alterado pausa o seu agendamento. Estes registos incluem textos e definições dos blocos. Podes apagar modelos e limpar versões separadamente. Ao partilhar em JSON, só vai o desenho selecionado.
+Abre o menu **Mesa de agentes** para aceder a **Modelos de circuito** e **Versões anteriores**. Os modelos são cópias independentes no projeto. Cada circuito mantém até 12 desenhos anteriores. Ao abrir uma versão, recebes um rascunho. Guardar alterações ao funcionamento pausa o agendamento. Estes registos incluem textos e definições dos blocos. Podes apagar modelos e limpar versões separadamente. Ao partilhar em JSON, só vai o desenho selecionado.
 
 ## Centro de controlo
 
@@ -52,8 +60,8 @@ O Orchard abre numa janela própria. Podes conversar, pesquisar na biblioteca, d
 
 Em [versões publicadas no GitHub](https://github.com/pereira-andre/Orchard-AI/releases), confirma o número da versão, descarrega o pacote x64 do teu sistema e extrai **a pasta completa**. O executável precisa dos recursos e bibliotecas que o acompanham. O pacote inclui a janela Electron e o serviço Python. Para usar a aplicação distribuída, não precisas de instalar Python ou Node.js.
 
-- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.7.0/Orchard-AI-3.7.0-Windows-x64.zip) e abre `OrchardAI.exe`.
-- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.7.0/Orchard-AI-3.7.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
+- **Windows x64** — extrai o [ZIP para Windows](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.8.0/Orchard-AI-3.8.0-Windows-x64.zip) e abre `OrchardAI.exe`.
+- **Linux x64** — extrai o [arquivo TAR.GZ para Linux](https://github.com/pereira-andre/Orchard-AI/releases/download/v3.8.0/Orchard-AI-3.8.0-Linux-x64.tar.gz) e executa `./OrchardAI` dentro da pasta extraída, numa sessão gráfica e com uma conta sem privilégios de administrador. Se o sistema recusar o arranque, confirma que permite o isolamento de processos do Chromium e tem as bibliotecas gráficas e de áudio necessárias.
 
 Antes de atualizar, sai do Orchard com **Ctrl+Q** e faz uma cópia privada da pasta de dados indicada abaixo. Extrai a nova versão para uma pasta separada. Deixa a anterior intacta até confirmares que as conversas e os projetos aparecem na nova janela.
 

@@ -666,6 +666,40 @@ async function test(tmp,binary) {
     await loc('#mesa').waitFor({state:'detached'})
     console.log('PASS Mesa · versão anterior em rascunho, reposição, modelo local e remoção')
 
+    // Keep this draft local. Exercise Chromium drag-and-drop from the actual palette.
+    await openMesa()
+    await mesa('plus')
+    const board=loc('#mesa .mc-board'),world=loc('#mesa .mc-world')
+    const transform=()=>world.evaluate(el=>getComputedStyle(el).transform)
+    const zoom=await loc('#ms-scale').textContent()
+    await loc('#mesa [data-insert="0"]').click()
+    await loc('#mesa [data-m=pickBlock][data-kind=fn]').click()
+    assert.equal(await loc('#mesa [data-type=fn]').count(),1)
+    assert.equal(await loc('#mesa [data-edge]').count(),3)
+    assert.equal(await loc('#ms-scale').textContent(),zoom)
+    const insertedView=await transform()
+    await mesa('hide')
+    assert.equal(await transform(),insertedView)
+    await loc('#mesa [data-type=fn] .mc-face').click()
+    assert.equal(await transform(),insertedView)
+    await mesa('hide')
+    for (const [type,x] of [['approval',.24],['supervisor',.7]]) {
+      const count=()=>loc('#mesa [data-type="'+type+'"]').count()
+      const before=await count(),size=await board.boundingBox()
+      await loc('#mesa [data-block="'+type+'"]').dragTo(board,{
+        targetPosition:{x:Math.round(size.width*x),y:Math.round(size.height*.2)}
+      })
+      assert.equal(await count(),before+1)
+      assert.equal(await loc('#ms-scale').textContent(),zoom)
+      await mesa('hide')
+    }
+    await shot('mesa-insert')
+    await mesa('back')
+    await mesa('accept')
+    await loc('#mesa').waitFor({state:'detached'})
+    assert.equal((await circuits())[0].graph.nodes.length,3)
+    console.log('PASS Mesa · inserção, escala e arrasto de Aprovação e Supervisor')
+
     await loc('#prompt').fill('/terminal cp Origem.txt Copia.txt')
     await click('send')
     await loc('[data-a=approve]').waitFor()

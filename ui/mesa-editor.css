@@ -1,0 +1,47 @@
+#mesa{
+  --ms-green:#40976b;--ms-blue:#4c85ca;--ms-amber:#c18c30;
+  --ms-purple:#9671ce;--ms-red:#c36860;--ms-gray:#7d8b8b
+}
+#mesa [hidden]{display:none!important}
+#mesa .ms-mode,#mesa .ms-strip{display:flex;align-items:center;justify-content:space-between}
+#mesa .ms-mode{gap:1px;padding:3px;background:var(--side);border-radius:10px}
+#mesa .ms-mode button{flex:1;padding:0 3px;color:var(--sub);font-size:12px;min-height:28px}
+#mesa .ms-mode button[aria-pressed=true]{color:var(--txt);background:var(--bg);box-shadow:0 1px 3px #0002}
+#mesa .ms-mode svg{display:none}
+#mesa .ms-strip{color:var(--sub);border-bottom:1px solid var(--line);padding-bottom:5px}
+#mesa .ms-strip button{flex:1}
+#mesa .ms-examples [data-m=autosave]{font-size:12px;gap:6px;white-space:normal;text-align:left}
+#ms-guide{font-size:12px;line-height:1.5;color:var(--sub);overflow-wrap:anywhere;padding:0 6px}
+#ms-guide span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+#mesa #ms-guide select{margin-top:5px;height:30px}
+#ms-selection{
+  z-index:6;position:absolute;top:15px;left:50%;transform:translateX(-50%);display:flex;align-items:center;
+  gap:2px;box-shadow:var(--shadow);border:1px solid var(--rim);background:var(--bg);border-radius:12px;
+  padding:4px;max-width:96%;overflow-x:auto;white-space:nowrap
+}
+#ms-selection>span{padding-inline:9px;color:var(--sub)}
+#mesa #ms-sheet.ms-picker{width:min(310px,88vw);max-height:min(65vh,460px)}
+#mesa .ms-picker .ms-scroll{padding:10px 12px}
+#mesa .ms-picker input{margin:0 0 7px}
+#mesa .ms-picker .ms-row{padding:8px 10px}
+#mesa .ms-picker .ms-row svg:last-child{color:var(--sub)}
+#ms-side.ms-wide{width:min(45vw,540px)}
+#mesa #ms-side.ms-wide textarea{min-height:min(42vh,370px)}
+#mesa .ms-heading [data-m=expand]+button{margin-left:0}
+#mesa .ms-heading [data-m=expand],#mesa .ms-heading [data-m=hide]{padding-inline:6px}
+#mesa .ms-actions{flex-wrap:wrap;gap:3px}
+#mesa .ms-actions button{padding-inline:6px}
+#mesa .ms-sheet-actions{flex-wrap:wrap}
+@media(max-height:810px){
+  #mesa .ms-group+.ms-group{margin-top:7px}
+  #mesa .ms-group button{height:31px;min-height:30px}
+  #mesa .ms-palette{gap:6px}
+}
+@media(max-width:835px){
+  #mesa .ms-mode,#mesa .ms-strip{flex-direction:column}
+  #mesa .ms-mode button,#mesa .ms-strip button{width:100%;min-height:28px;padding:0}
+  #mesa .ms-mode svg{display:block}
+  #mesa .ms-mode span,#mesa .ms-examples span,#ms-guide span{display:none}
+  #mesa #ms-guide{padding:0}
+  #mesa #ms-guide select{padding-inline:2px;font-size:10px}
+}

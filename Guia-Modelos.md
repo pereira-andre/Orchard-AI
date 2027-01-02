@@ -1,4 +1,4 @@
-# Escolher e gerir modelos no Orchard AI 3.7.0
+# Escolher e gerir modelos no Orchard AI 3.8.0
 
 Clica no nome do modelo no canto superior direito. Escolhe um modelo para a próxima mensagem ou abre **Gerir modelos**. Também podes ir a **Definições → Modelos → Gerir modelos**. Podes mudar a meio de uma conversa e conservar o histórico.
 

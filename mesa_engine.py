@@ -1,8 +1,11 @@
 """Circuitos da Mesa. O motor só trabalha em memória, sem ferramentas nem acesso a dados externos."""
 import ast
 from collections import deque
+from decimal import Decimal
 import json
+import operator
 import re
+import unicodedata
 
 from orchard_language import tr
 import files
@@ -23,7 +26,9 @@ LABELS = {'text':('Texto', 'Text'), 'project':('Projeto', 'Project'), 'file':('F
 FIELDS = {'text':{'text':12000}, 'file':{'path':1024}, 'site':{'url':2048},
           'approval':{'question':500}, 'supervisor':{'role':2000, 'model':256},
           'agent':{'role':2000, 'model':256}, 'fn':{'op':16}, 'code':{'expr':2000},
-          'condition':{'contains':250}}
+          'condition':{'contains':250, 'op':16}}
+NUMERIC = {'gt':operator.gt, 'gte':operator.ge, 'lt':operator.lt, 'lte':operator.le}
+CONDITIONS = {'contains', 'not_contains', 'equals', 'affirmed', *NUMERIC}
 FUNCTIONS = {
     'trim':str.strip, 'upper':str.upper, 'lower':str.lower,
     'sort':lambda s:'\n'.join(sorted(s.splitlines(), key=str.casefold)),
@@ -57,6 +62,37 @@ def checked_value(text):
     _check(isinstance(text, str), tr('O bloco não devolveu texto.', 'The block did not return text.'))
     _check(len(text) <= MAX_VALUE, tr(*_TOO_LONG))
     return _string(text, MAX_VALUE)
+
+
+def _number(text):
+    value = text.strip()
+    _check(len(value) <= 250 and re.fullmatch(r'[+-]?[0-9]+(?:[.,][0-9]+)?', value),
+           tr('Usa apenas um número, como 10 ou 12,5, sem unidades nem separadores de milhares.',
+              'Use a single number, such as 10 or 12.5, without units or thousands separators.'))
+    return Decimal(value.replace(',', '.'))
+
+
+# Uma negação direta pode incluir um verbo ou intensificadores. Não atravessar
+# pontuação ou mudar de linha. Cada ocorrência é independente.
+_NEGATION = re.compile(
+    r"(?:\b(?:não|nao|nunca|nem|sem|not|never|no|non)|n['’]t)\b"
+    r"(?:[ \t-]+(?:é|e|era|foi|são|esta|está|parece|muito|tão|nada|assim|mesmo|um|uma|pedido|"
+    r"is|was|be|very|that|at|all|really|particularly|especially|a|an)\b){0,4}[ \t‑–-]+\Z")
+
+
+def _condition(cfg, text):
+    op, value = cfg.get('op', 'contains'), cfg['contains']
+    if op in NUMERIC:
+        return NUMERIC[op](_number(text), _number(value))
+    text, value = text.casefold(), value.casefold()
+    if op == 'equals':
+        return text.strip() == value.strip()
+    if op == 'affirmed':
+        text = unicodedata.normalize('NFC', text).replace('\xa0', ' ')
+        term = unicodedata.normalize('NFC', value.strip())
+        matches = re.finditer(r'(?<!\w)' + re.escape(term) + r'(?!\w)', text)
+        return any(not _NEGATION.search(text, max(0, m.start()-128), m.start()) for m in matches)
+    return value not in text if op == 'not_contains' else value in text
 
 
 def _expression(expr, text):
@@ -111,10 +147,15 @@ def _node(raw):
     cfg = raw.get('config', {})
     fields = FIELDS.get(kind, {})
     _check(isinstance(cfg, dict) and cfg.keys() <= fields.keys(), tr(f'Confirma as opções de «{name}».', f'Check the settings for “{name}”.'))
-    config = {k:_string(cfg.get(k, 'trim' if k=='op' else ''), size, k in ('model','path','op','url'))
+    default_op = 'contains' if kind == 'condition' else 'trim'
+    config = {k:_string(cfg.get(k, default_op if k=='op' else ''), size, k in ('model','path','op','url'))
               for k, size in fields.items()}
     if kind == 'fn':
         _check(config['op'] in FUNCTIONS, tr(f'Escolhe uma função em «{name}».', f'Choose a function for “{name}”.'))
+    elif kind == 'condition':
+        _check(config['op'] in CONDITIONS, tr(f'Escolhe uma condição em «{name}».', f'Choose a condition for “{name}”.'))
+        if config['op'] == 'contains':
+            del config['op']  # Manter a forma dos circuitos anteriores.
     return dict(id=ident, type=kind, name=name, x=x, y=y, config=config)
 
 
@@ -135,7 +176,10 @@ def _ready(node):
     elif kind == 'agent':
         _check(cfg['role'].strip(), tr('Define a tarefa do agente.', 'Describe the agent’s task.'))
     elif kind == 'condition':
-        _check(cfg['contains'].strip(), tr('Indica o texto a procurar.', 'Enter the text to find.'))
+        if cfg.get('op') in NUMERIC:
+            _number(cfg['contains'])
+        else:
+            _check(cfg['contains'].strip(), tr('Indica o texto a procurar.', 'Enter the text to find.'))
     elif kind == 'code':
         _expression(cfg['expr'], '')
 
@@ -163,7 +207,8 @@ def _ordered(graph):
 
 def validate(graph, strict=False, target=''):
     """Normaliza uma cópia. Para um ensaio parcial devolve apenas o alvo e os antecessores."""
-    _check(isinstance(graph, dict) and graph.keys() == {'nodes', 'edges'}, tr('Circuito inválido.', 'Invalid circuit.'))
+    _check(isinstance(graph, dict) and {'nodes', 'edges'} <= graph.keys() <= {'nodes', 'edges', 'groups', 'notes'},
+           tr('Circuito inválido.', 'Invalid circuit.'))
     _check(isinstance(graph['nodes'], list) and len(graph['nodes']) <= MAX_NODES and
            isinstance(graph['edges'], list) and len(graph['edges']) <= MAX_EDGES,
            tr('Usa até 32 blocos e 64 ligações por circuito.', 'Use up to 32 blocks and 64 connections per circuit.'))
@@ -172,6 +217,8 @@ def validate(graph, strict=False, target=''):
         node = _node(raw)
         _check(node['id'] not in nodes, tr('Há dois blocos com o mesmo identificador.', 'Two blocks have the same ID.'))
         nodes[node['id']] = node
+    import mesa_library
+    visuals = mesa_library.visuals(graph, nodes)
     edges = []
     for edge in graph['edges']:
         _check(isinstance(edge, dict) and edge.keys() == {'from','to','port'}, tr('Ligação inválida.', 'Invalid connection.'))
@@ -184,6 +231,8 @@ def validate(graph, strict=False, target=''):
         _check(edge not in edges, tr('A ligação já existe.', 'This connection already exists.'))
         edges.append(dict(edge))
     result = dict(nodes=list(nodes.values()), edges=edges)
+    if not strict and not target:
+        result.update(visuals)
     order, incoming, outgoing = _ordered(result)
     for ident, links in incoming.items():
         _check(len(links) <= 1 or nodes[ident]['type'] == 'merge',
@@ -236,14 +285,70 @@ class StepError(ValueError):
         self.node_id = node['id']
 
 
+class ReplyFormatError(StepError):
+    """Only these failures permit one private request to correct the format."""
+    def __init__(self, node, message, expected=''):
+        super().__init__(node, message)
+        self.expected = expected
+
+
+class PlanFormatError(ValueError):
+    """Malformed JSON, distinct from an invalid or unauthorized circuit."""
+
+
 # Restrict automatic checks to single-field extraction roles. Translation, calculations
 # and free-form summaries need their own review, not a literal comparison.
 _DAYS = re.compile(r'\b(?:(?:segunda|terça|terca|quarta|quinta|sexta)(?:[- ‑]feira)?|s[áa]bado|domingo|'
                    r'monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b', re.I)
 _DAY_ROLE = re.compile(r'\b(?:dia da semana|weekday|day of the week|day of week)\b', re.I)
-_LITERAL_ROLE = re.compile(r'\b(?:só|somente|apenas|unicamente|only|just)\b', re.I)
-_FIELDS = re.compile(r'\b(?:nome|name|data|date|valor|amount|número|number|preço|price|e-?mail)\b', re.I)
+_ONLY = r'\b(?:só|somente|apenas|unicamente|only|just)\b'
+_FIELD = r'\b(?:nome|name|data|date|valor|amount|número|number|preço|price|e-?mail)\b'
+_SINGLE_FIELD = re.compile(_ONLY + r'\s+(?:(?:the|o|a|com|with)\s+){0,2}' + _FIELD
+                           + '|' + _FIELD + r'\s+only\b', re.I)
+_EXTRACTION = re.compile(r'\b(?:extract|extrai|extrair|responde|responda|devolve|reply|respond|return|give|provide|indica)\b', re.I)
 _NO_EXTRACTION = re.compile(r'\b(?:traduz\w*|calcul\w*|convert\w*|translate\w*|invent\w*|guess|infer\w*)\b', re.I)
+_JSON_ONLY = re.compile(r'\bjson\s+only\b|(?:^|\b(?:responde|responda|devolve|gera|escreve|reply|respond|return|'
+                        r'write|output|give)\s+(?:(?:com|em|with|in)\s+)?)' + _ONLY
+                        + r'\s+(?:(?:com|em|with|in|valid)\s+){0,2}json\b', re.I)
+
+
+def _literal(source, plain):
+    if not plain or len(plain) > 500:
+        return ''
+    # Do not accept part of a numeric date or amount as the entire field.
+    match = re.search(r'(?<!\w)(?<!\d[.,/-])' + re.escape(plain) + r'(?!\w|[.,/-]\d)', source, re.I)
+    return match.group() if match else ''
+
+
+def _wrapped_literal(source, text):
+    """Only retry an identifiable wrapper around a value already present in the input."""
+    if len(text) > 2000:
+        return ''
+    fence = re.fullmatch(r'```(?:json|text|plaintext)?\s*(.*?)\s*```', text, re.S | re.I)
+    if fence:
+        text = fence[1]
+    if text.startswith(('{','[')):
+        try:
+            # Keep duplicate keys as separate values so they cannot hide ambiguity.
+            data = json.loads(text, object_pairs_hook=lambda pairs: [v for _, v in pairs])
+        except (ValueError, RecursionError):
+            return ''
+        if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], str):
+            return ''
+        return _literal(source, data[0].strip())
+    # A label, a short declarative sentence or a separate explanation.
+    parts = re.split(r'\s+(?:é|is)\s+|(?<!\d)[:=]|\n', text, maxsplit=1, flags=re.I)
+    if len(parts) == 1 and not fence:
+        return ''
+    if ':' in text or '=' in text or re.search(r'\d', text):
+        parts = parts[-1:]  # A label or a date prefix cannot stand in for the value.
+    matches = {_literal(source, piece.strip(' \t\r\n"“”«»*\x60.')) for piece in parts}
+    matches.discard('')
+    return matches.pop() if len(matches) == 1 else ''
+
+
+def _invalid_constant(_):
+    raise ValueError
 
 
 def check_agent(node, source, answer):
@@ -251,9 +356,11 @@ def check_agent(node, source, answer):
     if not answer.strip():
         raise StepError(node, tr('O agente não devolveu um resultado.', 'The agent returned no result.'))
     role = node['config']['role']
-    if _NO_EXTRACTION.search(role) or not _LITERAL_ROLE.search(role):
+    if not re.search(_ONLY, role, re.I):
         return answer, ''
-    if _DAY_ROLE.search(role) and not _FIELDS.search(role):
+    task = re.sub(r"\b(?:não|nao|sem|never|do not|don['’]t)\s+(?:invent|guess|infer)\w*", '', role, flags=re.I)
+    literal = not _NO_EXTRACTION.search(task)
+    if literal and _DAY_ROLE.search(role) and not re.search(_FIELD, role, re.I):
         days = {m.group().casefold(): m.group() for m in _DAYS.finditer(source)}
         # A single weekday in the actual input is unambiguous. Never guess from a date
         # or choose between two competing days.
@@ -265,17 +372,24 @@ def check_agent(node, source, answer):
             return day, tr('Foi usado o único dia da semana presente na entrada em vez da resposta do modelo.',
                            'Used the only weekday in the input in place of the model response.')
         return day, tr('Dia da semana confirmado na entrada.', 'Weekday matched the input.')
-    if re.search(r'\b(?:extract|extrai|extrair|responde|responda|reply|return|give|indica)\b', role, re.I) and _FIELDS.search(role):
-        if not re.search(r'\b(?:only|just|só|apenas|somente|unicamente)\s+(?:(?:the|o|a|com)\s+){0,2}'
-                         r'(?:nome|name|data|date|valor|amount|número|number|preço|price|e-?mail)\b'
-                         r'|\b(?:nome|name|data|date|valor|amount|número|number|preço|price|e-?mail)\s+only\b', role, re.I):
-            return answer, ''
+    if literal and _EXTRACTION.search(role) and _SINGLE_FIELD.search(role):
+        expected = _wrapped_literal(source, answer.strip())
+        if expected:
+            raise ReplyFormatError(node, tr('A resposta deve conter apenas o valor pedido.',
+                                            'The reply must contain just the requested value.'), expected)
         plain = answer.strip(' \t\r\n"“”«»*\x60.').strip()
-        match = re.search(r'(?<!\w)' + re.escape(plain) + r'(?!\w)', source, re.I) if plain and len(plain)<=500 else None
+        match = _literal(source, plain)
         if not match:
             raise StepError(node, tr('Não encontrei a resposta literal na entrada. Confirma o valor antes de continuar.',
                                      'The exact answer is missing from the input. Verify the value before continuing.'))
-        return match.group(), tr('Texto confirmado na entrada.', 'Text matched the input.')
+        return match, tr('Texto confirmado na entrada.', 'Text matched the input.')
+    if _JSON_ONLY.search(role):
+        try:
+            json.loads(answer, parse_constant=_invalid_constant)
+        except (ValueError, RecursionError):
+            raise ReplyFormatError(node, tr('A resposta do agente não é JSON válido.',
+                                            'The agent did not return valid JSON.')) from None
+        return answer, tr('Sintaxe JSON verificada.', 'JSON syntax checked.')
     return answer, ''
 
 
@@ -311,7 +425,7 @@ def steps(graph, target='', *, pause_before=False):
                 elif kind == 'code':
                     result = _expression(cfg['expr'], text)
                 elif kind == 'condition':
-                    port = 'yes' if cfg['contains'].casefold() in text.casefold() else 'no'
+                    port = 'yes' if _condition(cfg, text) else 'no'
                 result = checked_value(result)
                 yield dict(step, result=result)
             values[ident, port] = result
@@ -342,7 +456,9 @@ approval {"question":"pergunta ao utilizador"} espera aprovação humana e imped
 supervisor {"role":"critérios de revisão do texto"} só deixa passar a entrada original se o modelo a aceitar.
 fn {"op":"trim"} com uma opção: trim, upper, lower, sort, unique, count (palavras), first ou lines (número de linhas).
 code {"expr":"text.strip().upper()"} só para métodos de texto strip, lower, upper ou replace com duas strings.
-condition {"contains":"termo"} com port "yes" ou "no" nas ligações que saem desta condição.
+condition {"op":"affirmed","contains":"urgente"} com port "yes" ou "no" nas ligações que saem desta condição.
+Usa affirmed para palavra sem negação direta, contains ou not_contains para texto literal, equals para texto igual.
+Para números usa gt (>), gte (>=), lt (<) ou lte (<=) com o limite como texto no campo contains.
 merge {} junta dois ou mais antecessores. output {} recebe uma entrada e termina o percurso.
 Cada ligação tem from, to e port. Usa port "out" exceto à saída de uma condição.
 Sem ciclos. Liga tudo desde as entradas até pelo menos um output. Não incluas posições, modelos, permissões nem horários.
@@ -364,7 +480,9 @@ approval {"question":"question for the user"} requires human approval and preven
 supervisor {"role":"criteria for checking the text"} passes the original input only if the local model accepts it.
 fn {"op":"trim"} with one of trim, upper, lower, sort, unique, count (words), first or lines (line count).
 code {"expr":"text.strip().upper()"} only uses the string methods strip, lower, upper or replace with two strings.
-condition {"contains":"term"} uses port "yes" or "no" on outgoing connections.
+condition {"op":"affirmed","contains":"urgent"} uses port "yes" or "no" on outgoing connections.
+Use affirmed for a word without direct negation, contains or not_contains for literal text, equals for equal text.
+For numbers use gt (>), gte (>=), lt (<) or lte (<=) with the threshold as a string in contains.
 merge {} combines two or more inputs. output {} receives a single input and ends the path.
 Each connection has from, to and port. Use port "out" except for the outputs of a condition.
 No cycles. Connect inputs all the way to at least one output. Exclude positions, models, permissions and schedules.
@@ -394,9 +512,9 @@ def parse_plan(response):
     error = tr('O modelo não devolveu um circuito válido. Experimenta descrever menos passos.',
             'The model did not return a valid circuit. Try describing fewer steps.')
     try:
-        proposal = json.loads(text)
+        proposal = json.loads(text, parse_constant=_invalid_constant)
     except (ValueError, RecursionError):
-        raise ValueError(error) from None
+        raise PlanFormatError(error) from None
     _check(isinstance(proposal, dict), error)
     name = _string(proposal.pop('name', ''), 80, True).strip() or tr('Proposta da IA', 'AI draft')
     graph = proposal['graph'] if proposal.keys() == {'graph'} else proposal

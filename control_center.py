@@ -118,6 +118,7 @@ def _tasks(s):
                       last=row['lastAt'], failed=row['failures'] or row['latest'] == 'error',
                       step=_node(current))
         item['revision'] = row['revision']
+        item['rejected'] = row['latest'] == 'rejected'
         yield item, row
     if job and not job.automatic:
         yield _entry('canvas', job.id, job.pid, tr('Mesa de agentes', 'Agent Canvas'), job.id,
@@ -151,7 +152,7 @@ def _history(s, item, row):
             # Older installs have a result but no per-run metadata.
             latest = next((h for h in history if h['status'] != 'stopped'), None)
             if latest:
-                latest['message'] = row['last']
+                latest['message'] = mesa_store.last_result(row, latest['status'])
             else:
                 history.append(dict(at=row['lastAt'], status='error' if item['failed'] else 'ok', message=row['last']))
         return history

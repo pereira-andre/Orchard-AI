@@ -1,4 +1,5 @@
-"""Private project templates and undoable, design-only circuit revisions."""
+"""Private project templates, design revisions and visual annotations."""
+import files
 from orchard_language import tr
 from orchard_hub import check
 import routines
@@ -6,10 +7,53 @@ import routines
 
 VERSIONS = 12
 TEMPLATES = 32
+COLORS = {'green', 'blue', 'amber', 'purple', 'red', 'gray'}
 ACTIONS = {'mesaClearVersions', 'mesaVersions', 'mesaRestoreDraft', 'mesaTemplates', 'mesaMakeTemplate',
            'mesaTemplate', 'mesaDeleteTemplate'}
 _MISSING = ('O desenho já não está disponível. Volta a abrir a lista.',
             'That design is no longer available. Reopen the list.')
+
+
+def visuals(graph, nodes):
+    """Validate annotations against the complete set of block IDs before slicing a run."""
+    import mesa_engine
+    groups, notes = graph.get('groups', []), graph.get('notes', [])
+    check(isinstance(groups, list) and len(groups) <= 16 and isinstance(notes, list) and len(notes) <= 32,
+          tr('Usa até 16 grupos e 32 notas por circuito.', 'Use up to 16 groups and 32 notes per circuit.'))
+    used, assigned = set(nodes), set()
+
+    def annotation(obj, fields):
+        check(isinstance(obj, dict) and obj.keys() == fields and isinstance(obj['color'], str)
+              and obj['color'] in COLORS, tr('Confirma o grupo ou a nota.', 'Check the group or note.'))
+        key = mesa_engine._identifier(obj['id'])
+        check(key not in used, tr('Há identificadores repetidos no circuito.', 'Duplicate IDs in this circuit.'))
+        used.add(key)
+        return dict(id=key, color=obj['color'])
+
+    result = {}
+    for group in groups:
+        clean = annotation(group, {'id', 'name', 'color', 'nodes'})
+        members = group['nodes']
+        check(isinstance(members, list) and 1 <= len(members) <= len(nodes),
+              tr('Escolhe os blocos do grupo.', 'Select the blocks in the group.'))
+        for key in members:
+            check(isinstance(key, str) and key in nodes,
+                  tr('O grupo inclui um bloco inexistente.', 'The group includes a missing block.'))
+            check(key not in assigned,
+                  tr('Cada bloco só pode pertencer a um grupo.', 'Each block can belong to only one group.'))
+            assigned.add(key)
+        clean.update(name=routines._text(group['name'], 80, True), nodes=list(members))
+        result.setdefault('groups', []).append(clean)
+    for note in notes:
+        clean = annotation(note, {'id', 'text', 'x', 'y', 'color'})
+        check(all(type(note[k]) in (int, float) and -100000 <= note[k] <= 100000 for k in ('x', 'y')),
+              tr('Posição de nota inválida.', 'Invalid note position.'))
+        text = mesa_engine._string(note['text'], 2000)
+        check(not files.HIDDEN.search(text.replace('\n', '')) and not files.CREDENTIAL.search(text),
+              tr('Retira credenciais e caracteres ocultos da nota.', 'Remove credentials and hidden characters from the note.'))
+        clean.update(text=text, x=note['x'], y=note['y'])
+        result.setdefault('notes', []).append(clean)
+    return result
 
 
 def schema(db):

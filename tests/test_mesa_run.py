@@ -315,6 +315,27 @@ class MesaRun(unittest.TestCase):
         self.fetch.assert_not_called()
         self.assertEqual(self.app.db.total_changes, initial)
 
+    def test_plan_retries_malformed_json_once_but_never_a_forbidden_design(self):
+        private = chain(node('input','text',text='Conteúdo fora do pedido'), OUT)
+        valid = json.dumps(chain(SITE, OUT))
+        invalid = json.dumps(dict(**chain(SITE, OUT), minutes=60))
+        for responses in (('Resposta livre',valid), ('Resposta livre','{'), (invalid,)):
+            self.call('mesaPlan', graph=private, description='Ler notícias')
+            prompts = []
+            for answer in responses:
+                self.step()
+                req = self.model()
+                self.assertNotIn('Conteúdo fora do pedido', repr(req))
+                self.assertNotIn('Resposta livre', repr(req))
+                prompts.append(req['messages'])
+                self.reply(req['id'], answer)
+            end = self.complete()
+            self.assertEqual(end['state'], 'done' if responses[-1] == valid else 'error')
+            if len(prompts) == 2:
+                self.assertEqual(prompts[0][1], prompts[1][1])
+                self.assertNotEqual(prompts[0][0], prompts[1][0])
+        self.fetch.assert_not_called()
+
     def test_automatic_run_is_private_until_saved(self):
         item = self.call('mesaSave', graph=chain(PROJECT,OUT), name='Relatório')['item']
         options = dict(circuit=item['id'], revision=item['revision'], minutes=60)
@@ -424,6 +445,103 @@ class MesaRun(unittest.TestCase):
             done = self.complete()
             self.assertEqual((done['state'], done['node']), ('error','agent'))
             self.assertFalse(any(e.get('node')=='out' and e['job']==job for e in self.events()))
+
+    def test_name_format_retry_reuses_only_original_input_and_model(self):
+        self.read.return_value = 'A Rita envia o novo orçamento na sexta-feira.'
+        role = 'Identifica a pessoa responsável pelo orçamento. Responde só com o nome.'
+        graph = chain(FILE, node('human','approval',question='Prosseguir?'),
+                      node('agent','agent',role=role,model='local-b'), OUT)
+        initial = self.app.db.total_changes
+        token = self.call('mesaReview', graph=graph)['token']
+        job = self.call('mesaRun', graph=graph, token=token)['job']
+        self.step()
+        self.step()
+        self.call('mesaAdvance', job=job, token=self.events()[-1]['token'])
+        self.step()
+        self.step()
+        first = self.model()
+        self.reply(first['id'], 'A pessoa responsável é Rita.')
+        self.step()
+        second = self.model()
+        self.assertNotEqual(first['id'], second['id'])
+        self.assertEqual(self.app.active['model'], 'local-b')
+        self.assertEqual(second['messages'][1], first['messages'][1])
+        self.assertEqual(len(second['messages']), 2)
+        self.assertIn('Copia apenas', second['messages'][0]['content'])
+        self.assertIn('Copia apenas', self.app.active['mesaRole'])
+        self.assertFalse(any(second[k] for k in ('web','agent','programmer','thinking')))
+        for secret in ('A pessoa responsável é Rita.', 'Instruções pessoais', 'Notas privadas', token, self.folder):
+            self.assertNotIn(secret, repr(second))
+        self.reply(second['id'], 'RITA')
+        end = self.complete()
+        self.assertEqual((end['state'],end['text']), ('done','Rita'))
+        self.assertEqual(len([e for e in self.events() if e['state']=='waiting']), 1)
+        self.assertTrue(any('segunda tentativa' in e.get('check','') for e in self.events()))
+        self.assertNotIn('A pessoa responsável é Rita.', repr(self.events()))
+        self.assertEqual(self.app.db.total_changes, initial)
+        self.read.assert_called_once()
+
+    def test_format_retry_must_return_same_literal_once_or_stop(self):
+        graph = chain(node('msg','text',text='Rita and Ana will send the quote.'),
+                      node('agent','agent',role='Reply with the name only.'), OUT)
+        for second in ('Name: Rita', 'Julia', 'Ana'):
+            job = self.call('mesaRun', graph=graph)['job']
+            self.step()
+            self.step()
+            self.reply(self.model()['id'], '{"name":"Rita"}')
+            self.step()
+            self.reply(self.model()['id'], second)
+            end = self.complete()
+            self.assertEqual((end['state'],end['node'],end['text']), ('error','agent',''))
+            self.assertFalse(any(e.get('node')=='out' and e['job']==job for e in self.events()))
+            self.assertNotIn('agent', self.app.mesa_retry['values'])
+        self.assertEqual(self.app.request_engine.call_count, 6)
+
+    def test_stop_during_format_retry_discards_late_answer(self):
+        graph = chain(node('msg','text',text='Rita will send it.'),
+                      node('agent','agent',role='Reply with the name only.'), OUT)
+        job = self.call('mesaRun', graph=graph)['job']
+        self.step()
+        self.step()
+        self.reply(self.model()['id'], 'The name is Rita.')
+        self.step()
+        req = self.model()
+        proc = self.app.proc
+        self.call('mesaStop', job=job)
+        self.app.engine(proc, dict(type='done', id=req['id']))
+        while not self.app.inbox.empty():
+            self.step()
+        self.assertTrue(proc.is_set())
+        self.assertEqual(self.events()[-1]['state'], 'stopped')
+        self.assertIsNone(self.app.mesa_retry)
+        self.assertFalse(any(e.get('node')=='out' for e in self.events()))
+
+    def test_invented_and_partial_dates_are_not_format_errors(self):
+        graph = chain(node('msg','text',text='A entrega é a 2026-03-26.'),
+                      node('agent','agent',role='Extrai apenas a data. Não inventes dados.'), OUT)
+        for answer in ('2026-03-28', '2026-03', '03-26', 'Data: 2026-03-27'):
+            self.call('mesaRun', graph=graph)
+            self.step()
+            self.step()
+            self.reply(self.model()['id'], answer)
+            self.assertEqual(self.complete()['state'], 'error')
+        self.assertEqual(self.app.request_engine.call_count, 4)
+        self.assertFalse(any(e.get('node')=='out' for e in self.events()))
+
+    def test_explicit_json_only_role_retries_syntax_once(self):
+        graph = chain(TEXT, node('agent','agent',role='Return valid JSON only.'), OUT)
+        for final, status in (('{"answer":1}', 'done'), ('{', 'error')):
+            self.call('mesaRun',graph=graph)
+            self.step()
+            self.step()
+            self.reply(self.model()['id'], '{"secret":NaN}')
+            self.step()
+            req = self.model()
+            self.assertNotIn('secret', repr(req))
+            self.reply(req['id'], final)
+            end = self.complete()
+            self.assertEqual((end['state'],end['text']), (status,final if status == 'done' else ''))
+        self.assertEqual(self.app.request_engine.call_count, 4)
 
     def test_english_literal_day_and_freeform_summary_are_distinct(self):
         from mesa_engine import check_agent
@@ -555,6 +673,48 @@ class MesaRun(unittest.TestCase):
             self.assertEqual(done['text'],TEXT['config']['text'] if expected=='done' else '')
             if expected=='error':
                 self.assertFalse(any(e.get('node')=='out' and e['job']==job for e in self.events()))
+
+    def test_supervisor_refusal_is_distinct_from_a_missing_decision(self):
+        graph = chain(TEXT, node('judge','supervisor',role='Validar'), OUT)
+        for reply, rejected in [('Falta a data.',True), ('',False), ('\u202e',False)]:
+            self.call('mesaRun', graph=graph)
+            self.step()
+            self.step()
+            self.reply(self.model()['id'], reply)
+            end = self.complete()
+            self.assertEqual((end['state'],end['node'],end['text']), ('error','judge',''))
+            self.assertEqual(end['rejected'], rejected)
+            self.assertEqual(end['retry'], not rejected)
+            self.assertEqual(self.app.mesa_retry is None, rejected)
+        self.assertFalse(any(e.get('node')=='out' for e in self.events()))
+
+    def test_scheduled_supervisor_refusals_do_not_pause_and_visual_edits_survive(self):
+        graph = chain(TEXT, node('judge','supervisor',role='Validar'), OUT)
+        item = self.call('mesaSave', graph=graph, name='Revisão')['item']
+        data = dict(circuit=item['id'], revision=item['revision'], minutes=60)
+        token = self.call('mesaSchedule', **data)['token']
+        item = self.call('mesaSchedule', token=token, **data)['item']
+        for index in range(3):
+            with self.app.db:
+                self.app.db.execute('UPDATE orchard_circuits SET due=0')
+            self.app.mesa_next = 0
+            mesa_run.tick(self.app, service.catalog)
+            self.step()
+            self.step()
+            req = self.model()
+            edit = dict(circuit=item['id'], revision=item['revision'], name=item['name'])
+            with self.assertRaises(ValueError):
+                self.call('mesaSave', **edit, graph=chain(TEXT, OUT))
+            item['graph']['nodes'][0]['x'] = index+1
+            self.call('mesaSave', **edit, graph=item['graph'])
+            self.reply(req['id'], 'Recusado por motivo privado')
+            self.complete()
+            item = self.call('mesaList')['items'][0]
+            self.assertEqual((item['lastStatus'],item['minutes'],item['failures']), ('rejected',60,0))
+            self.assertEqual(item['graph']['nodes'][0]['x'], index+1)
+            self.assertNotIn('motivo privado', item['last'])
+        self.assertNotIn('motivo privado', repr(self.events()))
+        self.assertEqual(self.app.request_engine.call_count, 3)
 
     def test_replay_can_repair_failed_node_but_not_skip_access_or_human_gate(self):
         graph=chain(FILE,node('human','approval',question='Prosseguir?'),AGENT,OUT)

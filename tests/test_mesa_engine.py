@@ -137,6 +137,87 @@ class Circuits(unittest.TestCase):
         branch['edges'][1]['port'] = 'yes'
         self.assertTrue(run(branch)['b']['skipped'])
 
+    def routed(self, source, term, **options):
+        test = node('test', 'condition', contains=term, **options)
+        graph = chain(node('a', 'text', text=source), test)
+        graph['nodes'] += [node('yes','output'), node('no','output')]
+        graph['edges'] += [link('test', port, port) for port in ('yes','no')]
+        events = run(graph)
+        selected = 'yes' if events['no']['skipped'] else 'no'
+        self.assertNotEqual(events['yes']['skipped'], events['no']['skipped'])
+        self.assertEqual(events[selected]['result'], source)
+        self.assertEqual(mesa.simulate(graph)['text'], source)
+        return selected == 'yes'
+
+    def test_literal_conditions_and_legacy_normalization(self):
+        for options in ({}, {'op':'contains'}):
+            self.assertTrue(self.routed('Não é urgente', 'Urgente', **options))
+            self.assertTrue(self.routed('Urgently', 'URGENT', **options))
+            test = node('t','condition',contains='  valor  ', **options)
+            self.assertEqual(mesa.validate(chain(test))['nodes'][0]['config'], {'contains':'  valor  '})
+        self.assertFalse(self.routed('Porto', 'porto ', op='contains'))
+        self.assertFalse(self.routed('Porto', 'ORT', op='not_contains'))
+        self.assertTrue(self.routed('Porto', '[.*]', op='not_contains'))
+        self.assertTrue(self.routed('  Ação  ', ' AÇÃO', op='equals'))
+        self.assertFalse(self.routed('Ação local', 'ação', op='equals'))
+        for op in ('', 'other', 'trim', None, ['equals']):
+            with self.subTest(op=op), self.assertRaises(ValueError):
+                mesa.validate(chain(node('t','condition',contains='x',op=op)))
+
+    def test_affirmed_condition_ignores_direct_negation_not_an_entire_line(self):
+        for term, rejected, accepted in (
+            ('urgente', ('Não é URGENTE.', 'na\u0303o e\u0301\xa0urgente', 'não-urgente',
+                         'nao é nada urgente', 'urgentes', 'nunca foi urgente'),
+             ('É urgente!', 'Não é urgente. Já este é urgente.', 'Não pode esperar, é urgente.')),
+            ('urgent', ('NOT urgent', 'isn’t urgent', "wasn't very urgent", 'non-urgent', 'not at all urgent', 'urgently'),
+             ('Urgent!', 'Not urgent, but an urgent reply is welcome.', 'No worries. Urgent.')),
+            ('a+b', ('axb', 'not a+b'), ('A+B',)),
+            ('very urgent', ('not very urgent',), ('Very urgent!',))):
+            for source in rejected + accepted:
+                with self.subTest(source=source):
+                    self.assertEqual(self.routed(source, term, op='affirmed'), source in accepted)
+
+    def test_number_conditions_are_decimal_and_reject_non_numbers(self):
+        for source, value, expected in (
+            ('+12,50', '12.5', ('gte','lte')), ('  -2.0 ', '-1,9', ('lt','lte')),
+            ('9007199254740993', '9007199254740992', ('gt','gte'))):
+            for op in ('gt','gte','lt','lte'):
+                with self.subTest(op=op,source=source):
+                    self.assertEqual(self.routed(source, value, op=op), op in expected)
+        for invalid in ('12 €','1e9','NaN','inf','0.2,3','3\n4','1'*251):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(mesa.StepError) as err:
+                    self.routed(invalid,'1',op='gt')
+                self.assertEqual(err.exception.node_id, 'test')
+                with self.assertRaises(ValueError):
+                    self.routed('1',invalid,op='lt')
+
+    def test_format_recovery_requires_an_unambiguous_value(self):
+        source = 'Nome: Rita. A Ana envia o orçamento.'
+        agent = node('a','agent',role='Reply only with the name.')
+        for reply in ('Nome: Rita.', 'The name is Rita.', 'Rita is the owner.', '```text\nRita\n```',
+                      '```json\n{"name":"Rita"}\n```', '["Rita"]'):
+            with self.subTest(reply=reply), self.assertRaises(mesa.ReplyFormatError) as err:
+                mesa.check_agent(agent, source, reply)
+            self.assertEqual(err.exception.expected, 'Rita')
+        for reply in ('Júlia', 'The name is Júlia.', '{"name":"Rita","name":"Ana"}', '["Ana","Rita"]'):
+            with self.subTest(reply=reply), self.assertRaises(mesa.StepError) as err:
+                mesa.check_agent(agent, source, reply)
+            self.assertNotIsInstance(err.exception, mesa.ReplyFormatError)
+        agent['config']['role'] = 'Extrai apenas a data. Responde só em JSON.'
+        with self.assertRaises(mesa.StepError) as err:
+            mesa.check_agent(agent, 'Data: 2026-03-26', '{"data":"2026-03-27"}')
+        self.assertNotIsInstance(err.exception, mesa.ReplyFormatError)
+
+    def test_json_checks_require_a_json_only_output_role(self):
+        for role in ('Return JSON only.', 'Reply with only valid JSON.', 'Responde apenas com JSON válido.'):
+            agent = node('a','agent',role=role)
+            with self.assertRaises(mesa.ReplyFormatError):
+                mesa.check_agent(agent, 'entrada', 'answer')
+            self.assertEqual(mesa.check_agent(agent, 'entrada', '{"x":1}')[0], '{"x":1}')
+        agent = node('a','agent',role='Summarize only JSON fields in plain language.')
+        self.assertEqual(mesa.check_agent(agent, '{}', 'No fields.'), ('No fields.',''))
+
     def test_functions(self):
         self.text['config']['text'] = 'Beta\nAlfa dois\nBeta\n'
         for op, expected in {

@@ -1,6 +1,6 @@
 # Agent Canvas
 
-[Português](Guia-Mesa.md) · [Orchard AI 3.7.0](README.md)
+[Português](Guia-Mesa.md) · [Orchard AI 3.8.0](README.md)
 
 Connect text sources, agents and processing steps into a circuit you can test one block at a time and run again later. Select a project and open **Agent Canvas** in the sidebar. Choose **Save** to keep a circuit in the project or [export it as JSON](#share-a-circuit-as-json) to share it.
 
@@ -12,7 +12,7 @@ This guide uses the English interface. To switch, select **English** under **Set
 2. The sample starts with “Urgent!” The **Is it urgent?** condition sends the request through **Yes** to **High priority**. Select a step in the **Run** panel to compare its input and output.
 3. In **Incoming request**, replace the text with “Confirm delivery tomorrow.” Run the circuit again. This time the request goes through **No** to **Standard queue**. The other branch is skipped.
 
-The condition looks for a substring anywhere in the text, ignoring case. Even “Not urgent” contains the word “urgent”. Try **Organize text** for a second offline example that removes duplicates, sorts lines and formats a list.
+Try “This is not urgent.” With **Without direct negation**, the request goes to **Standard queue**. Change the comparison to **Contains** and run it again. The same sentence now goes to **High priority** because it contains “urgent”. [Compare the condition options](#choose-a-comparison).
 
 ![A condition block with two outputs and a result in the run panel](docs/images/mesa-condition.en.png)
 
@@ -29,16 +29,18 @@ The condition looks for a substring anywhere in the text, ignoring case. Even �
 
 *Two-agent review. Each agent receives the same request and has a different role.*
 
-To start from an AI suggestion, select **Create with AI** and describe the inputs, tasks and expected output. The local model receives your request and the types of blocks on the canvas. The names, instructions and contents of those blocks stay out of the prompt. Review the proposed paths and URLs carefully. **Open on canvas** opens the draft for editing. Running and scheduling it are separate actions. If the model struggles, try a shorter request.
+To start from an AI suggestion, select **Create with AI** and describe the inputs, tasks and expected output. The local model receives your request and the types of blocks on the canvas. Block names, instructions, content and notes stay out of the prompt. If the model returns malformed JSON, Orchard can ask it once to correct the format. Review the proposed paths and URLs carefully. **Open on canvas** opens the draft for editing. Running and scheduling it are separate actions.
+
+An agent can also get one chance to fix a formatting mistake. For example, if you request only the name and the model returns “Name: Leonor”, Orchard can ask for the name alone when it finds that value in the input. It checks that the correction keeps the same name. An explicit JSON-only instruction enables a syntax check. The retry uses the same model and input without repeating earlier reads. Check the facts yourself even if the format is valid.
 
 ## Test a circuit before it runs
 
 1. Open **Agent Canvas → Test → Check blocks** to find missing inputs, invalid connections, files and models. Choose **Simulate with samples** to follow a route offline using example data. Simulation does not call a model, fetch a website, read the source files or grant access.
 2. **Run step by step** starts a real run. Review each input and decide whether to continue. Add **Approval** for a human decision even in a normal run. The circuit stops after five minutes without confirmation. A circuit with this block cannot run on a schedule.
-3. **Supervisor** asks a local model to check text against your criteria. A pass forwards the original input. The model can make mistakes. Use **Approval** for decisions you need to make yourself.
+3. **Supervisor** asks a local model to check text against your criteria. A pass forwards the original input. A rejection stops the run and appears as **Review rejected**. Inspect the input and criteria before starting a new run. Use **Approval** for decisions you need to make yourself.
 4. **Test → Runs this session** keeps excerpts from up to five manual runs until you clear the list or close the canvas. After a failure you can edit the failed block and **Retry from failure** for up to 15 minutes. Orchard can reuse earlier reads and agent responses. It repeats reviews and requests access again. Start a new run to read fresh data.
 
-Open the **Agent Canvas** menu for **Circuit templates** and **Previous versions**. Templates are independent copies within the project. Each circuit keeps up to 12 earlier designs. Opening one creates a draft. Saving a changed design pauses its schedule. These records contain block text and settings. Delete templates and clear previous versions separately. A shared JSON file includes only the selected design.
+Open the **Agent Canvas** menu for **Circuit templates** and **Previous versions**. Templates are independent copies within the project. Each circuit keeps up to 12 earlier designs. Opening one creates a draft. Saving it follows the [same scheduling rules](#schedule-runs-and-review-permissions) as any other edit. These records include block text, settings and annotations. Delete templates and clear previous versions separately. A shared JSON file includes only the selected design.
 
 ![Approval pauses a real circuit to show the input before continuing](docs/images/mesa-approval.en.png)
 
@@ -46,14 +48,20 @@ Try the [offline approval example](docs/examples/approval.en.json). Download the
 
 ## Save and manage circuits
 
-- **Save** saves the circuit in the selected project. An orange dot indicates unsaved changes. Save before closing the app or switching circuits.
+- **Save** updates the circuit in the selected project. An orange dot indicates unsaved changes. Save before switching circuits.
 - **Reopen** a circuit by clicking **Agent Canvas** at the top left and selecting its name. The list shows each circuit’s block count and schedule. If a circuit is missing, check the selected project.
 - **Duplicate** opens a copy of the design without the original schedule, permissions or results. Give it a new name and save it to keep both versions.
-- **Delete** deletes the open circuit and its schedule after confirmation.
+- **Delete** removes the circuit, its schedule, previous versions and associated draft after confirmation.
 
 ![The project’s circuit list with Request routing selected and the import and export buttons visible](docs/images/mesa-json.en.png)
 
 *The Agent Canvas menu lists the project’s circuits and provides options to duplicate, import and export them.*
+
+### Recover an unfinished design
+
+Autosave is off by default. In the block palette, select **Autosave off → Turn on** to keep one working copy per project. When leaving with unsaved edits, choose **Keep draft and leave**. The next time you open the canvas, choose **Recover** or **Discard**. If the saved revision has changed, Orchard opens the draft as a new, unscheduled copy to protect the newer version. Use **Save** to apply your edits.
+
+The draft contains the design, including text and notes. It grants no permissions and leaves the saved circuit and its schedule unchanged. Drafts stay in the local database under the same optional vault protection as saved circuits. Restoring a backup excludes these drafts. Turning autosave off deletes them across all projects.
 
 ### Where is the JSON stored?
 
@@ -61,6 +69,7 @@ When you select **Save**, Orchard writes the design as JSON to its local databas
 
 - `graph.nodes` holds block IDs, types, names, positions and settings. These can include pasted text, instructions, model references, relative paths and URLs you entered.
 - `graph.edges` holds the connections. Each one has a source (`from`), a destination (`to`) and an output (`port` set to `out`, `yes` or `no`).
+- Optional `graph.groups` and `graph.notes` hold colored groups and notes. They have no effect on execution.
 - The circuit name, revision, schedule, approved sources and latest scheduled result are stored in separate fields.
 
 Saving a circuit creates no files in your project folder. The database lives in your account’s application data folder.
@@ -78,11 +87,19 @@ The optional vault protects circuits saved in the database. Orchard backups incl
 To try an import, open [mesa-demo.en.json](docs/examples/mesa-demo.en.json) on GitHub and select **Download raw file**. Follow steps 3 and 4 below and choose **Run**. You should see “Hello, Orchard!” even without a model or network access.
 
 1. Open the circuit you want to share. Click **Agent Canvas** at the top left and choose **Export JSON → Choose destination**. Orchard exports the current design, including unsaved edits.
-2. **The exported file is plain text, even when the vault is enabled.** It contains the name and design, including block settings. Review text, relative paths, URLs, instructions and model references before sending it. The file excludes original documents, model weights, approvals, schedules and results.
+2. **The exported file is plain text, even when the vault is enabled.** It contains the name and design, including block settings, group names and notes. Review these along with relative paths, URLs, instructions and model references before sending it. The file excludes original documents, model weights, approvals, schedules and results.
 3. In the destination project, open **Agent Canvas → Import JSON** and select the file. Review the listed blocks and choose **Open copy**. Orchard flags missing files and models during import. It checks local metadata without reading file contents. You can repair the highlighted blocks in the draft. Orchard opens an unsaved copy without running or scheduling it.
 4. Adjust the file and model references for the destination computer. Select **Save** to keep the copy and **Test to here** to test one branch at a time. If you want it to run on a schedule, approve the schedule using the clock.
 
-Orchard uses its own `orchard-mesa` format. Classic designs keep version 1. Approval and Supervisor require version 2 and Orchard 3.7 or later. The file size limit is 2 MiB. JSON workflows from n8n are incompatible with it. Open the [n8n sample workflow](n8n-exemplo.json) in the n8n editor.
+Orchard imports versions 1, 2 and 3 of its `orchard-mesa` format, up to 2 MiB per file. Export chooses the lowest version that supports all features in the design.
+
+| Version | When Orchard uses it |
+| --- | --- |
+| 1 | Classic blocks, including the original **Contains** condition. |
+| 2 | **Approval** or **Supervisor** with no version 3 features. Requires Orchard 3.7 or later. |
+| 3 | Any groups, notes or condition other than **Contains**. Requires Orchard 3.8 or later. |
+
+JSON workflows from n8n use their own format. Open the [n8n sample workflow](n8n-exemplo.json) in the n8n editor.
 
 <details>
 <summary>View the sample circuit’s JSON</summary>
@@ -108,10 +125,19 @@ You can also copy the contents below into a UTF-8 file with a `.json` extension.
 
 ## Build and navigate
 
-- Click a block in the left column or drag it onto the grid. Drag the body of a block to move it.
-- Click an output and then an input, or drag a cable between them. Click the arrow on a cable to disconnect it. One output can feed several blocks. Use **Merge** to receive two or more inputs.
-- Drag the background to pan. Use the scroll wheel, a pinch gesture or the zoom buttons to zoom. Press **0** to fit the circuit to the window. **Arrange blocks** arranges blocks in columns according to their connections.
-- Press Tab to focus a port or block. Use the arrow keys to move a focused block and Enter to edit it. Outside a text field, Delete removes the selection. Undo and redo also work from the keyboard.
+Choose a mode above the palette. **Advanced** is the default and shows all blocks. **Simple** starts with inputs, then connects each compatible block you add from the palette to the selected block or the last one added. At a condition, choose **Yes** or **No** before adding the next block. Select the condition again to build the other branch. Switch to **Advanced** for **Code** or **Merge**.
+
+- Click or drag a block from the palette. Double-click empty space to search for a block. Select a block to edit it in the side panel. Use **Widen panel** for longer text. Open **How to use** for help.
+- Click an output and then an input, or drag between the ports. Drag a port into empty space to choose a compatible block. Use **+** on a wire to insert a step. Hover over the wire controls or use Tab to reach **×** and disconnect it. An output can feed several blocks. Use **Merge** for multiple inputs.
+- Shift-click blocks to add or remove them from the selection. Shift-drag over empty space to select an area. Move the selection by dragging a block. Hold Alt or Option while dragging to bypass snapping.
+- Group selected blocks by name and color. Drag the group title to move its blocks, Shift-click it to select them, or click it to rename or ungroup. Each block belongs to at most one group. Add notes of up to 2,000 characters for context. A circuit can have 16 groups and 32 notes.
+- Drag the background to pan. Zoom with the wheel, a pinch gesture or the zoom controls. Press **0** to fit the circuit to the window. The minimap appears for larger circuits or when part of the design is off screen. Click or drag inside it to navigate. **Arrange blocks** aligns columns by connection.
+
+### Keyboard shortcuts
+
+Use **⌘** on Mac or **Ctrl** on Windows and Linux. Outside a text field, combine that key with **K** to find blocks, **A** to select all blocks, **C** to copy, **V** to paste, **D** to duplicate or **G** to group. The canvas clipboard lasts only for this session. Copies include connections between selected blocks and any groups selected in full.
+
+Tab moves between ports and blocks. Arrow keys move a focused block. Shift+Space toggles its selection. Enter opens it for editing. Delete removes selected blocks and their wires.
 
 A circuit can have up to 32 blocks and 64 connections. Loops are not supported. To run the full circuit, connect the inputs to at least one **Result** block. Agents run one at a time. **Stop** cancels the remaining steps and discards late responses. A network request already sent can still reach its destination.
 
@@ -126,11 +152,21 @@ A circuit can have up to 32 blocks and 64 connections. Loops are not supported. 
 | Agent | Assign a role, a name and a local model. Receives up to 12,000 characters and returns text. Has no tools. |
 | Function | Changes case, counts words or lines, sorts lines or removes duplicates, among other operations. |
 | Code | Applies a restricted text expression such as `text.strip().replace('PT', 'Portugal')`. Cannot run programs or terminal commands. |
-| Condition | Checks whether the input contains a term, ignoring case. Routes the text through Yes or No. |
+| Condition | Tests text or a number and sends the original input through Yes or No. |
 | Merge | Combines active inputs in the order you connected them. |
 | Approval | Waits for human review and requires a manual run. |
 | Supervisor | Checks the criteria with a local model. A rejection stops the run. |
 | Result | Shows the output on the canvas. A circuit can have multiple results. |
+
+### Choose a comparison
+
+New conditions use **Without direct negation**. It finds a whole word or phrase and skips common direct negations in English and Portuguese. One affirmative occurrence is enough for **Yes**. Test ambiguous phrasing with samples because the rule cannot infer intent.
+
+Older circuits keep **Contains**, which finds a substring anywhere. **Does not contain** checks for its absence. **Text equals** compares the entire value after trimming leading and trailing spaces. All text comparisons ignore case.
+
+For **>**, **≥**, **<** or **≤**, each side must contain one number. For example, `12.5` and `12,5` both exceed `10`. Remove units and thousands separators. Invalid numeric input stops the step.
+
+Select the condition and choose **Only this block** to try a sample without running the earlier steps. Enter the text or number and select **Run block**.
 
 ## Schedule runs and review permissions
 
@@ -142,7 +178,9 @@ Reading files or visiting websites requires approval for each manual run. Check 
 
 Orchard needs to be running with the computer awake and the vault unlocked. To keep schedules active when you close the window, check **Automations → Background and notifications**. The canvas cannot wake your computer. The **Monitor a web page** example summarizes the page as it stands. To track changes over time, use **Automations**.
 
-Scheduling approval applies to the circuit and project folder you reviewed. Saving changes pauses the schedule and clears its previous result. Changing the project folder or reaching three consecutive failures also pauses the schedule. Review access from the clock to resume.
+Renaming the circuit or its blocks, moving them, grouping them or editing notes keeps the approved schedule, next run, history and latest result. Saving changes to blocks, settings or wiring that affect execution pauses the schedule and clears the previous result and run history. Review access from the clock to resume.
+
+Changing the project folder or reaching three consecutive technical failures also pauses the schedule. A **Supervisor** rejection ends that run and resets the failure count. The schedule continues. The Control Center records the decision separately and keeps the rejected input and model feedback out of the result.
 
 ## Optional LocalMaxxer on Mac
 
@@ -165,6 +203,6 @@ LFM may invent values when extracting information from a document. Compare the o
 ## Reliability and draft recovery
 
 - **Automations → Pause all** stops active agent work and pauses schedules across projects, including Agent Canvas and project rules. Ordinary chats, system monitoring and backups have separate controls. Running a repeating reminder early keeps the next interval in place.
-- **Resume session** is optional. When enabled it also restores local Workspace drafts by project. Save or clear any remaining changes before switching languages. Save AI drafts and duplicate circuits before leaving the canvas.
+- **Resume session** also restores local Workspace drafts by project when enabled. The canvas has its own [autosave setting](#recover-an-unfinished-design). Save or clear any remaining changes before switching languages.
 - A direct search or terminal request leaves attachments in the composer. If a search summary lacks usable citations, Orchard tries once more with the same local excerpts. If it still cannot verify the summary, you see an attributed excerpt.
 - The canvas checks required models and files before use. For simple extraction tasks it can check literal fields against the input. Review open-ended answers before relying on them.

@@ -36,3 +36,18 @@
   m('removeTemplate');await sheet('accept');await ready()
   m('accept');await ready();await sheet('createTemplate')
   check(!$('#ms-sheet [data-m=useTemplate]')&&(await list()).length===2,'Template deletion affected a circuit')
+
+  // Restoring a previous execution plan must compare against the live, scheduled one.
+  m('dismiss')
+  click('#mesa [data-node=b0] .mc-face')
+  set('#mesa [data-field=text]','Different input')
+  m('save');await ready()
+  m('schedule');m('applySchedule');await sheet('accept');await ready()
+  m('accept');await ready()
+  check((await list())[0].minutes>0,'Missing schedule')
+  m('library');m('versions');await sheet('restoreDraft');await ready()
+  m('restoreDraft');await ready()
+  m('save')
+  check($('#ms-sheet[open] [data-m=accept]')?.innerText.includes('pause'),'Restoring an old input requires schedule review')
+  m('dismiss')
+  check((await list())[0].minutes>0,'Dismissal paused a live schedule')

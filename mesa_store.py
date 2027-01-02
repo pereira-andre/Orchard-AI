@@ -15,16 +15,20 @@ import orchard_hub as hub
 import routines
 
 
-ACTIONS = mesa_library.ACTIONS | {'mesaCheck', 'mesaSimulate', 'mesaList', 'mesaSave', 'mesaDelete', 'mesaSchedule', 'mesaReview', 'mesaImport', 'mesaExport'}
+_DRAFTS = {'mesaDraftLoad', 'mesaDraftSave', 'mesaDraftClear'}
+ACTIONS = mesa_library.ACTIONS | _DRAFTS | {'mesaCheck', 'mesaSimulate', 'mesaList', 'mesaSave', 'mesaDelete',
+                                           'mesaSchedule', 'mesaReview', 'mesaImport', 'mesaExport'}
 MAX_JSON = 2 * 1024 * 1024
-_INVALID_JSON = ('Escolhe um ficheiro JSON da Mesa do Orchard, versão 1 ou 2, até 2 MiB.',
-                'Choose an Orchard Agent Canvas JSON file, version 1 or 2, up to 2 MiB.')
+_INVALID_JSON = ('Escolhe um ficheiro JSON da Mesa do Orchard, versão 1, 2 ou 3, até 2 MiB.',
+                'Choose an Orchard Agent Canvas JSON file, version 1, 2 or 3, up to 2 MiB.')
 _STALE = ('O circuito mudou. Volta a abri-lo antes de continuar.', 'The circuit changed. Open it again before continuing.')
 _EXPIRED = ('A autorização expirou ou o pedido mudou. Volta a rever os acessos.',
            'Permission expired or the request changed. Review access again.')
 _INCOMPATIBLE = ('Este circuito é incompatível ou está danificado.', 'This circuit is incompatible or damaged.')
 _FOLDER = ('A pasta mudou. Revê os acessos antes de voltar a agendar.', 'The folder changed. Review access before scheduling again.')
 _INTERVALS = {60: ('de hora a hora', 'every hour'), 360: ('a cada 6 horas', 'every 6 hours'), 1440: ('a cada 24 horas', 'every 24 hours')}
+_CIRCUITS = """SELECT c.*, (SELECT status FROM orchard_circuit_history WHERE circuit=c.id AND status!='stopped'
+                           ORDER BY id DESC LIMIT 1) AS lastStatus FROM orchard_circuits c"""
 check = hub.check
 
 
@@ -38,6 +42,13 @@ def schema(db):
             last TEXT NOT NULL DEFAULT '', lastAt INTEGER NOT NULL DEFAULT 0
         )""")
     mesa_library.schema(db)
+    # Private working copies live only in this vault, outside the portable backup allowlist.
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS orchard_mesa_drafts (
+            pid TEXT PRIMARY KEY NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            circuit TEXT REFERENCES orchard_circuits(id) ON DELETE CASCADE,
+            revision TEXT NOT NULL, name TEXT NOT NULL, spec TEXT NOT NULL, updated INTEGER NOT NULL
+        )""")
     db.execute("""
         CREATE TABLE IF NOT EXISTS orchard_circuit_history (
             id INTEGER PRIMARY KEY, circuit TEXT REFERENCES orchard_circuits(id) ON DELETE CASCADE,
@@ -51,9 +62,12 @@ def _record(app, row, status):
     cid = row['id']
     app.db.execute('INSERT INTO orchard_circuit_history(circuit,at,status) VALUES(?,?,?)',
                    (cid, _now(), status))
+    # Keep the status that belongs to the saved result even after many cancellations.
     app.db.execute("""DELETE FROM orchard_circuit_history WHERE circuit=? AND id NOT IN
-                      (SELECT id FROM orchard_circuit_history WHERE circuit=? ORDER BY id DESC LIMIT 10)""",
-                   (cid, cid))
+                      (SELECT id FROM orchard_circuit_history WHERE circuit=?
+                       ORDER BY id=(SELECT MAX(id) FROM orchard_circuit_history
+                                    WHERE circuit=? AND status!='stopped') DESC, id DESC LIMIT 10)""",
+                   (cid, cid, cid))
 
 
 def _now():
@@ -104,6 +118,9 @@ def _portable(data):
 
 
 def _format_version(graph):
+    if graph.get('groups') or graph.get('notes') or any(
+            n['type'] == 'condition' and 'op' in n['config'] for n in graph['nodes']):
+        return 3
     return 2 if any(n['type'] in mesa_engine.REVIEWERS for n in graph['nodes']) else 1
 
 
@@ -113,7 +130,7 @@ def _import_json(text):
         obj = json.loads(text.removeprefix('\ufeff'), object_pairs_hook=_unique_fields)
         check(type(obj) is dict and obj.keys() == {'format', 'version', 'name', 'graph'}
               and obj['format'] == 'orchard-mesa' and type(obj['version']) is int
-              and obj['version'] in (1, 2), tr(*_INVALID_JSON))
+              and obj['version'] in (1, 2, 3), tr(*_INVALID_JSON))
         # Também rejeitar valores não finitos e substitutos Unicode isolados escritos com escapes.
         json.dumps(obj, ensure_ascii=False, allow_nan=False).encode('utf-8')
     except (ValueError, RecursionError, OverflowError):
@@ -130,16 +147,62 @@ def restore_record(record):
                   revision=_revision(), minutes=0, due=0, scope='', failures=0, last='', lastAt=0)
 
 
+def last_result(row, status):
+    """Translate a fixed review notice at display time. User output stays verbatim."""
+    if status == 'rejected':
+        return tr('O supervisor recusou a entrada.', 'The supervisor rejected the input.')
+    return row['last']
+
+
 def _item(row):
+    status = row['lastStatus'] or (('error' if row['failures'] else 'ok') if row['lastAt'] else '')
     return dict(id=row['id'], name=row['name'], graph=_decode(row['spec']), revision=row['revision'],
-                minutes=row['minutes'], due=row['due'], failures=row['failures'], last=row['last'], lastAt=row['lastAt'])
+                minutes=row['minutes'], due=row['due'], failures=row['failures'],
+                last=last_result(row, status), lastAt=row['lastAt'], lastStatus=status)
 
 
 def _find(app, pid, cid):
     check(isinstance(cid, str) and cid, tr(*_STALE))
-    row = app.db.execute('SELECT * FROM orchard_circuits WHERE id=? AND pid=?', (cid, pid)).fetchone()
+    row = app.db.execute(_CIRCUITS + ' WHERE id=? AND pid=?', (cid, pid)).fetchone()
     check(row, tr(*_STALE))
     return row
+
+
+def clear_drafts(app):
+    """Disabling autosave removes working copies for every project in this transaction."""
+    app.db.execute('DELETE FROM orchard_mesa_drafts')
+
+
+def _draft(app, op, d, pid):
+    db = app.db
+    if op == 'mesaDraftClear':
+        db.execute('DELETE FROM orchard_mesa_drafts WHERE pid=?', (pid,))
+        return dict(deleted=True)
+    enabled = app.prefs.get('mesaAutosave') is True
+    if op == 'mesaDraftLoad':
+        if not enabled:
+            return dict(draft=None)
+        row = db.execute("""SELECT d.*, c.revision AS current FROM orchard_mesa_drafts d
+                            LEFT JOIN orchard_circuits c ON c.id=d.circuit AND c.pid=d.pid
+                            WHERE d.pid=?""", (pid,)).fetchone()
+        if not row:
+            return dict(draft=None)
+        stale = bool(row['circuit'] and row['current'] != row['revision'])
+        return dict(draft=dict(name=row['name'], graph=_decode(row['spec']), updated=row['updated'],
+                               circuit='' if stale else row['circuit'] or '',
+                               revision='' if stale else row['revision'], stale=stale))
+    check(enabled, tr('Ativa a gravação automática na Mesa.', 'Turn on autosave in Agent Canvas.'))
+    name = routines._text(d.get('name', ''), 80)
+    spec = _encode(mesa_engine.validate(d.get('graph')))
+    cid, revision = d.get('circuit', ''), d.get('revision', '')
+    if cid:
+        row = _find(app, pid, cid)
+        check(row['revision'] == revision, tr(*_STALE))
+    else:
+        check(cid in ('', None) and revision in ('', None), tr(*_STALE))
+    db.execute("""INSERT OR REPLACE INTO orchard_mesa_drafts(pid,circuit,revision,name,spec,updated)
+                  VALUES(?,?,?,?,?,?)""", (pid, cid or None, revision or '', name, spec, _now()))
+    return dict(saved=True)
 
 
 def _ready_models(graph, app, catalog):
@@ -261,8 +324,8 @@ def _diagnose(app, project, d, catalog):
     return dict(issues=[dict(node=getattr(e, 'node_id', ''), message=str(e)) for e in problems])
 
 
-def _retry_graph(graph, failed):
-    """Allow correcting only the failed step. Layout has no effect on a run."""
+def _retry_graph(graph, failed=None):
+    """Ordered execution plan, excluding presentation and optionally the failed step's settings."""
     return ([(n['id'], n['type'], {} if n['id'] == failed else n['config'])
              for n in graph['nodes']], graph['edges'])
 
@@ -340,20 +403,45 @@ def project_changed(app, pid):
                       revision=lower(hex(randomblob(16))) WHERE pid=? AND minutes>0""", (pid,))
 
 
+def _authorization(row):
+    # A legacy revision is already a grant ID. Only a visual edit adds/replaces the
+    # suffix. Editors compare the full value, running schedules bind to the prefix.
+    return row['revision'].partition('.')[0]
+
+
 def _save(app, d, pid, row=None):
     name = routines._text(d.get('name'), 80, True)
     graph = mesa_engine.validate(d.get('graph'))
     spec = _encode(graph)
+    previous = _decode(row['spec']) if row else None
+    visual = row is not None and _retry_graph(graph) == _retry_graph(previous)
+    if not visual:
+        check(not getattr(app, 'mesa_job', None),
+              tr('Para primeiro a execução da Mesa.', 'Stop the canvas run first.'))
+    # A stale working copy reopens as a new circuit. Never discard an unrelated
+    # draft just because another editor saved a different design in this project.
+    cid = row['id'] if row else None
+    app.db.execute("""DELETE FROM orchard_mesa_drafts WHERE pid=? AND name=? AND spec=? AND
+                      (circuit IS ? OR (? IS NULL AND revision !=
+                       (SELECT revision FROM orchard_circuits WHERE id=orchard_mesa_drafts.circuit)))""",
+                   (pid, name, spec, cid, cid))
     if row:
-        if row['name'] == name and graph == _decode(row['spec']):
+        if row['name'] == name and graph == previous:
             return dict(item=_item(row))
-        cid = row['id']
+        if visual:
+            revision = _authorization(row) + '.' + _revision()
+            changed = app.db.execute("""UPDATE orchard_circuits SET name=?, spec=?, revision=?
+                                        WHERE id=? AND pid=? AND revision=?""",
+                                     (name, spec, revision, cid, pid, row['revision']))
+        else:
+            changed = app.db.execute("""UPDATE orchard_circuits SET name=?, spec=?, revision=?, minutes=0, due=0,
+                                        scope='', failures=0, last='', lastAt=0 WHERE id=? AND pid=? AND revision=?""",
+                                     (name, spec, _revision(), cid, pid, row['revision']))
+        check(changed.rowcount == 1, tr(*_STALE))
         mesa_library.snapshot(app.db, row)
-        _cancel(app, pid, cid)
-        app.db.execute('DELETE FROM orchard_circuit_history WHERE circuit=?', (cid,))
-        app.db.execute("""UPDATE orchard_circuits SET name=?, spec=?, revision=?, minutes=0, due=0,
-                          scope='', failures=0, last='', lastAt=0 WHERE id=? AND pid=?""",
-                       (name, spec, _revision(), cid, pid))
+        if not visual:
+            _cancel(app, pid, cid)
+            app.db.execute('DELETE FROM orchard_circuit_history WHERE circuit=?', (cid,))
     else:
         cid = _revision()
         app.db.execute('INSERT INTO orchard_circuits(id,pid,name,spec,revision) VALUES(?,?,?,?,?)',
@@ -380,9 +468,11 @@ def _schedule(app, d, project, row, catalog):
         due = _now() + minutes * 60_000
         saved = json.dumps(scope)
     app.mesa_pending = None
+    changed = app.db.execute("""UPDATE orchard_circuits SET minutes=?, due=?, revision=?, scope=?, failures=0
+                                WHERE id=? AND pid=? AND revision=?""",
+                             (minutes, due, _revision(), saved, cid, pid, row['revision']))
+    check(changed.rowcount == 1, tr(*_STALE))
     _cancel(app, pid, cid)
-    app.db.execute("""UPDATE orchard_circuits SET minutes=?, due=?, revision=?, scope=?, failures=0
-                      WHERE id=? AND pid=?""", (minutes, due, _revision(), saved, cid, pid))
     hub.event(app, pid, tr('Mesa · ', 'Agent Canvas · ') + row['name'], tr(*_INTERVALS[minutes]) if minutes else tr('Agendamento removido', 'Schedule removed'),
               tr('Autorizada', 'Allowed') if minutes else tr('Pausada', 'Paused'))
     return dict(item=_item(_find(app, pid, cid)))
@@ -398,6 +488,8 @@ def handle(app, op, d, catalog=None):
               tr('O projeto já não está disponível.', 'The project is no longer available.'))
         return mesa_engine.simulate(d.get('graph'), d.get('samples'), d.get('target', ''))
     project = app.get('projects', pid)
+    if op in _DRAFTS:
+        return _draft(app, op, d, pid)
     if op == 'mesaCheck':
         return _diagnose(app, project, d, catalog)
     if op in mesa_library.ACTIONS:
@@ -411,7 +503,7 @@ def handle(app, op, d, catalog=None):
         check(len(text.encode('utf-8')) <= MAX_JSON, tr(*_INVALID_JSON))
         return dict(text=text, name=data['name'])
     if op == 'mesaList':
-        rows = app.db.execute('SELECT * FROM orchard_circuits WHERE pid=? ORDER BY rowid DESC', (pid,))
+        rows = app.db.execute(_CIRCUITS + ' WHERE pid=? ORDER BY c.rowid DESC', (pid,))
         return dict(items=[_item(row) for row in rows])
     if op == 'mesaSave' and not cid:
         check(cid in ('', None) and not d.get('revision'), tr(*_STALE))
@@ -422,9 +514,11 @@ def handle(app, op, d, catalog=None):
         return _save(app, d, pid, row)
     if op == 'mesaSchedule':
         return _schedule(app, d, project, row, catalog)
+    deleted = app.db.execute('DELETE FROM orchard_circuits WHERE pid=? AND id=? AND revision=?',
+                             (pid, cid, row['revision']))
+    check(deleted.rowcount == 1, tr(*_STALE))
     _cancel(app, pid, cid)
     app.mesa_pending = None
-    app.db.execute('DELETE FROM orchard_circuits WHERE pid=? AND id=?', (pid, cid))
     return dict(deleted=True)
 
 
@@ -470,7 +564,7 @@ def tick(app, start, catalog=None):
     running = app.mesa_running = (pid, cid)
     app.mesa_access = scope
 
-    def done(text, error, *, stopped=False):
+    def done(text, error, *, stopped=False, rejected=False):
         # A fila do serviço chama esta função mesmo quando o utilizador cancelou.
         if getattr(app, 'mesa_running', None) is not running:
             return
@@ -478,30 +572,40 @@ def tick(app, start, catalog=None):
         if app.db is None:
             return
         current = app.db.execute('SELECT * FROM orchard_circuits WHERE id=? AND pid=?', (cid, pid)).fetchone()
-        if not current or current['revision'] != row['revision'] or not current['minutes']:
+        if not current or not current['minutes'] or _authorization(current) != _authorization(row):
             return
         try:
             check(_access(app.get('projects', pid), graph) == scope, tr(*_FOLDER))
         except (ValueError, OSError):
-            _pause(app, row, tr(*_FOLDER))
+            _pause(app, current, tr(*_FOLDER))
             return
+        label = tr('Mesa · ', 'Agent Canvas · ') + current['name']
         if stopped:
             with app.db:
-                _record(app, row, 'stopped')
-                hub.event(app, pid, tr('Mesa · ', 'Agent Canvas · ') + row['name'],
-                          tr('Execução agendada', 'Scheduled run'), tr('Interrompida', 'Stopped'))
+                _record(app, current, 'stopped')
+                hub.event(app, pid, label, tr('Execução agendada', 'Scheduled run'), tr('Interrompida', 'Stopped'))
             return
-        failures = row['failures'] + 1 if error else 0
-        message = _clip(tr('Erro · ', 'Error · ') + error if error else text, 12000)
+        if rejected:
+            # A review decision is a completed check. Never retain the rejected
+            # input, partial outputs, or model feedback which may quote the input.
+            status, state = 'rejected', tr('Revisão recusada', 'Review rejected')
+            message = last_result(current, status)
+        elif error:
+            status, state = 'error', tr('Erro', 'Error')
+            message = tr('Erro · ', 'Error · ') + error
+        else:
+            status, state = 'ok', tr('Concluída', 'Completed')
+            message = text
+        failures = current['failures'] + 1 if status == 'error' else 0
         if failures >= 3:
-            _pause(app, row, tr('Pausa após três falhas. ', 'Paused after three failures. ') + message, failures)
+            _pause(app, current, tr('Pausa após três falhas. ', 'Paused after three failures. ') + message, failures)
             return
         with app.db:
             app.db.execute("""UPDATE orchard_circuits SET last=?, lastAt=?, failures=?
                               WHERE id=? AND pid=? AND revision=?""",
-                           (message, _now(), failures, cid, pid, row['revision']))
-            _record(app, row, 'error' if error else 'ok')
-            hub.event(app, pid, tr('Mesa · ', 'Agent Canvas · ') + row['name'], tr('Execução agendada', 'Scheduled run'), tr('Erro', 'Error') if error else tr('Concluída', 'Completed'))
+                           (_clip(message, 12000), _now(), failures, cid, pid, current['revision']))
+            _record(app, current, status)
+            hub.event(app, pid, label, tr('Execução agendada', 'Scheduled run'), state)
 
     try:
         start(pid, graph, done)

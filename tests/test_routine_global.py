@@ -355,6 +355,42 @@ class ControlCenter(AutomationFixture, unittest.TestCase):
         self.call('routineControlCancel', **self.ref('flow'))
         orchard_flows.completed(self.app,*self.app.inbox.get(timeout=5)[1:])
 
+    def test_circuit_rename_keeps_active_run_schedule_and_history(self):
+        circuit = self.circuit()
+        with self.db:
+            self.db.execute('UPDATE orchard_circuits SET due=1')
+        mesa_run.tick(self.app, service.catalog)
+        job = self.app.mesa_job
+        before = self.ref('circuit')
+        current = self.call('mesaSave', pid='personal', circuit=circuit['id'], revision=circuit['revision'],
+                            name='Renamed', graph=circuit['graph'])['item']
+        self.assertIs(job, self.app.mesa_job)
+        self.assertNotEqual(circuit['revision'], current['revision'])
+        self.assertRaises(ValueError, self.call, 'routineControlPause', **before)
+        self.assertRaises(ValueError, self.call, 'mesaSave', pid='personal', circuit=current['id'],
+                          revision=current['revision'], name='Different', graph=dict(nodes=[], edges=[]))
+        job.output.append('Finished')
+        job.end()
+        record = self.call('routineControlRead', **self.ref('circuit'))
+        self.assertTrue(record['item']['enabled'])
+        self.assertEqual(record['item']['name'], 'Renamed')
+        self.assertEqual(record['item']['due'], current['due'])
+        self.assertEqual(record['history'][0]['message'], 'Finished')
+
+    def test_circuit_rejection_is_a_private_review_outcome(self):
+        self.circuit()
+        with self.db:
+            self.db.execute('UPDATE orchard_circuits SET due=1')
+        mesa_run.tick(self.app, service.catalog)
+        self.app.mesa_job.end('PRIVATE_FEEDBACK', rejected=True)
+        record = self.call('routineControlRead', **self.ref('circuit'))
+        self.assertTrue(record['item']['enabled'])
+        self.assertTrue(record['item']['rejected'])
+        self.assertFalse(record['item']['failed'])
+        self.assertEqual(record['history'][0]['status'], 'rejected')
+        self.assertNotIn('PRIVATE_FEEDBACK', repr(record))
+        self.assertNotIn('PRIVATE_FEEDBACK', repr(self.call('routineControl', view='activity')))
+
     def test_circuit_edit_discards_previous_failure_and_history(self):
         circuit = self.circuit()
         with self.db:
@@ -362,6 +398,7 @@ class ControlCenter(AutomationFixture, unittest.TestCase):
         mesa_run.tick(self.app, service.catalog)
         self.app.mesa_job.end(error='Previous graph')
         self.assertTrue(self.item('circuit')['failed'])
+        circuit['graph']['nodes'][0]['config']['text'] = 'Two'
         self.call('mesaSave', pid='personal', circuit=circuit['id'], revision=circuit['revision'],
                   name='Edited', graph=circuit['graph'])
         record = self.call('routineControlRead', **self.ref('circuit'))

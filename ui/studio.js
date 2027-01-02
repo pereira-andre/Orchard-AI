@@ -75,7 +75,7 @@ function settings(){
       <label>Orchard AI · Orchard Works</label>
       <small>${uiText("© 2026 André Pereira. Todos os direitos reservados. Os componentes de terceiros mantêm as respetivas licenças.","© 2026 André Pereira. All rights reserved. Third-party components retain their own licenses.")}</small>
     </div>
-    ${bar('submit',uiText("Guardar","Save"),false,'<small>Orchard AI 3.7.0</small><div class="fill"></div>')}`,
+    ${bar('submit',uiText("Guardar","Save"),false,'<small>Orchard AI 3.8.0</small><div class="fill"></div>')}`,
     async()=>{
       const fields={theme:$('#theme').value,fontSize:$('#fontSize').value,webhook:$('#hook').value,instructions:$('#instructions').value}
       const auto=$('#autoModel').checked

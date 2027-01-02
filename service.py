@@ -48,6 +48,7 @@ import worktree
 HOME = Path.home() / 'Library/Application Support/Orchard AI'
 DEFAULT = dict(model='4', theme='system', instructions='', webhook='', project='personal', sidebar=True,
                saveDrafts=False,
+               mesaAutosave=False, mesaGuided=False,
                thinking=False, memoryEnabled=True, fontSize='normal', autoModel=False, idleMinutes=5, preloadModel=False,
                routineBackground=False, routineNotifications=False)
 
@@ -1172,12 +1173,17 @@ class Orchard:
                     require(type(v) is bool and self.window_visible,tr('Confirma a recuperação da sessão na janela.', 'Confirm session recovery in the window.'))
                     if not v:
                         smart.forget(self.db)
+                elif k in ('mesaAutosave','mesaGuided'):
+                    require(type(v) is bool and self.window_visible,
+                            tr('Preferência da Mesa inválida.', 'Invalid canvas preference.'))
                 elif k=='memoryEnabled':
                     require(type(v) is bool,tr('Preferência de memória inválida.', 'Invalid memory preference.'))
                 vals[k]=v
             if 'model' in vals:
                 model_manager.unhide(self,vals['model'])
                 vals['autoModel']=False
+            if vals.get('mesaAutosave') is False:
+                mesa_store.clear_drafts(self)
             was_enabled=self.prefs.get('preloadModel')
             self.preferences(**vals)
             if not self.active and self.proc and (
